@@ -15,6 +15,13 @@ godot --path .
 
 `godot --path . -- --seed=12` rejoue toujours la même partie.
 
+## Version en ligne
+
+https://ffreville.github.io/hotel-game/ (sur ordinateur, à la souris)
+
+À chaque push sur `main`, `.github/workflows/web.yml` lance les tests, exporte la
+version web et la publie sur GitHub Pages. Si un test échoue, le site ne change pas.
+
 ## Jouer
 
 | Action | Effet |

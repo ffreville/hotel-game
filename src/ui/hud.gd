@@ -201,7 +201,7 @@ func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 			if room.needs_refresh:
 				lines.append("Client sorti : clique pour la rafraîchir avant son retour.")
 			else:
-				lines.append("Encore %d nuit(s)." % room.guest.nights_left)
+				lines.append("Encore %d nuit(s)." % room.guest.nights_left if room.guest.nights_left > 0 else "Part ce matin.")
 	_info_text.text = "\n".join(lines)
 
 
