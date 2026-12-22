@@ -1,0 +1,137 @@
+extends Control
+## Écran de jeu : relie la simulation, l'affichage et l'interface.
+
+var view: HotelView
+var hud: Hud
+var overlay: Overlay
+var selected_staff: Staff
+var selected_guest: Guest
+var _hovered: Variant = null
+
+
+func _ready() -> void:
+	theme = PixelTheme.build()
+	RenderingServer.set_default_clear_color(Pal.INK)
+	var world := Node2D.new()
+	world.position = Vector2(0, Hud.TOP)
+	add_child(world)
+	world.add_child(FloorView.new())
+	view = HotelView.new()
+	world.add_child(view)
+	hud = Hud.new()
+	add_child(hud)
+	hud.staff_picked.connect(func(who: Staff) -> void: selected_staff = who)
+	hud.refuse_pressed.connect(_refuse_selected)
+	overlay = Overlay.new()
+	overlay.confirmed.connect(_on_overlay_confirmed)
+	add_child(overlay)
+	_new_game()
+
+
+func _new_game() -> void:
+	var seed_value := -1
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			seed_value = arg.get_slice("=", 1).to_int()
+	selected_guest = null
+	_hovered = null
+	GameState.new_game(seed_value)
+	selected_staff = GameState.sim.housekeeper()
+	GameState.sim.day_ended.connect(_on_day_ended)
+	hud.setup(GameState.sim)
+	overlay.show_intro(GameState.sim.rules.days)
+
+
+func _process(delta: float) -> void:
+	var sim := GameState.sim
+	if selected_guest != null and (selected_guest.state != Guest.State.LOBBY or selected_guest.checking_out):
+		selected_guest = null
+	_hovered = null
+	var mouse := get_viewport().get_mouse_position()
+	if not overlay.visible and _over_map(mouse):
+		_hovered = view.pick(mouse - Vector2(0, Hud.TOP))
+	view.selected_staff = selected_staff
+	view.selected_guest = selected_guest
+	view.hovered_room = _hovered as Room if _hovered is Room else null
+	hud.refresh(sim, selected_staff, selected_guest, _hovered, delta)
+
+
+func _over_map(point: Vector2) -> bool:
+	return point.y >= Hud.TOP and point.y < Hud.BOTTOM_Y
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if overlay.visible:
+		return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_RIGHT:
+			selected_guest = null
+		elif event.button_index == MOUSE_BUTTON_LEFT and _over_map(event.position):
+			_click(view.pick(event.position - Vector2(0, Hud.TOP)))
+	elif event is InputEventKey and event.pressed and not event.echo:
+		_key(event.keycode)
+
+
+func _key(key: Key) -> void:
+	match key:
+		KEY_SPACE:
+			GameState.paused = not GameState.paused
+		KEY_1, KEY_2, KEY_3:
+			hud.set_speed(key - KEY_0)
+		KEY_ESCAPE:
+			selected_guest = null
+		KEY_TAB:
+			var all := GameState.sim.staff
+			selected_staff = all[(all.find(selected_staff) + 1) % all.size()]
+
+
+func _click(target: Variant) -> void:
+	var sim := GameState.sim
+	var error := ""
+	if target is Guest:
+		var g := target as Guest
+		if g.checking_out or g.state != Guest.State.LOBBY:
+			error = "Ce client est déjà pris en charge à l'accueil."
+		else:
+			selected_guest = null if g == selected_guest else g
+	elif target is Staff:
+		selected_staff = target
+	elif target is Room:
+		if selected_guest != null:
+			error = sim.assign(selected_guest, target as Room)
+			if error == "":
+				selected_guest = null
+		else:
+			error = sim.order(selected_staff, Staff.Task.CLEAN, target as Room)
+	elif target is StringName:
+		var tasks := {&"desk": Staff.Task.DESK, &"washer": Staff.Task.WASHER, &"dryer": Staff.Task.DRYER}
+		error = sim.order(selected_staff, tasks[target])
+	else:
+		selected_guest = null
+	if error != "":
+		hud.show_message(error, true)
+
+
+func _refuse_selected() -> void:
+	if selected_guest != null:
+		GameState.sim.refuse(selected_guest)
+		selected_guest = null
+
+
+func _on_day_ended(report: Dictionary) -> void:
+	selected_guest = null
+	overlay.show_report(report)
+
+
+func _on_overlay_confirmed() -> void:
+	var sim := GameState.sim
+	if sim.finished:
+		_new_game()
+		return
+	if sim.day_over:
+		sim.start_next_day()
+		if sim.finished:
+			overlay.show_final(sim)
+			return
+	overlay.visible = false
+	GameState.paused = false

@@ -1,0 +1,28 @@
+class_name Catalog
+## Les données du prototype, dans l'ordre des chambres 101 à 106.
+
+const RULES: HotelRules = preload("res://data/rules.tres")
+const SINGLE: RoomTypeData = preload("res://data/rooms/single.tres")
+const DOUBLE: RoomTypeData = preload("res://data/rooms/double.tres")
+const FAMILY: RoomTypeData = preload("res://data/rooms/family.tres")
+const SUITE: RoomTypeData = preload("res://data/rooms/suite.tres")
+
+
+static func room_types() -> Array[RoomTypeData]:
+	return [SINGLE, DOUBLE, FAMILY, SINGLE, DOUBLE, SUITE]
+
+
+static func guest_types() -> Array[GuestTypeData]:
+	return [
+		preload("res://data/guests/salesman.tres"),
+		preload("res://data/guests/retirees.tres"),
+		preload("res://data/guests/family.tres"),
+		preload("res://data/guests/trucker.tres"),
+		preload("res://data/guests/newlyweds.tres"),
+	]
+
+
+static func new_sim(seed_value: int) -> HotelSim:
+	var sim := HotelSim.new(RULES, room_types(), guest_types(), seed_value)
+	sim.open()
+	return sim

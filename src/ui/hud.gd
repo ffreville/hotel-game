@@ -1,0 +1,265 @@
+class_name Hud
+extends Control
+## Barre du haut, cartes du personnel, fiche d'information et messages.
+
+signal staff_picked(who: Staff)
+signal refuse_pressed
+
+const TOP: int = 18
+const BOTTOM_Y: int = 226
+
+var _clock: Label
+var _money: Label
+var _stars: Label
+var _clean: Label
+var _dirty: Label
+var _machines: Label
+var _speed_buttons: Array[Button] = []
+var _cards: Array[StaffCard] = []
+var _cards_box: HBoxContainer
+var _info_title: Label
+var _info_text: Label
+var _refuse: Button
+var _toast: Label
+var _toast_left: float = 0.0
+
+
+func _init() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _ready() -> void:
+	_build_top()
+	_build_bottom()
+	_toast = PixelTheme.label()
+	_toast.position = Vector2(116, TOP + 1)
+	_toast.add_theme_stylebox_override("normal", PixelTheme.box(Pal.INK, Pal.INK, 5, 1))
+	_toast.visible = false
+	add_child(_toast)
+
+
+func _build_top() -> void:
+	var bar := PanelContainer.new()
+	bar.add_theme_stylebox_override("panel", PixelTheme.box(Pal.PANEL, Pal.INK, 5, 1))
+	bar.position = Vector2.ZERO
+	bar.size = Vector2(480, TOP)
+	add_child(bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	bar.add_child(row)
+	_clock = _stat(row, "icon_clock", 66)
+	_money = _stat(row, "icon_coin", 34)
+	_stars = _stat(row, "icon_star", 20)
+	_clean = _stat(row, "icon_linen_clean", 40)
+	_dirty = _stat(row, "icon_linen_dirty", 32)
+	_machines = PixelTheme.label()
+	_machines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_machines.clip_text = true
+	row.add_child(_machines)
+	var group := ButtonGroup.new()
+	var labels: Array[String] = ["II", "×1", "×2", "×4"]
+	for i in labels.size():
+		var b := PixelTheme.button(labels[i], func() -> void: set_speed(i))
+		b.toggle_mode = true
+		b.button_group = group
+		b.custom_minimum_size = Vector2(18, 0)
+		row.add_child(b)
+		_speed_buttons.append(b)
+
+
+func _stat(row: HBoxContainer, icon: String, width: int) -> Label:
+	row.add_child(PixelTheme.icon(icon))
+	var l := PixelTheme.label()
+	l.custom_minimum_size = Vector2(width, 0)
+	row.add_child(l)
+	return l
+
+
+func _build_bottom() -> void:
+	var back := ColorRect.new()
+	back.color = Pal.INK
+	back.position = Vector2(0, BOTTOM_Y)
+	back.size = Vector2(480, 270 - BOTTOM_Y)
+	add_child(back)
+	_cards_box = HBoxContainer.new()
+	_cards_box.position = Vector2(1, BOTTOM_Y + 1)
+	_cards_box.add_theme_constant_override("separation", 1)
+	add_child(_cards_box)
+
+	var info := PanelContainer.new()
+	info.add_theme_stylebox_override("panel", PixelTheme.box(Pal.PANEL, Pal.INK, 5, 2))
+	info.position = Vector2(216, BOTTOM_Y + 1)
+	info.size = Vector2(263, 42)
+	add_child(info)
+	var row := HBoxContainer.new()
+	info.add_child(row)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 0)
+	row.add_child(column)
+	_info_title = PixelTheme.label("", Pal.GOLD)
+	column.add_child(_info_title)
+	_info_text = PixelTheme.label()
+	_info_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_text.max_lines_visible = 3
+	_info_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(_info_text)
+	_refuse = PixelTheme.button("Refuser", refuse_pressed.emit)
+	_refuse.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_refuse)
+
+
+func setup(sim: HotelSim) -> void:
+	for card in _cards:
+		card.queue_free()
+	_cards.clear()
+	for s in sim.staff:
+		var card := StaffCard.new(s)
+		card.picked.connect(staff_picked.emit)
+		_cards_box.add_child(card)
+		_cards.append(card)
+	sim.message.connect(show_message)
+
+
+## 0 : pause. 1, 2, 3 : vitesses ×1, ×2, ×4.
+func set_speed(index: int) -> void:
+	GameState.paused = index == 0
+	if index > 0:
+		GameState.speed = [1.0, 2.0, 4.0][index - 1]
+
+
+func show_message(text: String, important: bool) -> void:
+	# Un message important n'est pas effacé par un message ordinaire.
+	if not important and _toast_left > 1.5 and _toast.get_theme_color("font_color") == Pal.GOLD:
+		return
+	_toast.text = text
+	_toast.add_theme_color_override("font_color", Pal.GOLD if important else Pal.PAPER)
+	_toast.reset_size()
+	_toast.visible = true
+	_toast_left = 4.0
+
+
+func refresh(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovered: Variant, delta: float) -> void:
+	_toast_left -= delta
+	if _toast_left <= 0.0:
+		_toast.visible = false
+	_clock.text = "Jour %d/%d  %s" % [sim.day, sim.rules.days, HotelSim.clock(sim.minute)]
+	_money.text = "%d €" % sim.money
+	_money.add_theme_color_override("font_color", Pal.RED if sim.money < 0 else Pal.PAPER)
+	_stars.text = "%.1f" % sim.reputation
+	_clean.text = "%d propres" % sim.shelf
+	_clean.add_theme_color_override("font_color", Pal.RED if sim.shelf == 0 else Pal.PAPER)
+	_dirty.text = "%d sales" % sim.dirty_bin
+	_machines.text = "Lave : %s  Sèche : %s" % [machine_text(sim.washer), machine_text(sim.dryer)]
+	var active := 0 if GameState.paused else [1.0, 2.0, 4.0].find(GameState.speed) + 1
+	for i in _speed_buttons.size():
+		_speed_buttons[i].set_pressed_no_signal(i == active)
+	for card in _cards:
+		card.refresh(card.who == selected_staff)
+	_refresh_info(sim, selected_staff, selected_guest, hovered)
+
+
+static func machine_text(m: Machine) -> String:
+	if m.empty():
+		return "vide"
+	return "%d min" % ceili(m.minutes_left) if m.running() else "prêt !"
+
+
+func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovered: Variant) -> void:
+	_refuse.visible = selected_guest != null
+	if hovered is Room:
+		_room_info(hovered as Room, selected_staff, selected_guest)
+	elif hovered is Guest:
+		_guest_info(hovered as Guest, hovered == selected_guest)
+	elif hovered is Staff:
+		_info_title.text = (hovered as Staff).name
+		_info_text.text = "Clique pour lui donner des ordres."
+	elif hovered is StringName:
+		_zone_info(hovered as StringName, selected_staff)
+	elif selected_guest != null:
+		_guest_info(selected_guest, true)
+	else:
+		_arrivals_info(sim)
+
+
+func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
+	_info_title.text = "%d · %s · %d place(s) · %s · %d €" % [
+		room.number, room.type.title, room.type.capacity, stars_text(room.type.standing), room.type.price]
+	if selected_guest != null:
+		_info_text.text = _fit_text(selected_guest, room)
+		return
+	var lines: Array[String] = []
+	if room.guest != null:
+		lines.append("%s : %s" % ["Occupée" if room.state == Room.State.OCCUPIED else "Promise", room.guest.type.title])
+	match room.state:
+		Room.State.READY:
+			lines.append("Prête à recevoir.")
+		Room.State.DIRTY:
+			lines.append("À faire. Clique pour envoyer %s." % who.name)
+		Room.State.OCCUPIED:
+			if room.needs_refresh:
+				lines.append("Client sorti : clique pour la rafraîchir avant son retour.")
+			else:
+				lines.append("Encore %d nuit(s)." % room.guest.nights_left)
+	_info_text.text = "\n".join(lines)
+
+
+func _fit_text(g: Guest, room: Room) -> String:
+	if room.type.capacity < g.type.party_size:
+		return "Trop petite pour %d." % g.type.party_size
+	if room.guest != null and room.guest != g:
+		return "Déjà prise."
+	var warnings: Array[String] = []
+	if room.type.standing < g.type.standing:
+		warnings.append("Trop modeste pour ce client.")
+	if HotelView.noise_conflict(g, room):
+		warnings.append("Voisinage bruyant : il y aura des plaintes.")
+	if room.state == Room.State.DIRTY:
+		warnings.append("Pas encore faite : il devra attendre.")
+	if warnings.is_empty():
+		warnings.append("Convient très bien.")
+	return "Clique pour attribuer (%d €/nuit).\n%s" % [g.stay_price(room), " ".join(warnings)]
+
+
+func _guest_info(g: Guest, selected: bool) -> void:
+	_info_title.text = "%s · %d pers. · %s · %d nuit(s)" % [
+		g.type.title, g.type.party_size, stars_text(g.type.standing), g.nights]
+	if g.checking_out:
+		_info_text.text = "Veut régler et partir. Il faut quelqu'un à l'accueil."
+		return
+	var traits: Array[String] = ["Budget %d €/nuit." % g.type.budget]
+	if g.type.noisy:
+		traits.append("Bruyant.")
+	if g.type.light_sleeper:
+		traits.append("Sommeil léger.")
+	var hint := "Clique une chambre." if selected else "Clique pour lui choisir une chambre."
+	if g.room != null:
+		hint = "Attend la %d%s." % [g.room.number, "" if g.room.state == Room.State.READY else " (pas prête)"]
+	_info_text.text = "%s\n%s" % [" ".join(traits), hint]
+
+
+func _zone_info(zone: StringName, who: Staff) -> void:
+	match zone:
+		&"desk":
+			_info_title.text = "Accueil"
+			_info_text.text = "Arrivées et départs. Clique pour y placer %s." % who.name
+		&"washer":
+			_info_title.text = "Lave-linge"
+			_info_text.text = "Clique : %s passe le linge lavé au sèche-linge, puis lance le linge sale (4 parures)." % who.name
+		&"dryer":
+			_info_title.text = "Sèche-linge"
+			_info_text.text = "Clique : %s range les draps secs sur l'étagère." % who.name
+
+
+func _arrivals_info(sim: HotelSim) -> void:
+	var expected := sim.expected_guests()
+	_info_title.text = "Arrivées prévues : %d" % expected.size()
+	var parts: Array[String] = []
+	for g in expected.slice(0, 5):
+		parts.append("%s %s" % [HotelSim.clock(g.arrival_minute), g.type.title])
+	_info_text.text = " · ".join(parts) if not parts.is_empty() else "Plus personne aujourd'hui."
+
+
+static func stars_text(count: int) -> String:
+	return "standing %d/3" % count

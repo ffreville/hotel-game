@@ -1,0 +1,338 @@
+extends SceneTree
+## Dessine tout le pixel art PROVISOIRE dans assets/sprites/.
+##
+##   godot --headless --path . --script res://tools/make_art.gd
+##
+## Les noms et tailles de fichiers sont définitifs : les vrais graphismes
+## remplaceront ces images une par une. Ne pas relancer l'outil ensuite sur
+## des fichiers livrés (il écrase tout ce qu'il dessine).
+
+const OUT: String = "res://assets/sprites/"
+const INK: Color = Color("2a1f2d")
+const CLEAR: Color = Color(0, 0, 0, 0)
+
+const HEAD_FRONT: Array[String] = [
+	"................",
+	".....oooooo.....",
+	"....ohhhhhho....",
+	"...ohhhhhhhho...",
+	"...ohhhhhhhho...",
+	"...ohssssssho...",
+	"...ohsessesho...",
+	"...ossessesso...",
+	"...osssssssso...",
+	"....osssssso....",
+	".....oooooo.....",
+]
+const HEAD_BACK: Array[String] = [
+	"................",
+	".....oooooo.....",
+	"....ohhhhhho....",
+	"...ohhhhhhhho...",
+	"...ohhhhhhhho...",
+	"...ohhhhhhhho...",
+	"...ohhhhhhhho...",
+	"...ohhhhhhhho...",
+	"...ohhhhhhhho...",
+	"....ohhhhhho....",
+	".....oooooo.....",
+]
+const BODY: Array[String] = [
+	"....ottaatto....",
+	"...otttaattto...",
+	"...otttaattto...",
+	"...oTttaattTo...",
+	"...osTtaatTso...",
+	"....oTttttTo....",
+	"....oppppppo....",
+	"....oppppppo....",
+]
+const LEGS: Array = [
+	["....oppooppo....", "....oppooppo....", "....obboobbo....", ".....oo..oo....."],
+	["....oppooppo....", "....obbooppo....", ".....oo.obbo....", ".........oo....."],
+	["....oppooppo....", "....oppoobbo....", "....obbo.oo.....", ".....oo........."],
+]
+
+const ICONS: Dictionary = {
+	"icon_broom": ["........oo", ".......owo", "......owo.", ".....owo..", "...oowo...", "..oyyo....", ".oyyyyo...", "oyyyyyo...", "oyoyoyo...", ".o.o.o...."],
+	"icon_linen_clean": ["..........", ".oooooooo.", "owwwwwwwwo", "owbbbbbbwo", ".oooooooo.", "owwwwwwwwo", "owbbbbbbwo", ".oooooooo.", "..........", ".........."],
+	"icon_linen_dirty": ["..........", "...oooo...", "..onnwno..", ".onwnnnno.", ".onnnnwno.", "onwnnnnnno", "onnnwnnwno", "onnnnnnnno", ".oooooooo.", ".........."],
+	"icon_star": ["....oo....", "...oyyo...", "...oyyo...", "oooyyyyooo", "oyyyyyyyyo", ".oyyyyyyo.", "..oyyyyo..", ".oyyooyyo.", ".oyo..oyo.", ".oo....oo."],
+	"icon_star_empty": ["....oo....", "...ommo...", "...ommo...", "ooommmmooo", "ommmmmmmmo", ".ommmmmmo.", "..ommmmo..", ".ommoommo.", ".omo..omo.", ".oo....oo."],
+	"icon_coin": ["...oooo...", "..oyyyyo..", ".oywyyyyo.", "oywyooyyyo", "oyyoyyyyyo", "oyyoyyyyyo", "oyyyooyyyo", ".oyyyyyyo.", "..oyyyyo..", "...oooo..."],
+	"icon_clock": ["...oooo...", "..owwwwo..", ".owwowwwo.", "owwwowwwwo", "owwwowwwwo", "owwwooowwo", "owwwwwwwwo", ".owwwwwwo.", "..owwwwo..", "...oooo..."],
+	"icon_question": ["..........", "...oooo...", "..orrrro..", "..oroorro.", "...o.orro.", "....orro..", "....oro...", "....ooo...", "....oro...", "....ooo..."],
+	"icon_noise": ["....oo...r", "...owo..r.", "oooowo.r..", "owwwwo....", "owwwwo.rrr", "owwwwo....", "oooowo.r..", "...owo..r.", "....oo...r", ".........."],
+	"icon_light_sleep": ["...ooo....", "..obbo....", ".obbo.....", "obbbo.....", "obbbo.....", "obbbbo..oo", ".obbbboobo", ".obbbbbbo.", "..obbbbo..", "...oooo..."],
+}
+const ICON_COLORS: Dictionary = {
+	"o": INK, "w": Color("fff8e7"), "y": Color("f2b84b"), "b": Color("8ec3dd"),
+	"n": Color("a98f6a"), "m": Color("5a4560"), "r": Color("d9484f"),
+}
+
+
+func _initialize() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	_tiles()
+	_furniture()
+	_characters()
+	for icon_name: String in ICONS:
+		var img := _new(10, 10)
+		_ascii(img, ICONS[icon_name], ICON_COLORS, Vector2i.ZERO)
+		_save(img, icon_name)
+	print("Pixel art provisoire écrit dans ", OUT)
+	quit(0)
+
+
+# --- Outils de dessin -------------------------------------------------------------
+
+func _new(w: int, h: int, fill: Color = CLEAR) -> Image:
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(fill)
+	return img
+
+
+func _save(img: Image, sprite_name: String) -> void:
+	img.save_png(OUT + sprite_name + ".png")
+
+
+func _box(img: Image, x: int, y: int, w: int, h: int, fill: Color, outline: Color = INK) -> void:
+	img.fill_rect(Rect2i(x, y, w, h), outline)
+	img.fill_rect(Rect2i(x + 1, y + 1, w - 2, h - 2), fill)
+
+
+func _rect(img: Image, x: int, y: int, w: int, h: int, c: Color) -> void:
+	img.fill_rect(Rect2i(x, y, w, h), c)
+
+
+func _disc(img: Image, cx: float, cy: float, r: float, fill: Color) -> void:
+	for y in img.get_height():
+		for x in img.get_width():
+			var d := Vector2(x + 0.5 - cx, y + 0.5 - cy).length()
+			if d <= r - 1.0:
+				img.set_pixel(x, y, fill)
+			elif d <= r:
+				img.set_pixel(x, y, INK)
+
+
+func _ascii(img: Image, rows: Array, colors: Dictionary, at: Vector2i) -> void:
+	for y in rows.size():
+		var row: String = rows[y]
+		for x in row.length():
+			if colors.has(row[x]):
+				img.set_pixel(at.x + x, at.y + y, colors[row[x]])
+
+
+# --- Décor ------------------------------------------------------------------------
+
+func _tiles() -> void:
+	# Hall : damier chaud.
+	var lobby := _new(16, 16, Color("e9cfa0"))
+	_rect(lobby, 0, 0, 8, 8, Color("dfc08c"))
+	_rect(lobby, 8, 8, 8, 8, Color("dfc08c"))
+	_save(lobby, "floor_lobby")
+	# Couloir : moquette.
+	var corridor := _new(16, 16, Color("a8434a"))
+	for p: Vector2i in [Vector2i(3, 3), Vector2i(11, 11)]:
+		_rect(corridor, p.x, p.y, 2, 2, Color("c9714f"))
+		_rect(corridor, p.x - 1, p.y + 1, 4, 1, Color("bd5b4d"))
+	_save(corridor, "floor_corridor")
+	# Chambres : parquet.
+	var parquet := _new(16, 16, Color("c98f5a"))
+	for y: int in [3, 7, 11, 15]:
+		_rect(parquet, 0, y, 16, 1, Color("b27a49"))
+	for p: Vector2i in [Vector2i(5, 0), Vector2i(12, 4), Vector2i(3, 8), Vector2i(9, 12)]:
+		_rect(parquet, p.x, p.y, 1, 3, Color("b27a49"))
+	_save(parquet, "floor_room")
+	# Service : carrelage froid.
+	var service := _new(16, 16, Color("b9c9cf"))
+	_rect(service, 0, 15, 16, 1, Color("9db1ba"))
+	_rect(service, 15, 0, 1, 16, Color("9db1ba"))
+	_rect(service, 0, 7, 16, 1, Color("a9bcc4"))
+	_rect(service, 7, 0, 1, 16, Color("a9bcc4"))
+	_save(service, "floor_service")
+
+	_save(_new(16, 16, Color("453347")), "wall_top")
+	var warm := _new(16, 16, Color("d9a05b"))
+	for x: int in [1, 5, 9, 13]:
+		_rect(warm, x, 4, 2, 9, Color("e3b06d"))
+	_rect(warm, 0, 0, 16, 4, Color("453347"))
+	_rect(warm, 0, 4, 16, 1, Color("f1cf94"))
+	_rect(warm, 0, 13, 16, 3, Color("8a5a3c"))
+	_rect(warm, 0, 13, 16, 1, Color("a9744c"))
+	_save(warm, "wall_face")
+	var cold := _new(16, 16, Color("8fa9b5"))
+	_rect(cold, 0, 0, 16, 4, Color("453347"))
+	_rect(cold, 0, 9, 16, 4, Color("7893a1"))
+	_rect(cold, 0, 13, 16, 3, Color("5c7583"))
+	_save(cold, "wall_face_service")
+
+	var door := _new(16, 16)
+	_rect(door, 0, 0, 16, 4, Color("453347"))
+	_rect(door, 0, 4, 2, 12, Color("6b4530"))
+	_rect(door, 14, 4, 2, 12, Color("6b4530"))
+	_rect(door, 2, 4, 12, 3, Color("4a2f2a"))
+	_rect(door, 2, 14, 12, 2, Color("8a5a3c"))
+	_save(door, "door_room")
+	var staff_door := _new(16, 16, Color("7893a1"))
+	for i in 4:
+		_rect(staff_door, 0, i * 4, 16, 2, Color("f2b84b"))
+	_rect(staff_door, 3, 0, 10, 16, Color("93aab5"))
+	_save(staff_door, "door_service")
+	var mat := _new(16, 16, Color("5f8f5a"))
+	_rect(mat, 0, 0, 16, 2, Color("453347"))
+	_rect(mat, 0, 14, 16, 2, Color("453347"))
+	for y: int in [4, 7, 10]:
+		_rect(mat, 2, y, 12, 1, Color("7bab70"))
+	_save(mat, "entrance")
+	var rug := _new(80, 48, Color("a8434a"))
+	_rect(rug, 2, 2, 76, 44, Color("f2b84b"))
+	_rect(rug, 3, 3, 74, 42, Color("bd5b4d"))
+	_rect(rug, 30, 14, 20, 20, Color("c9714f"))
+	_save(rug, "rug")
+
+
+func _furniture() -> void:
+	var wood := Color("9a6240")
+	var wood_light := Color("bb7f52")
+
+	var desk := _new(48, 24)
+	_box(desk, 0, 4, 48, 20, wood)
+	_rect(desk, 1, 5, 46, 7, wood_light)
+	_rect(desk, 1, 12, 46, 1, INK)
+	for x: int in [6, 18, 30]:
+		_box(desk, x, 14, 11, 8, Color("85522f"), Color("6b4530"))
+	_disc(desk, 38.0, 6.0, 4.0, Color("f2b84b"))
+	_box(desk, 8, 2, 12, 8, Color("fff8e7"))
+	_rect(desk, 13, 3, 1, 6, Color("cdb592"))
+	_save(desk, "desk")
+
+	var plant := _new(16, 24)
+	_disc(plant, 8.0, 8.0, 7.0, Color("5f9e5a"))
+	for p: Vector2i in [Vector2i(5, 5), Vector2i(10, 6), Vector2i(7, 10), Vector2i(4, 9)]:
+		_rect(plant, p.x, p.y, 2, 2, Color("8cc47c"))
+	_box(plant, 4, 14, 8, 9, Color("c9714f"))
+	_save(plant, "plant")
+
+	var sofa := _new(32, 20)
+	_box(sofa, 0, 2, 32, 17, Color("4f7f8f"))
+	_rect(sofa, 4, 9, 24, 7, Color("6fa8b8"))
+	_rect(sofa, 15, 9, 1, 7, Color("4f7f8f"))
+	_rect(sofa, 1, 3, 30, 2, Color("6595a5"))
+	_save(sofa, "sofa")
+
+	var shelf := _new(32, 28)
+	_box(shelf, 0, 0, 32, 27, Color("d3dde1"))
+	for y: int in [8, 17]:
+		_rect(shelf, 1, y, 30, 1, INK)
+	_rect(shelf, 1, 1, 30, 1, Color("eef4f5"))
+	_save(shelf, "shelf")
+
+	for machine: Array in [["washer", Color("8ec3dd")], ["dryer", Color("e8a86a")]]:
+		var img := _new(16, 26)
+		_box(img, 0, 2, 16, 23, Color("eef4f5"))
+		_rect(img, 1, 3, 14, 4, Color("c3d1d6"))
+		_rect(img, 3, 4, 2, 2, INK)
+		_disc(img, 8.0, 15.0, 6.0, machine[1])
+		_rect(img, 5, 12, 2, 2, Color("fff8e7"))
+		_save(img, machine[0])
+
+	var bin := _new(16, 20)
+	_box(bin, 1, 5, 14, 14, Color("7893a1"))
+	_rect(bin, 2, 6, 12, 3, Color("453347"))
+	for x: int in [4, 8, 12]:
+		_rect(bin, x, 10, 1, 8, Color("5c7583"))
+	_save(bin, "bin")
+
+	var table := _new(32, 20)
+	_box(table, 0, 3, 32, 11, Color("d3dde1"))
+	_rect(table, 2, 14, 2, 5, INK)
+	_rect(table, 28, 14, 2, 5, INK)
+	_box(table, 7, 3, 6, 6, Color("d9484f"))
+	_save(table, "table")
+
+	var wardrobe := _new(16, 26)
+	_box(wardrobe, 0, 0, 16, 26, wood)
+	_rect(wardrobe, 1, 1, 14, 2, wood_light)
+	_rect(wardrobe, 7, 3, 1, 21, Color("6b4530"))
+	_rect(wardrobe, 5, 13, 1, 3, Color("f2b84b"))
+	_rect(wardrobe, 9, 13, 1, 3, Color("f2b84b"))
+	_save(wardrobe, "wardrobe")
+
+	_bed("bed_single", 16, Color("6fa8c9"), wood)
+	_bed("bed_double", 32, Color("7fae72"), wood)
+	_bed("bed_suite", 32, Color("9b5fa5"), Color("f2b84b"))
+
+
+## Deux images côte à côte : lit fait, lit défait.
+func _bed(sprite_name: String, w: int, blanket: Color, frame: Color) -> void:
+	var img := _new(w * 2, 32)
+	for made in 2:
+		var x := made * w
+		_box(img, x, 0, w, 32, frame)
+		_rect(img, x + 1, 5, w - 2, 25, Color("fff8e7"))
+		var pillows := 1 if w == 16 else 2
+		for i in pillows:
+			_box(img, x + 2 + i * 14, 6, 12, 6, Color.WHITE, Color("cdb592"))
+		if made == 0:
+			_rect(img, x + 1, 14, w - 2, 16, blanket)
+			_rect(img, x + 1, 14, w - 2, 2, blanket.lightened(0.35))
+			_rect(img, x + 1, 28, w - 2, 2, blanket.darkened(0.2))
+		else:
+			# Couverture en boule et draps froissés.
+			@warning_ignore("integer_division")
+			_box(img, x + 2, 20, w / 2 + 3, 9, blanket, blanket.darkened(0.3))
+			for i in 4:
+				@warning_ignore("integer_division")
+				_rect(img, x + 3 + (i * 5) % (w - 7), 14 + i * 3, 4, 1, Color("cbb99a"))
+	_save(img, sprite_name)
+
+
+# --- Personnages ------------------------------------------------------------------
+
+## Planche de 6 images 16 × 24 : face (arrêt, pas 1, pas 2), dos (idem).
+func _characters() -> void:
+	_person("receptionist", {"h": "5a3825", "t": "a8434a", "T": "83323b", "a": "f2b84b", "p": "3b2c3f"})
+	_person("housekeeper", {"h": "c9714f", "t": "4f7f8f", "T": "3c6473", "a": "fff8e7", "p": "4f7f8f"}, "fff8e7", true)
+	_person("salesman", {"h": "2f2a3a", "t": "6b7280", "T": "505664", "a": "d9484f", "p": "505664"})
+	_person("trucker", {"h": "7a4a2c", "t": "d9484f", "T": "a8343c", "a": "a8343c", "p": "4a5f8f"}, "e8873a")
+	_person("newlyweds_0", {"h": "e8c36a", "t": "fff8e7", "T": "d8ccb4", "a": "f5b6c0", "p": "fff8e7"}, "", true)
+	_person("newlyweds_1", {"h": "3a2a22", "t": "3b3f5c", "T": "2b2e46", "a": "fff8e7", "p": "3b3f5c"})
+	_person("family_0", {"h": "7a4a2c", "t": "7fae72", "T": "5f8f5a", "a": "5f8f5a", "p": "8a5a3c"}, "", true)
+	_person("family_1", {"h": "3a2a22", "t": "f2b84b", "T": "c9922f", "a": "f2b84b", "p": "4a5f8f"})
+	_person("family_2", {"h": "e8a03a", "t": "6fa8c9", "T": "4f86a8", "a": "fff8e7", "p": "a8434a"}, "", false, true)
+	_person("retirees_0", {"h": "e6e2e6", "t": "b58ac0", "T": "93699e", "a": "d9c0e0", "p": "6b5570"}, "", true)
+	_person("retirees_1", {"h": "cfcad2", "t": "9a8a5a", "T": "7a6c44", "a": "fff8e7", "p": "5a5040"})
+
+
+func _person(sprite_name: String, hex: Dictionary, hat: String = "", long_hair: bool = false, child: bool = false) -> void:
+	var colors := {"o": INK, "e": INK, "s": Color("f1c39a"), "b": Color("4a2f2a")}
+	for key: String in hex:
+		colors[key] = Color(hex[key])
+	var sheet := _new(96, 24)
+	for frame in 6:
+		var back := frame >= 3
+		var rows: Array = (HEAD_BACK if back else HEAD_FRONT).duplicate()
+		rows.append_array(BODY)
+		rows.append_array(LEGS[frame % 3])
+		var palette := colors.duplicate()
+		if back:
+			palette["a"] = colors["t"]
+		if child:
+			# Corps raccourci : on retire des rangées et on redescend le tout.
+			for i: int in [17, 15, 13, 12]:
+				rows.remove_at(i)
+		var at := Vector2i(frame * 16, 24 - rows.size())
+		_ascii(sheet, rows, palette, at)
+		if long_hair:
+			for y in range(7, 13):
+				sheet.set_pixel(at.x + 3, at.y + y, colors["h"])
+				sheet.set_pixel(at.x + 12, at.y + y, colors["h"])
+				sheet.set_pixel(at.x + 2, at.y + y, INK)
+				sheet.set_pixel(at.x + 13, at.y + y, INK)
+		if hat != "":
+			sheet.fill_rect(Rect2i(at.x + 5, at.y + 2, 6, 1), Color(hat))
+			sheet.fill_rect(Rect2i(at.x + 4, at.y + 3, 8, 1), Color(hat))
+			if not back:
+				sheet.fill_rect(Rect2i(at.x + 4, at.y + 4, 8, 1), Color(hat).darkened(0.25))
+	_save(sheet, sprite_name)

@@ -1,0 +1,255 @@
+class_name HotelView
+extends Node2D
+## Dessine tout ce qui vit dans l'hôtel : meubles, gens, états des chambres.
+## Lit la simulation à chaque image et ne la modifie jamais.
+
+const TILE: int = 16
+const WALK_FPS: float = 8.0
+const SOLO_OFFSETS: Array[Vector2] = [Vector2.ZERO]
+const PARTY_OFFSETS: Array[Vector2] = [Vector2(-5, 0), Vector2(6, -2), Vector2(1, 4)]
+
+var selected_staff: Staff
+var selected_guest: Guest
+var hovered_room: Room
+
+var _time: float = 0.0
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	queue_redraw()
+
+
+func _draw() -> void:
+	var sim := GameState.sim
+	if sim == null:
+		return
+	for room in sim.rooms:
+		_draw_room_floor(room)
+
+	# Tout ce qui a une hauteur, trié du fond vers l'avant.
+	var items: Array[Dictionary] = []
+	for item in HotelMap.FURNITURE:
+		items.append(_furniture_item(item, 0))
+	for room in sim.rooms:
+		var messy := 1 if room.state == Room.State.DIRTY or room.needs_refresh else 0
+		for item in room.furniture():
+			items.append(_furniture_item(item, messy))
+	for s in sim.staff:
+		items.append({"y": s.pos.y * TILE + 16.0, "draw": _draw_staff.bind(s)})
+	for g in sim.guests:
+		if g.state != Guest.State.EXPECTED and g.state != Guest.State.OUT and g.state != Guest.State.GONE:
+			items.append({"y": g.pos.y * TILE + 15.0, "draw": _draw_guest.bind(g)})
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["y"] < b["y"])
+	for item in items:
+		(item["draw"] as Callable).call()
+
+	_draw_linen(sim)
+	_draw_night(sim)
+	for room in sim.rooms:
+		_draw_room_signs(sim, room)
+	for g in sim.guests:
+		_draw_guest_bubble(g)
+
+
+# --- Meubles ----------------------------------------------------------------------
+
+func _furniture_item(item: Dictionary, frame: int) -> Dictionary:
+	var rect: Rect2i = item["rect"]
+	var bottom := float(rect.end.y * TILE)
+	return {"y": bottom, "draw": _draw_furniture.bind(String(item["sprite"]), rect, frame)}
+
+
+func _draw_furniture(sprite_name: String, rect: Rect2i, frame: int) -> void:
+	var tex := Sprites.texture(sprite_name)
+	var width := float(rect.size.x * TILE)
+	var at := Vector2(rect.position.x * TILE, rect.end.y * TILE - tex.get_height())
+	var source_x := width * frame if tex.get_width() > width else 0.0
+	draw_texture_rect_region(tex, Rect2(at, Vector2(width, tex.get_height())), Rect2(source_x, 0, width, tex.get_height()))
+
+
+## Le stock de linge se lit directement dans le décor.
+func _draw_linen(sim: HotelSim) -> void:
+	for i in mini(sim.shelf, 9):
+		@warning_ignore("integer_division")
+		draw_texture(Sprites.texture("icon_linen_clean"), Vector2(23 * TILE + 1 + (i % 3) * 10, 21 - (i / 3) * 9 + 1))
+	for i in mini(sim.dirty_bin, 6):
+		@warning_ignore("integer_division")
+		draw_texture(Sprites.texture("icon_linen_dirty"), Vector2(27 * TILE - 3 + (i % 2) * 9, 11 * TILE - 3 - (i / 2) * 5))
+	_draw_machine(sim.washer, Vector2(26 * TILE, 0), Pal.BLUE)
+	_draw_machine(sim.dryer, Vector2(28 * TILE, 0), Pal.ORANGE)
+
+
+func _draw_machine(machine: Machine, at: Vector2, color: Color) -> void:
+	if machine.empty():
+		return
+	if machine.running():
+		var center := at + Vector2(8, 21)
+		draw_line(center, center + Vector2.from_angle(_time * 6.0) * 4.0, Pal.PAPER)
+		_draw_bar(at + Vector2(0, 2), 16, 1.0 - machine.minutes_left / machine.duration, color)
+	else:
+		_draw_pop(at + Vector2(8, 16), "icon_linen_clean")
+
+
+# --- Personnes --------------------------------------------------------------------
+
+func _draw_staff(s: Staff) -> void:
+	var feet := (s.pos * TILE + Vector2(8, 15)).round()
+	if s == selected_staff:
+		draw_rect(Rect2(feet + Vector2(-8, -3), Vector2(16, 5)), Pal.GOLD, false, 1.0)
+	_draw_person(String(s.id), feet, s, s.work_left > 0.0)
+	var carried := feet + Vector2(4, -10)
+	for i in s.clean_linen:
+		draw_texture(Sprites.texture("icon_linen_clean"), carried - Vector2(0, i * 4))
+	for i in s.dirty_linen:
+		draw_texture(Sprites.texture("icon_linen_dirty"), carried + Vector2(-16, -i * 4))
+	if s.work_left > 0.0:
+		_draw_bar(feet + Vector2(-8, -29), 16, 1.0 - s.work_left / s.work_total, Pal.GREEN)
+
+
+func _draw_guest(g: Guest) -> void:
+	var sheets := Sprites.party(g.type)
+	var offsets := SOLO_OFFSETS if sheets.size() == 1 else PARTY_OFFSETS
+	var feet := (g.pos * TILE + Vector2(8, 15)).round()
+	if g == selected_guest:
+		draw_rect(Rect2(feet + Vector2(-13, -3), Vector2(26, 8)), Pal.GOLD, false, 1.0)
+	for i: int in ([1, 0, 2] if sheets.size() == 3 else range(sheets.size() - 1, -1, -1)):
+		_draw_person(sheets[i], feet + offsets[i], g, false)
+
+
+func _draw_person(sheet: String, feet: Vector2, who: Walker, busy: bool) -> void:
+	var animated := (who.moving() or busy) and not GameState.paused
+	var frame := 0
+	if animated:
+		frame = [1, 0, 2, 0][int(_time * WALK_FPS) % 4]
+	if who.facing.y < -0.5 or busy:
+		frame += 3
+	var size := Vector2(Sprites.PERSON_SIZE)
+	draw_texture_rect_region(Sprites.texture(sheet), Rect2(feet - Vector2(8, 22), size), Rect2(Vector2(frame * 16, 0), size))
+
+
+func _draw_guest_bubble(g: Guest) -> void:
+	if g.state != Guest.State.LOBBY and g.state != Guest.State.AT_DESK:
+		return
+	var top := (g.pos * TILE + Vector2(8, -9)).round()
+	var left := g.patience_left()
+	var color := Pal.GREEN if left > 0.6 else (Pal.ORANGE if left > 0.3 else Pal.RED)
+	_draw_bar(top + Vector2(-8, 0), 16, left, color)
+	if g.checking_out:
+		_draw_pop(top + Vector2(0, -1), "icon_coin")
+	elif g.room == null:
+		_draw_pop(top + Vector2(0, -1), "icon_question")
+	else:
+		_draw_tag(top + Vector2(0, -1), str(g.room.number))
+
+
+# --- Chambres ---------------------------------------------------------------------
+
+func _draw_room_floor(room: Room) -> void:
+	var r := Rect2(Vector2(room.origin * TILE), Vector2(64, 48))
+	if selected_guest != null:
+		var color := fit_color(selected_guest, room)
+		draw_rect(r, Color(color, 0.45))
+		draw_rect(r.grow(-1.0), color, false, 1.0)
+	elif room == hovered_room:
+		draw_rect(r, Color(Pal.PAPER, 0.25))
+
+
+## Vert : convient. Orange : possible, mais il y aura des plaintes. Rouge : impossible.
+static func fit_color(g: Guest, room: Room) -> Color:
+	if (room.guest != null and room.guest != g) or room.type.capacity < g.type.party_size:
+		return Pal.RED
+	if room.type.standing < g.type.standing or noise_conflict(g, room):
+		return Pal.ORANGE
+	return Pal.GREEN
+
+
+static func noise_conflict(g: Guest, room: Room) -> bool:
+	for other in GameState.sim.rooms:
+		if other.guest == null or other.guest == g or not other.shares_wall_with(room):
+			continue
+		if (g.type.noisy and other.guest.type.light_sleeper) or (g.type.light_sleeper and other.guest.type.noisy):
+			return true
+	return false
+
+
+func _draw_room_signs(sim: HotelSim, room: Room) -> void:
+	# Plaque sur le mur, avec un voyant d'état.
+	var plate := Vector2((room.door() + Vector2i(1, 0)) * TILE) + Vector2(2, 4)
+	draw_rect(Rect2(plate, Vector2(24, 9)), Pal.INK)
+	var light := Pal.GREEN
+	if room.state == Room.State.DIRTY:
+		light = Pal.RED
+	elif room.guest != null:
+		light = Pal.BLUE
+	draw_rect(Rect2(plate + Vector2(2, 3), Vector2(3, 3)), light)
+	_text(plate + Vector2(8, 8), str(room.number), Pal.PAPER)
+
+	var center := Vector2(room.origin * TILE) + Vector2(32, 26)
+	if room.worker == null and room.can_be_cleaned():
+		_draw_pop(center, "icon_broom")
+		if sim.staff.any(func(s: Staff) -> bool: return s.has_order(Staff.Task.CLEAN, room)):
+			_draw_pop(center + Vector2(15, 0), "icon_clock")
+	if room.guest != null:
+		if room.guest.type.noisy:
+			draw_texture(Sprites.texture("icon_noise"), plate + Vector2(26, -1))
+		elif room.guest.type.light_sleeper:
+			draw_texture(Sprites.texture("icon_light_sleep"), plate + Vector2(26, -1))
+
+
+# --- Petits éléments --------------------------------------------------------------
+
+func _draw_night(sim: HotelSim) -> void:
+	var dark := clampf((sim.minute - 19.0 * 60.0) / 150.0, 0.0, 1.0)
+	if dark > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, Vector2(HotelMap.SIZE * TILE)), Color(Pal.NIGHT, 0.42 * dark))
+
+
+func _draw_bar(at: Vector2, width: int, value: float, color: Color) -> void:
+	draw_rect(Rect2(at, Vector2(width, 4)), Pal.INK)
+	draw_rect(Rect2(at + Vector2.ONE, Vector2(roundf((width - 2) * clampf(value, 0.0, 1.0)), 2)), color)
+
+
+## Bulle de papier avec une icône ; `at` est le milieu du bas.
+func _draw_pop(at: Vector2, icon: String) -> void:
+	var r := Rect2(at + Vector2(-7, -14), Vector2(14, 13))
+	draw_rect(r, Pal.INK)
+	draw_rect(r.grow(-1.0), Pal.PAPER)
+	draw_texture(Sprites.texture(icon), r.position + Vector2(2, 2))
+
+
+func _draw_tag(at: Vector2, text: String) -> void:
+	var r := Rect2(at + Vector2(-9, -11), Vector2(18, 10))
+	draw_rect(r, Pal.INK)
+	draw_rect(r.grow(-1.0), Pal.PAPER)
+	_text(r.position + Vector2(3, 8), text, Pal.INK)
+
+
+func _text(at: Vector2, text: String, color: Color) -> void:
+	draw_string(PixelTheme.FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, PixelTheme.FONT_SIZE, color)
+
+
+# --- Souris -----------------------------------------------------------------------
+
+## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room,
+## StringName d'une zone (&"desk", &"washer", &"dryer") ou null.
+func pick(point: Vector2) -> Variant:
+	var sim := GameState.sim
+	for g in sim.guests:
+		if (g.state == Guest.State.LOBBY or g.state == Guest.State.AT_DESK) and _person_rect(g).grow(3.0).has_point(point):
+			return g
+	for s in sim.staff:
+		if _person_rect(s).has_point(point):
+			return s
+	var cell := Vector2i((point / TILE).floor())
+	for zone: StringName in HotelMap.CLICK_ZONES:
+		if (HotelMap.CLICK_ZONES[zone] as Rect2i).has_point(cell):
+			return zone
+	for room in sim.rooms:
+		if room.rect().has_point(cell) or cell.y == room.door().y and cell.x >= room.origin.x and cell.x < room.origin.x + 4:
+			return room
+	return null
+
+
+func _person_rect(w: Walker) -> Rect2:
+	return Rect2(w.pos * TILE + Vector2(0, -7), Vector2(16, 23))

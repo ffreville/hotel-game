@@ -1,0 +1,719 @@
+class_name HotelSim
+extends RefCounted
+## Simulation complète de l'hôtel, sans aucun nœud : l'affichage la lit,
+## les tests et les bots la font tourner sans écran.
+
+signal message(text: String, important: bool)
+signal day_ended(report: Dictionary)
+
+const DAY_START: float = 7.0 * 60.0
+const DAY_END: float = 22.0 * 60.0
+const MAX_STEP: float = 0.5
+## Reste de cycle que l'employé accepte d'attendre devant une machine.
+const MACHINE_WAIT: float = 20.0
+
+var rules: HotelRules
+var guest_types: Array[GuestTypeData]
+var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var map: HotelMap
+
+var rooms: Array[Room] = []
+var staff: Array[Staff] = []
+var guests: Array[Guest] = []
+
+var day: int = 1
+var minute: float = DAY_START
+var day_over: bool = false
+var finished: bool = false
+
+var money: int
+var reputation: float
+var shelf: int
+var dirty_bin: int = 0
+var washer: Machine = Machine.new()
+var dryer: Machine = Machine.new()
+
+## Client servi au comptoir, et minutes de service restantes.
+var serving: Guest = null
+var service_left: float = 0.0
+
+var today: Dictionary = {}
+var totals: Dictionary = {"reviews": 0, "stars": 0, "lost": 0, "refused": 0}
+
+
+func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: Array[GuestTypeData], seed_value: int) -> void:
+	rules = p_rules
+	guest_types = p_guest_types
+	rng.seed = seed_value
+	money = rules.start_money
+	reputation = rules.start_reputation
+	shelf = rules.spare_linen
+	for i in room_types.size():
+		rooms.append(Room.new(i, room_types[i]))
+	map = HotelMap.new(rooms)
+	staff = [
+		Staff.new(&"receptionist", "Camille", HotelMap.DESK_STAFF),
+		Staff.new(&"housekeeper", "Lou", HotelMap.REST_SPOT),
+	]
+	_reset_today()
+
+
+## Premier matin : trois chambres se libèrent, puis viennent les arrivées.
+func open() -> void:
+	for i in mini(3, rooms.size()):
+		var room := rooms[i]
+		for type in guest_types:
+			if type.party_size <= room.type.capacity and (type.party_size == room.type.capacity):
+				_settle(Guest.new(type), room)
+				break
+	_plan_day()
+
+
+## À appeler avant d'abandonner une partie : chambres, clients et employés se
+## référencent en boucle et ne seraient pas libérés.
+func dispose() -> void:
+	for g in guests:
+		g.room = null
+	for s in staff:
+		s.queue.clear()
+	for room in rooms:
+		room.guest = null
+		room.worker = null
+
+
+# --- Commandes du joueur --------------------------------------------------------
+
+## Attribue une chambre. Renvoie "" si c'est fait, sinon la raison du refus.
+func assign(guest: Guest, room: Room) -> String:
+	if guest.state != Guest.State.LOBBY or guest.checking_out:
+		return "Ce client n'attend pas de chambre."
+	if room.guest == guest:
+		return ""
+	if room.guest != null:
+		return "La %d est déjà prise." % room.number
+	if guest.type.party_size > room.type.capacity:
+		return "La %d est trop petite." % room.number
+	_release_room(guest)
+	guest.room = room
+	room.guest = guest
+	return ""
+
+
+func refuse(guest: Guest) -> void:
+	if guest.state != Guest.State.LOBBY or guest.checking_out:
+		return
+	totals["refused"] += 1
+	reputation = maxf(0.0, reputation - 0.05)
+	_send_away(guest)
+
+
+## Ajoute un ordre à la file. Renvoie "" si c'est fait, sinon la raison.
+func order(who: Staff, task: Staff.Task, room: Room = null) -> String:
+	if who.queue.size() >= Staff.QUEUE_MAX:
+		return "%s a déjà %d ordres." % [who.name, Staff.QUEUE_MAX]
+	if who.has_order(task, room):
+		return "%s s'en occupe déjà." % who.name
+	if task == Staff.Task.CLEAN:
+		if room == null or not room.can_be_cleaned():
+			return "Rien à faire dans cette chambre."
+		for other in staff:
+			if other.has_order(task, room):
+				return "%s s'en occupe déjà." % other.name
+	who.queue.append({"task": task, "room": room})
+	return ""
+
+
+func cancel_order(who: Staff, index: int) -> void:
+	if index < 0 or index >= who.queue.size():
+		return
+	if index == 0:
+		_end_order(who)
+	else:
+		who.queue.remove_at(index)
+
+
+# --- Lecture --------------------------------------------------------------------
+
+func receptionist() -> Staff:
+	return staff[0]
+
+
+func housekeeper() -> Staff:
+	return staff[1]
+
+
+func desk_staffed() -> bool:
+	return staff.any(func(s: Staff) -> bool: return s.at_desk())
+
+
+## Parures dans tout l'hôtel : ce total ne doit jamais changer.
+func linen_total() -> int:
+	var total := rooms.size() + shelf + dirty_bin + washer.load_count + dryer.load_count
+	for s in staff:
+		total += s.clean_linen + s.dirty_linen
+	return total
+
+
+func expected_guests() -> Array[Guest]:
+	return guests.filter(func(g: Guest) -> bool: return g.state == Guest.State.EXPECTED)
+
+
+## Clients arrivés qui n'ont pas encore de chambre.
+func unassigned_guests() -> Array[Guest]:
+	return guests.filter(func(g: Guest) -> bool:
+		return g.state == Guest.State.LOBBY and not g.checking_out and g.room == null)
+
+
+static func clock(at_minute: float) -> String:
+	var m := int(at_minute)
+	@warning_ignore("integer_division")
+	return "%dh%02d" % [m / 60, m % 60]
+
+
+# --- Avancement -----------------------------------------------------------------
+
+func tick(dt: float) -> void:
+	while dt > 0.0 and not day_over:
+		var step := minf(dt, MAX_STEP)
+		dt -= step
+		_step(step)
+
+
+func _step(dt: float) -> void:
+	minute += dt
+	if washer.tick(dt):
+		message.emit("Lavage terminé.", false)
+	if dryer.tick(dt):
+		message.emit("Séchage terminé.", false)
+	for s in staff:
+		_step_staff(s, dt)
+	_step_desk(dt)
+	for g: Guest in guests.duplicate():
+		_step_guest(g, dt)
+	guests = guests.filter(func(g: Guest) -> bool: return g.state != Guest.State.GONE)
+	if minute >= DAY_END:
+		_end_day()
+
+
+# --- Personnel ------------------------------------------------------------------
+
+func _step_staff(s: Staff, dt: float) -> void:
+	if s.moving():
+		s.advance(dt / rules.minutes_per_tile)
+		return
+	if s.work_left > 0.0:
+		s.work_left = maxf(0.0, s.work_left - dt)
+		var room: Room = s.queue[0]["room"]
+		if room != null:
+			room.progress = 1.0 - s.work_left / s.work_total
+		if s.work_left == 0.0:
+			_finish_work(s)
+		return
+	if s.queue.is_empty():
+		_step_idle(s)
+		return
+	match s.queue[0]["task"]:
+		Staff.Task.CLEAN:
+			_step_clean(s, s.queue[0]["room"])
+		Staff.Task.WASHER:
+			_step_washer(s)
+		Staff.Task.DRYER:
+			_step_dryer(s)
+		Staff.Task.DESK:
+			_step_hold_desk(s)
+
+
+## Envoie l'employé vers une case. Vrai s'il y est déjà.
+func _go(s: Staff, cell: Vector2i, status: String) -> bool:
+	if s.at(cell):
+		return true
+	s.status = status
+	s.path = map.path(s.pos, cell)
+	return false
+
+
+func _work(s: Staff, minutes: float, status: String) -> void:
+	s.status = status
+	s.work_left = minutes
+	s.work_total = minutes
+
+
+func _fail(s: Staff, text: String) -> void:
+	message.emit("%s : %s" % [s.name, text], true)
+	_end_order(s)
+
+
+func _end_order(s: Staff) -> void:
+	var order_done: Dictionary = s.queue.pop_front()
+	var room: Room = order_done["room"]
+	if room != null and room.worker == s:
+		room.worker = null
+		room.progress = 0.0
+	s.path = []
+	s.work_left = 0.0
+
+
+## Dépose le linge sale porté. Vrai quand il n'y en a plus.
+func _drop_dirty(s: Staff) -> bool:
+	if s.dirty_linen == 0:
+		return true
+	if _go(s, HotelMap.BIN_SPOT, "dépose le linge sale"):
+		dirty_bin += s.dirty_linen
+		s.dirty_linen = 0
+		return true
+	return false
+
+
+func _step_idle(s: Staff) -> void:
+	if not _drop_dirty(s):
+		return
+	if s.clean_linen > 0:
+		if _go(s, HotelMap.SHELF_SPOT, "rapporte les draps"):
+			shelf += s.clean_linen
+			s.clean_linen = 0
+		return
+	var home := s.home
+	if home == HotelMap.DESK_STAFF and _desk_taken_by_other(s):
+		home = HotelMap.DESK_STAFF + Vector2i.RIGHT
+	if _go(s, home, "retourne à son poste"):
+		s.facing = Vector2.DOWN
+		s.status = "à l'accueil" if s.at_desk() else "disponible"
+
+
+func _desk_taken_by_other(s: Staff) -> bool:
+	return staff.any(func(o: Staff) -> bool: return o != s and o.has_order(Staff.Task.DESK))
+
+
+func _step_hold_desk(s: Staff) -> void:
+	if not _drop_dirty(s):
+		return
+	if staff.any(func(o: Staff) -> bool: return o != s and o.at_desk() and not o.queue.is_empty()):
+		_fail(s, "l'accueil est déjà tenu.")
+		return
+	if _go(s, HotelMap.DESK_STAFF, "va à l'accueil"):
+		s.facing = Vector2.DOWN
+		s.status = "tient l'accueil"
+		if s.queue.size() > 1 and serving == null and _next_to_serve() == null:
+			_end_order(s)
+
+
+func _step_clean(s: Staff, room: Room) -> void:
+	if not room.can_be_cleaned():
+		_end_order(s)
+		return
+	if s.clean_linen == 0 or s.dirty_linen >= rules.carry_dirty:
+		if s.clean_linen == 0 and shelf == 0:
+			_fail(s, "plus une parure propre !")
+			return
+		if not _drop_dirty(s):
+			return
+	if s.clean_linen == 0:
+		if _go(s, HotelMap.SHELF_SPOT, "va chercher des draps"):
+			var taken := mini(rules.carry_clean, shelf)
+			s.clean_linen += taken
+			shelf -= taken
+		return
+	if _go(s, room.work_spot(), "va à la %d" % room.number):
+		room.worker = s
+		room.progress = 0.0
+		if room.state == Room.State.DIRTY:
+			_work(s, rules.clean_minutes, "fait la %d" % room.number)
+		else:
+			_work(s, rules.refresh_minutes, "rafraîchit la %d" % room.number)
+
+
+func _step_washer(s: Staff) -> void:
+	if not _drop_dirty(s):
+		return
+	if washer.running():
+		if washer.minutes_left > MACHINE_WAIT:
+			_fail(s, "le lave-linge tourne encore.")
+		elif _go(s, HotelMap.WASHER_SPOT, "va au lave-linge"):
+			s.status = "attend le lave-linge"
+		return
+	if washer.empty() and dirty_bin == 0:
+		_fail(s, "pas de linge sale à laver.")
+		return
+	if washer.done() and not dryer.empty():
+		if dryer.done() or dryer.minutes_left > MACHINE_WAIT:
+			_fail(s, "le sèche-linge est encore plein.")
+		elif _go(s, HotelMap.WASHER_SPOT, "va au lave-linge"):
+			s.status = "attend le sèche-linge"
+		return
+	if _go(s, HotelMap.WASHER_SPOT, "va au lave-linge"):
+		_work(s, rules.laundry_minutes, "s'occupe du lave-linge")
+
+
+func _step_dryer(s: Staff) -> void:
+	if not _drop_dirty(s):
+		return
+	if dryer.empty():
+		_fail(s, "le sèche-linge est vide.")
+	elif dryer.minutes_left > MACHINE_WAIT:
+		_fail(s, "le sèche-linge tourne encore.")
+	elif _go(s, HotelMap.DRYER_SPOT, "va au sèche-linge"):
+		if dryer.running():
+			s.status = "attend le sèche-linge"
+		else:
+			_work(s, rules.laundry_minutes, "range les draps")
+
+
+func _finish_work(s: Staff) -> void:
+	match s.queue[0]["task"]:
+		Staff.Task.CLEAN:
+			var room: Room = s.queue[0]["room"]
+			s.clean_linen -= 1
+			s.dirty_linen += 1
+			if room.state == Room.State.DIRTY:
+				room.state = Room.State.READY
+			else:
+				room.needs_refresh = false
+				room.guest.satisfaction += rules.refresh_bonus
+				room.guest.note("chambre refaite chaque jour")
+		Staff.Task.WASHER:
+			if washer.done():
+				dryer.start(washer.load_count, rules.dry_minutes)
+				washer.load_count = 0
+			if dirty_bin > 0:
+				var count := mini(rules.machine_capacity, dirty_bin)
+				dirty_bin -= count
+				washer.start(count, rules.wash_minutes)
+				money -= rules.wash_cost
+				today["laundry"] += rules.wash_cost
+		Staff.Task.DRYER:
+			shelf += dryer.load_count
+			dryer.load_count = 0
+	_end_order(s)
+
+
+# --- Comptoir -------------------------------------------------------------------
+
+func _next_to_serve() -> Guest:
+	var arrival: Guest = null
+	for g in guests:
+		if g.state != Guest.State.LOBBY:
+			continue
+		if g.checking_out:
+			return g
+		if arrival == null and g.room != null and g.room.state == Room.State.READY and g.room.worker == null:
+			arrival = g
+	return arrival
+
+
+func _step_desk(dt: float) -> void:
+	if not desk_staffed():
+		return
+	if serving == null:
+		serving = _next_to_serve()
+		if serving != null:
+			serving.state = Guest.State.AT_DESK
+			serving.spot = -1
+			serving.path = map.path(serving.pos, HotelMap.DESK_GUEST)
+			service_left = rules.desk_minutes
+		return
+	if serving.moving():
+		return
+	service_left -= dt
+	if service_left > 0.0:
+		return
+	var g := serving
+	serving = null
+	if g.checking_out:
+		_leave_review(g)
+		_walk_out(g)
+	else:
+		_check_in(g)
+		g.state = Guest.State.TO_ROOM
+		g.path = map.path(g.pos, g.room.stay_spot())
+
+
+func _check_in(g: Guest) -> void:
+	g.room.state = Room.State.OCCUPIED
+	var gap := g.room.type.standing - g.type.standing
+	if gap < 0:
+		g.satisfaction += gap * rules.standing_penalty
+		g.note("chambre trop modeste")
+	else:
+		g.satisfaction += rules.standing_bonus
+		g.note("chambre bien choisie")
+
+
+# --- Clients --------------------------------------------------------------------
+
+func _step_guest(g: Guest, dt: float) -> void:
+	if g.moving():
+		g.advance(dt / rules.minutes_per_tile)
+		return
+	match g.state:
+		Guest.State.EXPECTED:
+			if minute >= g.arrival_minute:
+				g.teleport(HotelMap.ENTRANCE)
+				_join_lobby(g)
+				message.emit("%s : %d nuit(s)." % [g.type.title, g.nights], false)
+		Guest.State.LOBBY, Guest.State.AT_DESK:
+			_wait(g, dt)
+		Guest.State.TO_ROOM:
+			g.state = Guest.State.IN_ROOM
+			if g.room.needs_refresh and g.room.worker == null:
+				_miss_refresh(g)
+		Guest.State.IN_ROOM:
+			if g.checkout_minute >= 0.0 and minute >= g.checkout_minute:
+				_start_checkout(g)
+			elif g.out_minute >= 0.0 and minute >= g.out_minute:
+				g.out_minute = -1.0
+				g.state = Guest.State.GOING_OUT
+				g.room.needs_refresh = true
+				g.path = map.path(g.pos, HotelMap.ENTRANCE)
+		Guest.State.GOING_OUT:
+			g.state = Guest.State.OUT
+		Guest.State.OUT:
+			if minute >= g.back_minute:
+				g.state = Guest.State.TO_ROOM
+				g.path = map.path(g.pos, g.room.stay_spot())
+		Guest.State.LEAVING:
+			g.state = Guest.State.GONE
+
+
+func _join_lobby(g: Guest) -> void:
+	g.state = Guest.State.LOBBY
+	g.waited = 0.0
+	g.spot = -1
+	var taken := guests.map(func(o: Guest) -> int: return o.spot)
+	for i in HotelMap.LOBBY_SPOTS.size():
+		if not taken.has(i):
+			g.spot = i
+			break
+	var cell := HotelMap.LOBBY_SPOTS[g.spot] if g.spot >= 0 else Vector2i(2, 6)
+	g.path = map.path(g.pos, cell)
+
+
+func _wait(g: Guest, dt: float) -> void:
+	# Pendant qu'on s'occupe de lui, le client ne s'impatiente plus.
+	if g.state == Guest.State.AT_DESK and desk_staffed():
+		return
+	g.waited += dt
+	if g.waited > rules.free_wait:
+		g.satisfaction -= rules.wait_penalty * dt
+		g.note("trop d'attente")
+	if g.waited < g.type.patience:
+		return
+	if g == serving:
+		serving = null
+	if g.checking_out:
+		message.emit("%s : clés jetées sur le comptoir !" % g.type.title, true)
+		_leave_review(g)
+		_walk_out(g)
+	else:
+		_lose(g)
+		_send_away(g)
+
+
+## Client parti sans avoir eu de chambre.
+func _lose(g: Guest) -> void:
+	message.emit("Client perdu (%s), lassé d'attendre !" % g.type.title, true)
+	today["lost"] += 1
+	totals["lost"] += 1
+	reputation = lerpf(reputation, 1.0, 0.1)
+
+
+func _send_away(g: Guest) -> void:
+	_release_room(g)
+	_walk_out(g)
+
+
+func _walk_out(g: Guest) -> void:
+	g.spot = -1
+	g.room = null
+	g.state = Guest.State.LEAVING
+	g.path = map.path(g.pos, HotelMap.ENTRANCE)
+
+
+func _release_room(g: Guest) -> void:
+	if g.room != null and g.room.guest == g:
+		g.room.guest = null
+	g.room = null
+
+
+func _start_checkout(g: Guest) -> void:
+	g.checkout_minute = -1.0
+	g.checking_out = true
+	g.room.state = Room.State.DIRTY
+	g.room.needs_refresh = false
+	_release_room(g)
+	_join_lobby(g)
+
+
+func _miss_refresh(g: Guest) -> void:
+	g.room.needs_refresh = false
+	g.satisfaction -= rules.refresh_penalty
+	g.note("ménage pas fait")
+
+
+func _leave_review(g: Guest) -> void:
+	g.satisfaction = clampf(g.satisfaction, 0.0, 100.0)
+	g.stars = clampi(roundi(g.satisfaction / 20.0), 1, 5)
+	reputation = lerpf(reputation, float(g.stars), 0.15)
+	totals["reviews"] += 1
+	totals["stars"] += g.stars
+	today["reviews"].append({"title": g.type.title, "stars": g.stars, "notes": g.notes.duplicate()})
+	message.emit("%s : %d étoile(s)" % [g.type.title, g.stars], false)
+
+
+# --- Jours et nuits ---------------------------------------------------------------
+
+func _reset_today() -> void:
+	today = {"income": 0, "laundry": 0, "lost": 0, "noise": 0, "reviews": []}
+
+
+## Installe directement un client dans une chambre.
+func _settle(g: Guest, room: Room) -> void:
+	g.satisfaction = rules.base_satisfaction
+	g.nights_left = 0
+	g.room = room
+	g.state = Guest.State.IN_ROOM
+	g.teleport(room.stay_spot())
+	room.guest = g
+	room.state = Room.State.OCCUPIED
+	guests.append(g)
+
+
+## Départs, sorties et arrivées de la journée.
+func _plan_day() -> void:
+	var free: Array[Room] = []
+	for room in rooms:
+		if room.guest == null:
+			free.append(room)
+	for g in guests:
+		if g.nights_left <= 0:
+			g.checkout_minute = rng.randf_range(7.5 * 60.0, 10.5 * 60.0)
+			free.append(g.room)
+		else:
+			g.out_minute = rng.randf_range(9.0 * 60.0, 10.5 * 60.0)
+			g.back_minute = rng.randf_range(16.0 * 60.0, 18.0 * 60.0)
+	free.sort_custom(func(a: Room, b: Room) -> bool: return a.type.capacity < b.type.capacity)
+	var count := mini(free.size(), roundi(reputation) + rng.randi_range(1, 2))
+	var arrivals: Array[Guest] = []
+	for i in count:
+		var type := _pick_type(free)
+		if type == null:
+			break
+		var g := Guest.new(type)
+		g.satisfaction = rules.base_satisfaction
+		g.nights = rng.randi_range(1, type.max_nights)
+		g.nights_left = g.nights
+		g.arrival_minute = rng.randf_range(11.0 * 60.0, 18.5 * 60.0)
+		arrivals.append(g)
+	arrivals.sort_custom(func(a: Guest, b: Guest) -> bool: return a.arrival_minute < b.arrival_minute)
+	guests.append_array(arrivals)
+
+
+## Tire un type de client et retire de `free` la plus petite chambre qui lui
+## va : on ne fait jamais venir un groupe impossible à loger.
+func _pick_type(free: Array[Room]) -> GuestTypeData:
+	var options: Array[GuestTypeData] = []
+	var weights := PackedFloat32Array()
+	for type in guest_types:
+		if free.any(func(r: Room) -> bool: return r.type.capacity >= type.party_size):
+			options.append(type)
+			weights.append(type.spawn_weight)
+	if options.is_empty():
+		return null
+	var picked := options[rng.rand_weighted(weights)]
+	for i in free.size():
+		if free[i].type.capacity >= picked.party_size:
+			free.remove_at(i)
+			break
+	return picked
+
+
+func _end_day() -> void:
+	day_over = true
+	serving = null
+	for g: Guest in guests.duplicate():
+		_put_to_bed(g)
+	guests = guests.filter(func(g: Guest) -> bool: return g.state == Guest.State.IN_ROOM)
+	for g in guests:
+		var price := g.stay_price(g.room)
+		money += price
+		today["income"] += price
+		g.nights_left -= 1
+		if g.type.light_sleeper and _noisy_neighbour(g.room):
+			g.satisfaction -= rules.noise_penalty
+			g.note("voisins bruyants")
+			today["noise"] += 1
+	money -= rules.daily_costs
+	for s in staff:
+		s.queue.clear()
+		s.work_left = 0.0
+		dirty_bin += s.dirty_linen
+		shelf += s.clean_linen
+		s.dirty_linen = 0
+		s.clean_linen = 0
+		s.teleport(s.home)
+		s.status = ""
+	for room in rooms:
+		room.worker = null
+		room.progress = 0.0
+	day_ended.emit(report())
+
+
+func _put_to_bed(g: Guest) -> void:
+	match g.state:
+		Guest.State.LOBBY, Guest.State.AT_DESK:
+			if g.checking_out:
+				_leave_review(g)
+				g.state = Guest.State.GONE
+			elif g.room != null and g.room.state == Room.State.READY:
+				g.satisfaction -= 15.0
+				g.note("trop d'attente")
+				_check_in(g)
+				g.state = Guest.State.IN_ROOM
+			else:
+				_lose(g)
+				_release_room(g)
+				g.state = Guest.State.GONE
+		Guest.State.LEAVING, Guest.State.EXPECTED:
+			g.state = Guest.State.GONE
+		_:
+			if g.room.needs_refresh:
+				_miss_refresh(g)
+			g.state = Guest.State.IN_ROOM
+	g.spot = -1
+	if g.state == Guest.State.IN_ROOM:
+		g.teleport(g.room.stay_spot())
+
+
+func _noisy_neighbour(room: Room) -> bool:
+	return rooms.any(func(r: Room) -> bool:
+		return r.guest != null and r.guest.type.noisy and r.shares_wall_with(room))
+
+
+func report() -> Dictionary:
+	var r := today.duplicate(true)
+	r["day"] = day
+	r["costs"] = rules.daily_costs
+	r["net"] = r["income"] - r["costs"] - r["laundry"]
+	r["money"] = money
+	r["reputation"] = reputation
+	r["last"] = day >= rules.days
+	return r
+
+
+func start_next_day() -> void:
+	if not day_over or finished:
+		return
+	if day >= rules.days:
+		finished = true
+		return
+	day += 1
+	minute = DAY_START
+	day_over = false
+	# Les machines ont eu toute la nuit pour finir.
+	washer.minutes_left = 0.0
+	dryer.minutes_left = 0.0
+	_reset_today()
+	_plan_day()
+
+
+func average_stars() -> float:
+	return float(totals["stars"]) / maxf(1.0, totals["reviews"])

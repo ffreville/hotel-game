@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="GuestTypeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/guest_type_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"family"
+title = "Famille"
+party_size = 4
+standing = 2
+budget = 120
+patience = 70.0
+noisy = true
+light_sleeper = false
+max_nights = 3
+spawn_weight = 0.9

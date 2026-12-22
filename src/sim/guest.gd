@@ -1,0 +1,50 @@
+class_name Guest
+extends Walker
+## Un groupe de clients, de son arrivée à son avis.
+
+enum State {
+	EXPECTED,  ## Attendu aujourd'hui, pas encore arrivé.
+	LOBBY,  ## Attend dans le hall (arrivée ou départ).
+	AT_DESK,  ## Au comptoir, en cours d'enregistrement ou de règlement.
+	TO_ROOM,
+	IN_ROOM,
+	GOING_OUT,
+	OUT,
+	LEAVING,
+	GONE,
+}
+
+var type: GuestTypeData
+var state: State = State.EXPECTED
+var nights: int = 1
+var nights_left: int = 1
+var arrival_minute: float = 0.0
+var room: Room = null
+var checking_out: bool = false
+var satisfaction: float = 0.0
+var waited: float = 0.0
+var spot: int = -1
+## Heures de la journée en cours (séjour) : -1 si sans objet.
+var out_minute: float = -1.0
+var back_minute: float = -1.0
+var checkout_minute: float = -1.0
+var stars: int = 0
+## Raisons qui ont marqué le séjour, pour l'avis.
+var notes: Array[String] = []
+
+
+func _init(p_type: GuestTypeData) -> void:
+	type = p_type
+
+
+func stay_price(for_room: Room) -> int:
+	return mini(for_room.type.price, type.budget)
+
+
+func patience_left() -> float:
+	return clampf(1.0 - waited / type.patience, 0.0, 1.0)
+
+
+func note(text: String) -> void:
+	if not notes.has(text):
+		notes.append(text)

@@ -1,0 +1,10 @@
+class_name RoomTypeData
+extends Resource
+## Un type de chambre.
+
+@export var id: StringName
+@export var title: String = ""
+@export_range(1, 4) var capacity: int = 1
+@export_range(1, 3) var standing: int = 1
+## Prix par nuit.
+@export var price: int = 60

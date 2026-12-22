@@ -1,0 +1,7 @@
+# Godot 4
+.godot/
+/export/
+/build/
+
+# OS
+.DS_Store

@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="RoomTypeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/room_type_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"suite"
+title = "Suite"
+capacity = 2
+standing = 3
+price = 160
