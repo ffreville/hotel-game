@@ -54,6 +54,9 @@ func refresh(selected: bool) -> void:
 static func _order_label(order: Dictionary) -> String:
 	match order["task"]:
 		Staff.Task.CLEAN: return str((order["room"] as Room).number)
+		Staff.Task.TAKE: return "Dra"
+		Staff.Task.DROP: return "Bac"
+		Staff.Task.SERVE: return "Cli"
 		Staff.Task.WASHER: return "Lav"
 		Staff.Task.DRYER: return "Séc"
 	return "Acc"

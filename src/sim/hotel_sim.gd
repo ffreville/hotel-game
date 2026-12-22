@@ -33,9 +33,8 @@ var dirty_bin: int = 0
 var washer: Machine = Machine.new()
 var dryer: Machine = Machine.new()
 
-## Client servi au comptoir, et minutes de service restantes.
+## Client servi au comptoir (un seul à la fois).
 var serving: Guest = null
-var service_left: float = 0.0
 
 var today: Dictionary = {}
 var totals: Dictionary = {"reviews": 0, "stars": 0, "lost": 0, "refused": 0}
@@ -52,7 +51,7 @@ func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: 
 		rooms.append(Room.new(i, room_types[i]))
 	map = HotelMap.new(rooms)
 	staff = [
-		Staff.new(&"receptionist", "Camille", HotelMap.DESK_STAFF),
+		Staff.new(&"receptionist", "Camille", HotelMap.DESK_STAFF[0]),
 		Staff.new(&"housekeeper", "Lou", HotelMap.REST_SPOT),
 	]
 	_reset_today()
@@ -108,19 +107,26 @@ func refuse(guest: Guest) -> void:
 
 
 ## Ajoute un ordre à la file. Renvoie "" si c'est fait, sinon la raison.
-func order(who: Staff, task: Staff.Task, room: Room = null) -> String:
+func order(who: Staff, task: Staff.Task, room: Room = null, guest: Guest = null) -> String:
 	if who.queue.size() >= Staff.QUEUE_MAX:
 		return "%s a déjà %d ordres." % [who.name, Staff.QUEUE_MAX]
-	if who.has_order(task, room):
-		return "%s s'en occupe déjà." % who.name
-	if task == Staff.Task.CLEAN:
-		if room == null or not room.can_be_cleaned():
-			return "Rien à faire dans cette chambre."
-		for other in staff:
-			if other.has_order(task, room):
-				return "%s s'en occupe déjà." % other.name
-	who.queue.append({"task": task, "room": room})
+	if task == Staff.Task.CLEAN and (room == null or not room.can_be_cleaned()):
+		return "Rien à faire dans cette chambre."
+	if task == Staff.Task.SERVE and (guest == null or not can_be_served(guest)):
+		return "Ce client ne peut pas encore être servi."
+	if task == Staff.Task.CLEAN or task == Staff.Task.SERVE:
+		for s in staff:
+			if s.has_order(task, room, guest):
+				return "%s s'en occupe déjà." % s.name
+	who.queue.append({"task": task, "room": room, "guest": guest})
 	return ""
+
+
+## Départ à encaisser, ou arrivée dont la chambre est prête.
+func can_be_served(g: Guest) -> bool:
+	if g.state != Guest.State.LOBBY:
+		return false
+	return g.checking_out or (g.room != null and g.room.state == Room.State.READY)
 
 
 func cancel_order(who: Staff, index: int) -> void:
@@ -140,10 +146,6 @@ func receptionist() -> Staff:
 
 func housekeeper() -> Staff:
 	return staff[1]
-
-
-func desk_staffed() -> bool:
-	return staff.any(func(s: Staff) -> bool: return s.at_desk())
 
 
 ## Parures dans tout l'hôtel : ce total ne doit jamais changer.
@@ -187,7 +189,6 @@ func _step(dt: float) -> void:
 		message.emit("Séchage terminé.", false)
 	for s in staff:
 		_step_staff(s, dt)
-	_step_desk(dt)
 	for g: Guest in guests.duplicate():
 		_step_guest(g, dt)
 	guests = guests.filter(func(g: Guest) -> bool: return g.state != Guest.State.GONE)
@@ -210,17 +211,25 @@ func _step_staff(s: Staff, dt: float) -> void:
 			_finish_work(s)
 		return
 	if s.queue.is_empty():
-		_step_idle(s)
+		s.status = "à l'accueil" if s.at_desk() else "attend tes ordres"
 		return
 	match s.queue[0]["task"]:
 		Staff.Task.CLEAN:
 			_step_clean(s, s.queue[0]["room"])
+		Staff.Task.TAKE:
+			_step_take(s)
+		Staff.Task.DROP:
+			_step_drop(s)
 		Staff.Task.WASHER:
 			_step_washer(s)
 		Staff.Task.DRYER:
 			_step_dryer(s)
 		Staff.Task.DESK:
-			_step_hold_desk(s)
+			if _go(s, _desk_spot(s), "va à l'accueil"):
+				s.facing = Vector2.DOWN
+				_end_order(s)
+		Staff.Task.SERVE:
+			_step_serve(s, s.queue[0]["guest"])
 
 
 ## Envoie l'employé vers une case. Vrai s'il y est déjà.
@@ -249,71 +258,73 @@ func _end_order(s: Staff) -> void:
 	if room != null and room.worker == s:
 		room.worker = null
 		room.progress = 0.0
+	# Service interrompu : le client retourne attendre dans le hall.
+	var guest: Guest = order_done["guest"]
+	if guest != null and guest == serving:
+		serving = null
+		if guest.state == Guest.State.AT_DESK:
+			_join_lobby(guest)
 	s.path = []
 	s.work_left = 0.0
 
 
-## Dépose le linge sale porté. Vrai quand il n'y en a plus.
-func _drop_dirty(s: Staff) -> bool:
+func _step_take(s: Staff) -> void:
+	if s.clean_linen >= rules.carry_clean:
+		_fail(s, "porte déjà %d parures." % s.clean_linen)
+	elif shelf == 0:
+		_fail(s, "plus une parure propre !")
+	elif _go(s, HotelMap.SHELF_SPOT, "va chercher des draps"):
+		var taken := mini(rules.carry_clean - s.clean_linen, shelf)
+		s.clean_linen += taken
+		shelf -= taken
+		_end_order(s)
+
+
+func _step_drop(s: Staff) -> void:
 	if s.dirty_linen == 0:
-		return true
-	if _go(s, HotelMap.BIN_SPOT, "dépose le linge sale"):
+		_fail(s, "ne porte pas de linge sale.")
+	elif _go(s, HotelMap.BIN_SPOT, "dépose le linge sale"):
 		dirty_bin += s.dirty_linen
 		s.dirty_linen = 0
-		return true
-	return false
+		_end_order(s)
 
 
-func _step_idle(s: Staff) -> void:
-	if not _drop_dirty(s):
+## Première place libre derrière le comptoir.
+func _desk_spot(s: Staff) -> Vector2i:
+	if s.at_desk():
+		return Vector2i(s.pos.round())
+	for spot in HotelMap.DESK_STAFF:
+		if not staff.any(func(o: Staff) -> bool:
+			return o != s and (o.at(spot) or (o.moving() and o.path[-1] == spot))):
+			return spot
+	return HotelMap.DESK_STAFF[0]
+
+
+func _step_serve(s: Staff, g: Guest) -> void:
+	if g != serving and not can_be_served(g):
+		_end_order(s)
 		return
-	if s.clean_linen > 0:
-		if _go(s, HotelMap.SHELF_SPOT, "rapporte les draps"):
-			shelf += s.clean_linen
-			s.clean_linen = 0
+	if not _go(s, _desk_spot(s), "va à l'accueil"):
 		return
-	var home := s.home
-	if home == HotelMap.DESK_STAFF and _desk_taken_by_other(s):
-		home = HotelMap.DESK_STAFF + Vector2i.RIGHT
-	if _go(s, home, "retourne à son poste"):
-		s.facing = Vector2.DOWN
-		s.status = "à l'accueil" if s.at_desk() else "disponible"
-
-
-func _desk_taken_by_other(s: Staff) -> bool:
-	return staff.any(func(o: Staff) -> bool: return o != s and o.has_order(Staff.Task.DESK))
-
-
-func _step_hold_desk(s: Staff) -> void:
-	if not _drop_dirty(s):
-		return
-	if staff.any(func(o: Staff) -> bool: return o != s and o.at_desk() and not o.queue.is_empty()):
-		_fail(s, "l'accueil est déjà tenu.")
-		return
-	if _go(s, HotelMap.DESK_STAFF, "va à l'accueil"):
-		s.facing = Vector2.DOWN
-		s.status = "tient l'accueil"
-		if s.queue.size() > 1 and serving == null and _next_to_serve() == null:
-			_end_order(s)
+	s.facing = Vector2.DOWN
+	if serving == null:
+		serving = g
+		g.state = Guest.State.AT_DESK
+		g.spot = -1
+		g.path = map.path(g.pos, HotelMap.DESK_GUEST)
+		s.status = "appelle le client"
+	elif serving == g and not g.moving():
+		_work(s, rules.desk_minutes, "encaisse" if g.checking_out else "remet la clé")
 
 
 func _step_clean(s: Staff, room: Room) -> void:
 	if not room.can_be_cleaned():
 		_end_order(s)
-		return
-	if s.clean_linen == 0 or s.dirty_linen >= rules.carry_dirty:
-		if s.clean_linen == 0 and shelf == 0:
-			_fail(s, "plus une parure propre !")
-			return
-		if not _drop_dirty(s):
-			return
-	if s.clean_linen == 0:
-		if _go(s, HotelMap.SHELF_SPOT, "va chercher des draps"):
-			var taken := mini(rules.carry_clean, shelf)
-			s.clean_linen += taken
-			shelf -= taken
-		return
-	if _go(s, room.work_spot(), "va à la %d" % room.number):
+	elif s.clean_linen == 0:
+		_fail(s, "il me faut des draps, clique l'étagère.")
+	elif s.dirty_linen >= rules.carry_dirty:
+		_fail(s, "trop de linge sale, clique le bac.")
+	elif _go(s, room.work_spot(), "va à la %d" % room.number):
 		room.worker = s
 		room.progress = 0.0
 		if room.state == Room.State.DIRTY:
@@ -323,30 +334,20 @@ func _step_clean(s: Staff, room: Room) -> void:
 
 
 func _step_washer(s: Staff) -> void:
-	if not _drop_dirty(s):
-		return
 	if washer.running():
 		if washer.minutes_left > MACHINE_WAIT:
 			_fail(s, "le lave-linge tourne encore.")
 		elif _go(s, HotelMap.WASHER_SPOT, "va au lave-linge"):
 			s.status = "attend le lave-linge"
-		return
-	if washer.empty() and dirty_bin == 0:
-		_fail(s, "pas de linge sale à laver.")
-		return
-	if washer.done() and not dryer.empty():
-		if dryer.done() or dryer.minutes_left > MACHINE_WAIT:
-			_fail(s, "le sèche-linge est encore plein.")
-		elif _go(s, HotelMap.WASHER_SPOT, "va au lave-linge"):
-			s.status = "attend le sèche-linge"
-		return
-	if _go(s, HotelMap.WASHER_SPOT, "va au lave-linge"):
-		_work(s, rules.laundry_minutes, "s'occupe du lave-linge")
+	elif washer.empty() and dirty_bin == 0:
+		_fail(s, "le bac de linge sale est vide.")
+	elif washer.done() and not dryer.empty():
+		_fail(s, "le sèche-linge est encore plein.")
+	elif _go(s, HotelMap.WASHER_SPOT, "va au lave-linge"):
+		_work(s, rules.laundry_minutes, "vide le lave-linge" if washer.done() else "lance une lessive")
 
 
 func _step_dryer(s: Staff) -> void:
-	if not _drop_dirty(s):
-		return
 	if dryer.empty():
 		_fail(s, "le sèche-linge est vide.")
 	elif dryer.minutes_left > MACHINE_WAIT:
@@ -374,7 +375,7 @@ func _finish_work(s: Staff) -> void:
 			if washer.done():
 				dryer.start(washer.load_count, rules.dry_minutes)
 				washer.load_count = 0
-			if dirty_bin > 0:
+			elif dirty_bin > 0:
 				var count := mini(rules.machine_capacity, dirty_bin)
 				dirty_bin -= count
 				washer.start(count, rules.wash_minutes)
@@ -383,40 +384,14 @@ func _finish_work(s: Staff) -> void:
 		Staff.Task.DRYER:
 			shelf += dryer.load_count
 			dryer.load_count = 0
+		Staff.Task.SERVE:
+			_finish_service(s.queue[0]["guest"])
 	_end_order(s)
 
 
 # --- Comptoir -------------------------------------------------------------------
 
-func _next_to_serve() -> Guest:
-	var arrival: Guest = null
-	for g in guests:
-		if g.state != Guest.State.LOBBY:
-			continue
-		if g.checking_out:
-			return g
-		if arrival == null and g.room != null and g.room.state == Room.State.READY and g.room.worker == null:
-			arrival = g
-	return arrival
-
-
-func _step_desk(dt: float) -> void:
-	if not desk_staffed():
-		return
-	if serving == null:
-		serving = _next_to_serve()
-		if serving != null:
-			serving.state = Guest.State.AT_DESK
-			serving.spot = -1
-			serving.path = map.path(serving.pos, HotelMap.DESK_GUEST)
-			service_left = rules.desk_minutes
-		return
-	if serving.moving():
-		return
-	service_left -= dt
-	if service_left > 0.0:
-		return
-	var g := serving
+func _finish_service(g: Guest) -> void:
 	serving = null
 	if g.checking_out:
 		_leave_review(g)
@@ -450,7 +425,8 @@ func _step_guest(g: Guest, dt: float) -> void:
 				g.teleport(HotelMap.ENTRANCE)
 				_join_lobby(g)
 				message.emit("%s : %d nuit(s)." % [g.type.title, g.nights], false)
-		Guest.State.LOBBY, Guest.State.AT_DESK:
+		Guest.State.LOBBY:
+			# Au comptoir (AT_DESK), le client ne s'impatiente plus.
 			_wait(g, dt)
 		Guest.State.TO_ROOM:
 			g.state = Guest.State.IN_ROOM
@@ -476,7 +452,6 @@ func _step_guest(g: Guest, dt: float) -> void:
 
 func _join_lobby(g: Guest) -> void:
 	g.state = Guest.State.LOBBY
-	g.waited = 0.0
 	g.spot = -1
 	var taken := guests.map(func(o: Guest) -> int: return o.spot)
 	for i in HotelMap.LOBBY_SPOTS.size():
@@ -488,17 +463,12 @@ func _join_lobby(g: Guest) -> void:
 
 
 func _wait(g: Guest, dt: float) -> void:
-	# Pendant qu'on s'occupe de lui, le client ne s'impatiente plus.
-	if g.state == Guest.State.AT_DESK and desk_staffed():
-		return
 	g.waited += dt
 	if g.waited > rules.free_wait:
 		g.satisfaction -= rules.wait_penalty * dt
 		g.note("trop d'attente")
 	if g.waited < g.type.patience:
 		return
-	if g == serving:
-		serving = null
 	if g.checking_out:
 		message.emit("%s : clés jetées sur le comptoir !" % g.type.title, true)
 		_leave_review(g)
@@ -540,6 +510,7 @@ func _start_checkout(g: Guest) -> void:
 	g.room.state = Room.State.DIRTY
 	g.room.needs_refresh = false
 	_release_room(g)
+	g.waited = 0.0
 	_join_lobby(g)
 
 
@@ -663,9 +634,7 @@ func _put_to_bed(g: Guest) -> void:
 			if g.checking_out:
 				_leave_review(g)
 				g.state = Guest.State.GONE
-			elif g.room != null and g.room.state == Room.State.READY:
-				g.satisfaction -= 15.0
-				g.note("trop d'attente")
+			elif g.state == Guest.State.AT_DESK:
 				_check_in(g)
 				g.state = Guest.State.IN_ROOM
 			else:

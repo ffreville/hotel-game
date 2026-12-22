@@ -53,17 +53,20 @@ func _bot_passive(_sim: HotelSim) -> void:
 
 
 func _bot_no_laundry(sim: HotelSim) -> void:
+	_serve(sim)
 	_assign(sim, true)
 	_clean(sim, sim.housekeeper())
 
 
 func _bot_random_rooms(sim: HotelSim) -> void:
+	_serve(sim)
 	_assign(sim, false)
 	_laundry(sim, sim.housekeeper())
 	_clean(sim, sim.housekeeper())
 
 
 func _bot_careful(sim: HotelSim) -> void:
+	_serve(sim)
 	_assign(sim, true)
 	_laundry(sim, sim.housekeeper())
 	_clean(sim, sim.housekeeper())
@@ -75,6 +78,13 @@ func _bot_team(sim: HotelSim) -> void:
 	var quiet := sim.minute > 10.6 * 60.0 and sim.minute < 13.0 * 60.0
 	if quiet:
 		_clean(sim, sim.receptionist())
+
+
+## Camille sert les clients dès que c'est possible.
+func _serve(sim: HotelSim) -> void:
+	for g in sim.guests:
+		if sim.can_be_served(g):
+			sim.order(sim.receptionist(), Staff.Task.SERVE, null, g)
 
 
 func _assign(sim: HotelSim, careful: bool) -> void:
@@ -111,12 +121,20 @@ func _laundry(sim: HotelSim, who: Staff) -> void:
 		sim.order(who, Staff.Task.DRYER)
 	elif sim.dryer.empty() and sim.washer.done():
 		sim.order(who, Staff.Task.WASHER)
-	elif sim.washer.empty() and sim.dirty_bin + who.dirty_linen >= 2:
+	elif sim.washer.empty() and sim.dirty_bin >= 2:
 		sim.order(who, Staff.Task.WASHER)
 
 
 func _clean(sim: HotelSim, who: Staff) -> void:
-	if not who.queue.is_empty() or (sim.shelf == 0 and who.clean_linen == 0):
+	if not who.queue.is_empty():
+		return
+	var work := sim.rooms.any(func(r: Room) -> bool: return r.can_be_cleaned())
+	if who.dirty_linen >= sim.rules.carry_dirty or (who.dirty_linen > 0 and (who.clean_linen == 0 or not work)):
+		sim.order(who, Staff.Task.DROP)
+		return
+	if who.clean_linen == 0:
+		if work and sim.shelf > 0:
+			sim.order(who, Staff.Task.TAKE)
 		return
 	# D'abord les chambres promises, puis les vides, puis les séjours.
 	var best: Room = null

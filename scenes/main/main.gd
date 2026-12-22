@@ -66,6 +66,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			selected_guest = null
+			var target: Variant = view.pick(event.position - Vector2(0, Hud.TOP)) if _over_map(event.position) else null
+			if target is Guest and (target as Guest).state == Guest.State.LOBBY and not (target as Guest).checking_out:
+				selected_guest = target
 		elif event.button_index == MOUSE_BUTTON_LEFT and _over_map(event.position):
 			_click(view.pick(event.position - Vector2(0, Hud.TOP)))
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -90,8 +93,11 @@ func _click(target: Variant) -> void:
 	var error := ""
 	if target is Guest:
 		var g := target as Guest
-		if g.checking_out or g.state != Guest.State.LOBBY:
-			error = "Ce client est déjà pris en charge à l'accueil."
+		if g.state != Guest.State.LOBBY:
+			error = "Ce client est déjà au comptoir."
+		elif g != selected_guest and sim.can_be_served(g):
+			selected_guest = null
+			error = sim.order(selected_staff, Staff.Task.SERVE, null, g)
 		else:
 			selected_guest = null if g == selected_guest else g
 	elif target is Staff:
@@ -104,7 +110,7 @@ func _click(target: Variant) -> void:
 		else:
 			error = sim.order(selected_staff, Staff.Task.CLEAN, target as Room)
 	elif target is StringName:
-		var tasks := {&"desk": Staff.Task.DESK, &"washer": Staff.Task.WASHER, &"dryer": Staff.Task.DRYER}
+		var tasks := {&"desk": Staff.Task.DESK, &"shelf": Staff.Task.TAKE, &"bin": Staff.Task.DROP, &"washer": Staff.Task.WASHER, &"dryer": Staff.Task.DRYER}
 		error = sim.order(selected_staff, tasks[target])
 	else:
 		selected_guest = null

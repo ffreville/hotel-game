@@ -140,7 +140,8 @@ func _draw_guest_bubble(g: Guest) -> void:
 	elif g.room == null:
 		_draw_pop(top + Vector2(0, -1), "icon_question")
 	else:
-		_draw_tag(top + Vector2(0, -1), str(g.room.number))
+		# Doré : la chambre est prête, il n'attend plus que sa clé.
+		_draw_tag(top + Vector2(0, -1), str(g.room.number), Pal.GOLD if g.room.state == Room.State.READY else Pal.PAPER)
 
 
 # --- Chambres ---------------------------------------------------------------------
@@ -218,10 +219,10 @@ func _draw_pop(at: Vector2, icon: String) -> void:
 	draw_texture(Sprites.texture(icon), r.position + Vector2(2, 2))
 
 
-func _draw_tag(at: Vector2, text: String) -> void:
+func _draw_tag(at: Vector2, text: String, fill: Color) -> void:
 	var r := Rect2(at + Vector2(-9, -11), Vector2(18, 10))
 	draw_rect(r, Pal.INK)
-	draw_rect(r.grow(-1.0), Pal.PAPER)
+	draw_rect(r.grow(-1.0), fill)
 	_text(r.position + Vector2(3, 8), text, Pal.INK)
 
 
@@ -232,11 +233,12 @@ func _text(at: Vector2, text: String, color: Color) -> void:
 # --- Souris -----------------------------------------------------------------------
 
 ## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room,
-## StringName d'une zone (&"desk", &"washer", &"dryer") ou null.
+## StringName d'une zone (HotelMap.CLICK_ZONES) ou null.
 func pick(point: Vector2) -> Variant:
 	var sim := GameState.sim
 	for g in sim.guests:
-		if (g.state == Guest.State.LOBBY or g.state == Guest.State.AT_DESK) and _person_rect(g).grow(3.0).has_point(point):
+		# Seulement dans le hall : en chemin, un client ne prend pas le clic d'une chambre.
+		if g.pos.x < 8.0 and (g.state == Guest.State.LOBBY or g.state == Guest.State.AT_DESK) and _person_rect(g).grow(3.0).has_point(point):
 			return g
 	for s in sim.staff:
 		if _person_rect(s).has_point(point):

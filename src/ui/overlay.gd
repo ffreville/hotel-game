@@ -46,12 +46,13 @@ func _confirm(text: String) -> void:
 
 func show_intro(days: int) -> void:
 	_open("Complet ce soir")
-	_line("Tiens l'hôtel pendant %d jours." % days)
-	_line("CLIENTS : clique un client du hall, puis une chambre. Vert : elle convient. Orange : il se plaindra.")
-	_line("MÉNAGE : choisis Camille ou Lou (Tab), puis clique une chambre à faire. Chaque lit demande une parure propre.")
-	_line("LINGE : clique le lave-linge pour laver, encore une fois pour passer au sèche-linge, puis le sèche-linge pour ranger.")
-	_line("ACCUEIL : sans personne au comptoir, les clients attendent. Les ordres s'ajoutent à la file ; clique un ordre pour l'annuler.")
-	_line("Espace : pause. 1, 2, 3 : vitesse. Clic droit : désélectionner.", Pal.PAPER_DARK)
+	_line("Tiens l'hôtel %d jours. Rien ne se fait sans toi : choisis Camille ou Lou (Tab), puis clique." % days)
+	_line("ARRIVÉE : clique le client, puis une chambre. Quand son numéro est doré, reclique le client pour lui remettre la clé.")
+	_line("DÉPART : clique le client à la pièce d'or pour l'encaisser.")
+	_line("MÉNAGE : clique l'étagère pour prendre des draps, la chambre à faire, puis le bac pour déposer le linge sale.")
+	_line("LINGE : clique le lave-linge pour laver, encore pour passer au sèche-linge, puis le sèche-linge pour ranger.")
+	_line("Les ordres s'ajoutent à la file. Clique un ordre pour l'annuler.")
+	_line("Espace : pause. 1, 2, 3 : vitesse. Clic droit sur un client : changer sa chambre.", Pal.PAPER_DARK)
 	_confirm("Ouvrir l'hôtel")
 
 

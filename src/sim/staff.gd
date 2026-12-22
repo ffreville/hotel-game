@@ -1,15 +1,24 @@
 class_name Staff
 extends Walker
-## Un employé et sa file d'ordres. Sans ordre, il retourne à son poste.
+## Un employé et sa file d'ordres. Sans ordre, il reste où il est : chaque
+## action vient d'un clic du joueur.
 
-enum Task { CLEAN, WASHER, DRYER, DESK }
+enum Task {
+	CLEAN,  ## Faire ou rafraîchir une chambre (il faut porter une parure propre).
+	TAKE,  ## Prendre des parures propres sur l'étagère.
+	DROP,  ## Déposer le linge sale au bac.
+	WASHER,  ## Lancer une lessive, ou passer le linge lavé au sèche-linge.
+	DRYER,  ## Ranger les draps secs.
+	DESK,  ## Se placer à l'accueil.
+	SERVE,  ## Remettre une clé ou encaisser un départ.
+}
 
 const QUEUE_MAX: int = 6
 
 var id: StringName
 var name: String
 var home: Vector2i
-## File : {"task": Task, "room": Room ou null}. La première entrée est en cours.
+## File : {"task": Task, "room": Room ou null, "guest": Guest ou null}. La première entrée est en cours.
 var queue: Array[Dictionary] = []
 var clean_linen: int = 0
 var dirty_linen: int = 0
@@ -31,11 +40,11 @@ func at(cell: Vector2i) -> bool:
 
 
 func at_desk() -> bool:
-	return at(HotelMap.DESK_STAFF)
+	return HotelMap.DESK_STAFF.any(at)
 
 
-func has_order(task: Task, room: Room = null) -> bool:
+func has_order(task: Task, room: Room = null, guest: Guest = null) -> bool:
 	for order in queue:
-		if order["task"] == task and order["room"] == room:
+		if order["task"] == task and order["room"] == room and order["guest"] == guest:
 			return true
 	return false

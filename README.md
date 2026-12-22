@@ -24,17 +24,25 @@ version web et la publie sur GitHub Pages. Si un test échoue, le site ne change
 
 ## Jouer
 
+Les employés ne font rien d'eux-mêmes : chaque action vient d'un clic, et les
+ordres s'ajoutent à la file de l'employé choisi.
+
 | Action | Effet |
 |---|---|
-| Clic sur un client du hall, puis sur une chambre | Attribue la chambre (vert : convient, orange : plaintes, rouge : impossible) |
-| Clic sur une chambre à faire | Ajoute le ménage à la file de l'employé choisi |
-| Clic sur le lave-linge | Passe le linge lavé au sèche-linge, puis lance le linge sale |
+| Clic sur un client du hall, puis sur une chambre | Réserve la chambre (vert : convient, orange : plaintes, rouge : impossible) |
+| Clic sur un client au numéro doré | L'employé choisi lui remet la clé |
+| Clic sur un client à la pièce d'or | L'employé choisi encaisse son départ |
+| Clic sur l'étagère | Prend jusqu'à deux parures propres |
+| Clic sur une chambre à faire | Fait la chambre (il faut porter une parure propre) |
+| Clic sur le bac | Dépose le linge sale porté |
+| Clic sur le lave-linge | Lance le linge du bac, ou passe le linge lavé au sèche-linge |
 | Clic sur le sèche-linge | Range les draps secs sur l'étagère |
 | Clic sur l'accueil | Place l'employé au comptoir |
 | Clic sur un ordre, dans la carte d'un employé | Annule cet ordre |
 | Tab, ou clic sur un employé | Change d'employé |
 | Espace, 1, 2, 3 | Pause, vitesses ×1, ×2, ×4 |
-| Clic droit ou Échap | Désélectionne le client |
+| Clic droit sur un client | Change sa chambre |
+| Clic droit ailleurs, ou Échap | Désélectionne le client |
 
 ## Organisation
 

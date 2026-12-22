@@ -24,12 +24,26 @@ func _ready() -> void:
 	_check(not overlay.visible and not GameState.paused, "la partie démarre")
 	GameState.paused = true
 
-	sim.tick(240.0)
-	await _frames(2)
 	var room := sim.rooms[0]
+	var leaving := room.guest
+	while leaving.state != Guest.State.LOBBY or leaving.moving():
+		sim.tick(1.0)
+	await _frames(2)
+	await _key(KEY_TAB)
+	await _click(leaving.pos * 16.0 + Vector2(8, Hud.TOP + 6))
+	_check(sim.receptionist().has_order(Staff.Task.SERVE, null, leaving), "clic sur un départ : ordre d'encaisser")
+	await _shot("2_depart")
+	await _key(KEY_TAB)
+	while sim.rooms[1].state != Room.State.DIRTY:
+		sim.tick(1.0)
+	await _frames(2)
 	_check(room.state == Room.State.DIRTY, "la 101 est à faire après le départ")
+	await _click(Vector2(23.5 * 16, Hud.TOP + 12))
+	_check(sim.housekeeper().has_order(Staff.Task.TAKE), "clic sur l'étagère : prendre des draps")
 	await _click(_room_point(room))
 	_check(sim.housekeeper().has_order(Staff.Task.CLEAN, room), "clic sur la chambre : ordre de ménage")
+	await _click(Vector2(27.5 * 16, Hud.TOP + 11.5 * 16))
+	_check(sim.housekeeper().has_order(Staff.Task.DROP), "clic sur le bac : déposer le linge")
 	await _click(Vector2(26.5 * 16, Hud.TOP + 20))
 	_check(sim.housekeeper().has_order(Staff.Task.WASHER), "clic sur le lave-linge : ordre de lessive")
 	await _key(KEY_TAB)
@@ -53,7 +67,11 @@ func _ready() -> void:
 	await _click(_room_point(target))
 	_check(g.room == target and main.selected_guest == null, "clic sur une chambre : attribution")
 
-	sim.tick(150.0)
+	await _shot("4_reserve")
+	await _click(g.pos * 16.0 + Vector2(8, Hud.TOP + 6))
+	_check(sim.receptionist().has_order(Staff.Task.SERVE, null, g), "second clic sur le client : remettre la clé")
+	sim.tick(60.0)
+	_check(g.state == Guest.State.IN_ROOM, "le client est dans sa chambre")
 	await _shot("4_apres_midi")
 	while not sim.day_over:
 		sim.tick(5.0)

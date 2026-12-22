@@ -32,7 +32,7 @@ func test_every_spot_is_reachable() -> void:
 	for row in HotelMap.PLAN:
 		check_eq(row.length(), HotelMap.SIZE.x, "largeur du plan")
 	var spots: Array[Vector2i] = [
-		HotelMap.DESK_STAFF, HotelMap.DESK_GUEST, HotelMap.SHELF_SPOT, HotelMap.WASHER_SPOT,
+		HotelMap.DESK_STAFF[0], HotelMap.DESK_STAFF[1], HotelMap.DESK_GUEST, HotelMap.SHELF_SPOT, HotelMap.WASHER_SPOT,
 		HotelMap.DRYER_SPOT, HotelMap.BIN_SPOT, HotelMap.REST_SPOT]
 	spots.append_array(HotelMap.LOBBY_SPOTS)
 	for room in sim.rooms:
@@ -48,6 +48,9 @@ func test_arrival_gets_room_once_assigned() -> void:
 	sim.tick(20.0)
 	check_eq(g.state, Guest.State.LOBBY, "sans chambre, le client attend")
 	check_eq(sim.assign(g, sim.rooms[0]), "", "attribution acceptée")
+	sim.tick(20.0)
+	check_eq(g.state, Guest.State.LOBBY, "sans ordre, personne ne lui remet la clé")
+	check_eq(sim.order(sim.receptionist(), Staff.Task.SERVE, null, g), "", "ordre de service accepté")
 	sim.tick(40.0)
 	check_eq(g.state, Guest.State.IN_ROOM, "le client est dans sa chambre")
 	check_eq(sim.rooms[0].state, Room.State.OCCUPIED, "la chambre est occupée")
@@ -62,19 +65,67 @@ func test_assignment_rules() -> void:
 	check(sim.assign(other, sim.rooms[2]) != "", "chambre déjà attribuée")
 
 
-func test_nobody_at_desk_means_waiting() -> void:
+func test_staff_never_act_without_orders() -> void:
 	var sim := _sim()
-	sim.rooms[1].state = Room.State.DIRTY
-	sim.order(sim.receptionist(), Staff.Task.CLEAN, sim.rooms[1])
-	sim.tick(5.0)
-	var type := _type()
-	type.patience = 300.0
-	var g := _arrive(sim, type)
-	sim.assign(g, sim.rooms[0])
-	sim.tick(25.0)
-	check_eq(g.state, Guest.State.LOBBY, "personne à l'accueil : le client attend")
+	var maid := sim.housekeeper()
+	var room := sim.rooms[0]
+	room.state = Room.State.DIRTY
+	maid.dirty_linen = 1
+	sim.dirty_bin = 2
+	sim.washer.load_count = 1
+	sim.receptionist().teleport(room.work_spot())
+	sim.tick(120.0)
+	check_eq(maid.pos, Vector2(maid.home), "Lou ne bouge pas")
+	check_eq(maid.dirty_linen, 1, "le linge porté reste en main")
+	check_eq(sim.dirty_bin, 2, "aucune lessive lancée")
+	check_eq(sim.washer.load_count, 1, "le lave-linge reste plein")
+	check_eq(room.state, Room.State.DIRTY, "la chambre reste à faire")
+	check_eq(sim.receptionist().pos, Vector2(room.work_spot()), "Camille ne retourne pas à l'accueil")
+
+
+func test_cleaning_needs_linen_in_hand() -> void:
+	var sim := _sim()
+	sim.rooms[0].state = Room.State.DIRTY
+	sim.order(sim.housekeeper(), Staff.Task.CLEAN, sim.rooms[0])
 	sim.tick(90.0)
-	check_eq(g.state, Guest.State.IN_ROOM, "la réception revient à son poste toute seule")
+	check_eq(sim.rooms[0].state, Room.State.DIRTY, "sans draps en main, rien n'est fait")
+	check(sim.housekeeper().queue.is_empty(), "l'ordre est abandonné")
+
+
+func test_checkout_needs_a_click() -> void:
+	var sim := _sim()
+	var g := Guest.new(_type())
+	sim._settle(g, sim.rooms[0])
+	g.checkout_minute = sim.minute + 1.0
+	sim.tick(30.0)
+	check_eq(g.state, Guest.State.LOBBY, "le client attend de régler")
+	sim.order(sim.receptionist(), Staff.Task.SERVE, null, g)
+	sim.tick(30.0)
+	check_eq(g.state, Guest.State.GONE, "client encaissé et parti")
+	check_eq(sim.totals["reviews"], 1, "avis laissé")
+
+
+func test_cancelled_service_sends_guest_back() -> void:
+	var sim := _sim()
+	var g := _arrive(sim, _type())
+	sim.assign(g, sim.rooms[0])
+	sim.tick(20.0)
+	var waited := g.waited
+	sim.order(sim.receptionist(), Staff.Task.SERVE, null, g)
+	sim.tick(2.0)
+	check_eq(g.state, Guest.State.AT_DESK, "client appelé")
+	sim.cancel_order(sim.receptionist(), 0)
+	check_eq(g.state, Guest.State.LOBBY, "retour dans le hall")
+	check_eq(sim.serving, null, "comptoir libéré")
+	check(g.waited >= waited and g.waited > 0.0, "son attente n'est pas effacée")
+
+
+func test_two_staff_share_the_desk() -> void:
+	var sim := _sim()
+	sim.order(sim.housekeeper(), Staff.Task.DESK)
+	sim.tick(40.0)
+	check(sim.housekeeper().at_desk() and sim.receptionist().at_desk(), "les deux sont au comptoir")
+	check(sim.housekeeper().pos != sim.receptionist().pos, "pas l'un sur l'autre")
 
 
 func test_guest_waits_for_dirty_room() -> void:
@@ -82,11 +133,7 @@ func test_guest_waits_for_dirty_room() -> void:
 	sim.rooms[0].state = Room.State.DIRTY
 	var g := _arrive(sim, _type())
 	sim.assign(g, sim.rooms[0])
-	sim.order(sim.housekeeper(), Staff.Task.CLEAN, sim.rooms[0])
-	sim.tick(20.0)
-	check_eq(g.state, Guest.State.LOBBY, "chambre pas prête")
-	sim.tick(60.0)
-	check_eq(g.state, Guest.State.IN_ROOM, "chambre faite, client installé")
+	check(sim.order(sim.receptionist(), Staff.Task.SERVE, null, g) != "", "pas de clé pour une chambre sale")
 
 
 func test_impatient_guest_leaves_and_frees_room() -> void:
@@ -105,11 +152,13 @@ func test_linen_goes_full_circle() -> void:
 	var total := sim.linen_total()
 	var maid := sim.housekeeper()
 	sim.rooms[0].state = Room.State.DIRTY
+	sim.order(maid, Staff.Task.TAKE)
 	sim.order(maid, Staff.Task.CLEAN, sim.rooms[0])
+	sim.order(maid, Staff.Task.DROP)
 	sim.tick(90.0)
 	check_eq(sim.rooms[0].state, Room.State.READY, "chambre prête")
 	check_eq(sim.dirty_bin, 1, "draps sales au bac")
-	check_eq(sim.shelf, 2, "une parure utilisée")
+	check_eq(sim.shelf + maid.clean_linen, 2, "une parure utilisée")
 	sim.order(maid, Staff.Task.WASHER)
 	sim.tick(75.0)
 	check(sim.washer.done(), "lavage terminé")
@@ -117,7 +166,7 @@ func test_linen_goes_full_circle() -> void:
 	sim.tick(85.0)
 	sim.order(maid, Staff.Task.DRYER)
 	sim.tick(30.0)
-	check_eq(sim.shelf, 3, "la parure revient sur l'étagère")
+	check_eq(sim.shelf + maid.clean_linen, 3, "la parure revient sur l'étagère")
 	check_eq(sim.linen_total(), total, "aucune parure perdue")
 
 
@@ -125,6 +174,7 @@ func test_no_clean_linen_no_room() -> void:
 	var sim := _sim()
 	sim.shelf = 0
 	sim.rooms[0].state = Room.State.DIRTY
+	sim.order(sim.housekeeper(), Staff.Task.TAKE)
 	sim.order(sim.housekeeper(), Staff.Task.CLEAN, sim.rooms[0])
 	sim.tick(60.0)
 	check_eq(sim.rooms[0].state, Room.State.DIRTY, "sans draps, la chambre reste à faire")
@@ -135,6 +185,7 @@ func test_cancel_releases_room() -> void:
 	var sim := _sim()
 	var room := sim.rooms[0]
 	room.state = Room.State.DIRTY
+	sim.order(sim.housekeeper(), Staff.Task.TAKE)
 	sim.order(sim.housekeeper(), Staff.Task.CLEAN, room)
 	sim.tick(30.0)
 	check_eq(room.worker, sim.housekeeper(), "chambre en cours")
@@ -165,6 +216,7 @@ func test_stay_refresh() -> void:
 		sim.tick(30.0)
 		check(sim.rooms[0].needs_refresh, "chambre à rafraîchir")
 		if done:
+			sim.order(sim.housekeeper(), Staff.Task.TAKE)
 			sim.order(sim.housekeeper(), Staff.Task.CLEAN, sim.rooms[0])
 		sim.tick(150.0)
 		check_eq(g.state, Guest.State.IN_ROOM, "client rentré")
@@ -182,7 +234,11 @@ func test_random_games_keep_invariants() -> void:
 		while not sim.finished:
 			var who := sim.staff[rng.randi_range(0, 1)]
 			if rng.randf() < 0.3:
-				sim.order(who, rng.randi_range(0, 3) as Staff.Task, sim.rooms[rng.randi_range(0, 5)])
+				var task := rng.randi_range(0, 5) as Staff.Task
+				sim.order(who, task, sim.rooms[rng.randi_range(0, 5)] if task == Staff.Task.CLEAN else null)
+			for g in sim.guests:
+				if rng.randf() < 0.5 and sim.can_be_served(g):
+					sim.order(who, Staff.Task.SERVE, null, g)
 			if rng.randf() < 0.1:
 				sim.cancel_order(who, rng.randi_range(0, 3))
 			for g in sim.unassigned_guests():

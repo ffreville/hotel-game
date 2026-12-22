@@ -22,7 +22,8 @@ const PLAN: Array[String] = [
 ]
 
 const ENTRANCE: Vector2i = Vector2i(0, 6)
-const DESK_STAFF: Vector2i = Vector2i(4, 2)
+## Deux places derrière le comptoir, une par employé.
+const DESK_STAFF: Array[Vector2i] = [Vector2i(4, 2), Vector2i(5, 2)]
 const DESK_GUEST: Vector2i = Vector2i(4, 4)
 const SHELF_SPOT: Vector2i = Vector2i(23, 2)
 const WASHER_SPOT: Vector2i = Vector2i(26, 2)
@@ -52,6 +53,8 @@ const FURNITURE: Array[Dictionary] = [
 ## Zones cliquables du service et de l'accueil.
 const CLICK_ZONES: Dictionary = {
 	&"desk": Rect2i(3, 2, 3, 2),
+	&"shelf": Rect2i(23, 0, 2, 2),
+	&"bin": Rect2i(27, 11, 1, 1),
 	&"washer": Rect2i(26, 0, 1, 2),
 	&"dryer": Rect2i(28, 0, 1, 2),
 }

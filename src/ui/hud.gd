@@ -171,14 +171,15 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 	if hovered is Room:
 		_room_info(hovered as Room, selected_staff, selected_guest)
 	elif hovered is Guest:
-		_guest_info(hovered as Guest, hovered == selected_guest)
+		_guest_info(hovered as Guest, hovered == selected_guest, selected_staff)
 	elif hovered is Staff:
 		_info_title.text = (hovered as Staff).name
-		_info_text.text = "Clique pour lui donner des ordres."
+		_info_text.text = "Porte %d parure(s) propre(s) et %d sale(s).\nClique pour lui donner des ordres." % [
+			(hovered as Staff).clean_linen, (hovered as Staff).dirty_linen]
 	elif hovered is StringName:
 		_zone_info(hovered as StringName, selected_staff)
 	elif selected_guest != null:
-		_guest_info(selected_guest, true)
+		_guest_info(selected_guest, true, selected_staff)
 	else:
 		_arrivals_info(sim)
 
@@ -196,7 +197,7 @@ func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 		Room.State.READY:
 			lines.append("Prête à recevoir.")
 		Room.State.DIRTY:
-			lines.append("À faire. Clique pour envoyer %s." % who.name)
+			lines.append("À faire. Clique pour envoyer %s%s." % [who.name, "" if who.clean_linen > 0 else " (sans draps en main !)"])
 		Room.State.OCCUPIED:
 			if room.needs_refresh:
 				lines.append("Client sorti : clique pour la rafraîchir avant son retour.")
@@ -219,14 +220,14 @@ func _fit_text(g: Guest, room: Room) -> String:
 		warnings.append("Pas encore faite : il devra attendre.")
 	if warnings.is_empty():
 		warnings.append("Convient très bien.")
-	return "Clique pour attribuer (%d €/nuit).\n%s" % [g.stay_price(room), " ".join(warnings)]
+	return "Clique pour réserver (%d €/nuit).\n%s" % [g.stay_price(room), " ".join(warnings)]
 
 
-func _guest_info(g: Guest, selected: bool) -> void:
+func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 	_info_title.text = "%s · %d pers. · %s · %d nuit(s)" % [
 		g.type.title, g.type.party_size, stars_text(g.type.standing), g.nights]
 	if g.checking_out:
-		_info_text.text = "Veut régler et partir. Il faut quelqu'un à l'accueil."
+		_info_text.text = "Veut régler et partir. Clique pour que %s l'encaisse." % who.name
 		return
 	var traits: Array[String] = ["Budget %d €/nuit." % g.type.budget]
 	if g.type.noisy:
@@ -235,7 +236,10 @@ func _guest_info(g: Guest, selected: bool) -> void:
 		traits.append("Sommeil léger.")
 	var hint := "Clique une chambre." if selected else "Clique pour lui choisir une chambre."
 	if g.room != null:
-		hint = "Attend la %d%s." % [g.room.number, "" if g.room.state == Room.State.READY else " (pas prête)"]
+		if g.room.state == Room.State.READY:
+			hint = "La %d est prête : clique, %s lui remet la clé." % [g.room.number, who.name]
+		else:
+			hint = "Attend la %d, pas encore faite. Clique pour changer." % g.room.number
 	_info_text.text = "%s\n%s" % [" ".join(traits), hint]
 
 
@@ -243,10 +247,16 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 	match zone:
 		&"desk":
 			_info_title.text = "Accueil"
-			_info_text.text = "Arrivées et départs. Clique pour y placer %s." % who.name
+			_info_text.text = "Clique pour y placer %s. Pour servir quelqu'un, clique le client." % who.name
+		&"shelf":
+			_info_title.text = "Étagère de draps propres"
+			_info_text.text = "Clique : %s en prend jusqu'à deux parures." % who.name
+		&"bin":
+			_info_title.text = "Bac de linge sale"
+			_info_text.text = "Clique : %s y dépose le linge sale porté." % who.name
 		&"washer":
 			_info_title.text = "Lave-linge"
-			_info_text.text = "Clique : %s passe le linge lavé au sèche-linge, puis lance le linge sale (4 parures)." % who.name
+			_info_text.text = "Clique : %s lance le linge du bac (4 parures), ou passe le linge lavé au sèche-linge." % who.name
 		&"dryer":
 			_info_title.text = "Sèche-linge"
 			_info_text.text = "Clique : %s range les draps secs sur l'étagère." % who.name
