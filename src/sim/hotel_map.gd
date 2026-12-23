@@ -1,17 +1,20 @@
 class_name HotelMap
 extends RefCounted
-## Plan fixe du prototype (30 × 13 cases) et recherche de chemin.
+## Plan fixe du prototype et recherche de chemin. Deux niveaux de 30 × 13
+## cases, l'étage étant rangé sous le rez-de-chaussée.
 ## # mur   . hall   r restaurant   _ couloir   , chambre   : service
+## S escalier   ^ toit
 ## - porte de chambre   + porte de service   = entrée
 
-const SIZE: Vector2i = Vector2i(30, 13)
+const SIZE: Vector2i = Vector2i(30, 26)
+const FLOOR_ROWS: int = 13
 const PLAN: Array[String] = [
 	"##############################",
 	"#......#,,,,#,,,,#,,,,#::::::#",
 	"#......#,,,,#,,,,#,,,,#::::::#",
 	"#......#,,,,#,,,,#,,,,#::::::#",
-	"#......#-####-####-####::::::#",
-	"#.......______________#::::::#",
+	"#......S-####-####-####::::::#",
+	"#.......______________S::::::#",
 	"=.......______________+::::::#",
 	"#.......______________#::::::#",
 	"#rrrrrr#-####-####-####::::::#",
@@ -19,7 +22,22 @@ const PLAN: Array[String] = [
 	"#rrrrrr#,,,,#,,,,#,,,,#::::::#",
 	"#rrrrrr#,,,,#,,,,#,,,,#::::::#",
 	"##############################",
+	"^^^^^^^################^^^^^^^",
+	"^^^^^^^#,,,,#,,,,#,,,,#^^^^^^^",
+	"^^^^^^^#,,,,#,,,,#,,,,#^^^^^^^",
+	"^^^^^^^#,,,,#,,,,#,,,,#^^^^^^^",
+	"^^^^^^#S-####-####-#####^^^^^^",
+	"^^^^^^#_______________S#^^^^^^",
+	"^^^^^^#_______________##^^^^^^",
+	"^^^^^^#_______________##^^^^^^",
+	"^^^^^^##-####-####-#####^^^^^^",
+	"^^^^^^^#,,,,#,,,,#,,,,#^^^^^^^",
+	"^^^^^^^#,,,,#,,,,#,,,,#^^^^^^^",
+	"^^^^^^^#,,,,#,,,,#,,,,#^^^^^^^",
+	"^^^^^^^################^^^^^^^",
 ]
+## Escaliers, au rez-de-chaussée : celui des clients et celui du service.
+const STAIRS: Array[Vector2i] = [Vector2i(7, 4), Vector2i(22, 5)]
 
 const ENTRANCE: Vector2i = Vector2i(0, 6)
 ## Deux places derrière le comptoir, une par employé.
@@ -79,7 +97,7 @@ func _init(rooms: Array[Room]) -> void:
 	_astar.update()
 	for y in SIZE.y:
 		for x in SIZE.x:
-			if tile(Vector2i(x, y)) == "#":
+			if tile(Vector2i(x, y)) in ["#", "^"]:
 				_astar.set_point_solid(Vector2i(x, y))
 	for item in FURNITURE:
 		_astar.fill_solid_region(item["rect"])
@@ -87,8 +105,16 @@ func _init(rooms: Array[Room]) -> void:
 	for cell in TABLES:
 		_astar.set_point_solid(cell)
 	for room in rooms:
-		for item in room.furniture():
-			_astar.fill_solid_region(item["rect"])
+		add_room(room)
+
+
+func add_room(room: Room) -> void:
+	for item in room.furniture():
+		_astar.fill_solid_region(item["rect"])
+
+
+static func floor_of(at: Vector2) -> int:
+	return 1 if at.y >= FLOOR_ROWS - 0.5 else 0
 
 
 static func tile(cell: Vector2i) -> String:
@@ -98,12 +124,26 @@ static func tile(cell: Vector2i) -> String:
 
 
 ## Cases à parcourir, sans la case de départ. Vide si on y est déjà.
+## D'un étage à l'autre, passe par l'escalier le plus proche.
 func path(from: Vector2, to: Vector2i) -> Array[Vector2i]:
-	var cells := _astar.get_id_path(Vector2i(from.round()), to)
+	var start := Vector2i(from.round())
+	var cells: Array[Vector2i] = []
+	if floor_of(from) == floor_of(to):
+		cells = _astar.get_id_path(start, to)
+	else:
+		for stairs in STAIRS:
+			var upstairs := stairs + Vector2i(0, FLOOR_ROWS)
+			var up := floor_of(to) == 1
+			var first := _astar.get_id_path(start, stairs if up else upstairs)
+			var second := _astar.get_id_path(upstairs if up else stairs, to)
+			if first.is_empty() or second.is_empty():
+				continue
+			if cells.is_empty() or first.size() + second.size() < cells.size():
+				cells = first + second
 	if not cells.is_empty() and Vector2(cells[0]).is_equal_approx(from):
 		cells.remove_at(0)
 	return cells
 
 
 func reachable(from: Vector2i, to: Vector2i) -> bool:
-	return not _astar.get_id_path(from, to).is_empty()
+	return from == to or not path(from, to).is_empty()

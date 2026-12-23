@@ -193,6 +193,17 @@ func _tiles() -> void:
 	for y: int in [4, 7, 10]:
 		_rect(mat, 2, y, 12, 1, Color("7bab70"))
 	_save(mat, "entrance")
+	var stairs := _new(16, 16, Color("453347"))
+	for i in 4:
+		_rect(stairs, 1 + i, 12 - i * 4, 14 - i * 2, 3, Color("d9a05b"))
+		_rect(stairs, 1 + i, 12 - i * 4, 14 - i * 2, 1, Color("f1cf94"))
+	_save(stairs, "stairs")
+	var roof := _new(16, 16, Color("7a4650"))
+	for y: int in [0, 8]:
+		_rect(roof, 0, y + 7, 16, 1, Color("5a3340"))
+		for x: int in [0, 8]:
+			_rect(roof, (x + y / 2) % 16, y, 1, 7, Color("5a3340"))
+	_save(roof, "roof")
 	# Restaurant : carreaux bordeaux et crème.
 	var dining := _new(16, 16, Color("efe0c0"))
 	_rect(dining, 0, 0, 8, 8, Color("b9656a"))

@@ -8,3 +8,5 @@ extends Resource
 @export_range(1, 3) var standing: int = 1
 ## Prix par nuit.
 @export var price: int = 60
+## Construction d'une chambre de ce type à l'étage. 0 : pas à vendre.
+@export var build_price: int = 0

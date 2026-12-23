@@ -1,0 +1,153 @@
+extends UiDriver
+## Construit des chambres à l'étage et les fait vivre avec de vrais clics.
+
+var main: Control
+var sim: HotelSim
+
+
+func _ready() -> void:
+	main = load("res://scenes/main/main.tscn").instantiate()
+	get_parent().add_child.call_deferred(main)
+	await _frames(3)
+	sim = GameState.sim
+	sim.incidents.planned.clear()
+	await _press(main.overlay)
+	GameState.paused = true
+
+	await _look_around()
+	await _build()
+	var room := sim.room_at(7)
+	await _check_in(room)
+	await _clean(room)
+	await _repair(room)
+	await _full_floor()
+	print("ui_floor : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
+	get_tree().quit(1 if _failures > 0 else 0)
+
+
+func _finish(who: Staff, limit: float = 200.0) -> void:
+	while not who.queue.is_empty() and limit > 0.0:
+		sim.tick(1.0)
+		limit -= 1.0
+	await _frames(2)
+
+
+func _look_around() -> void:
+	print("Changer d'étage")
+	await _key(KEY_E)
+	_check(main.level == 1, "touche E : l'étage")
+	await _shot("e1_chantier")
+	await _click(Vector2(9 * 16, Hud.TOP + 2 * 16))
+	_check(main.hud._toast.text.contains("boutique"), "clic sur un emplacement vide : « %s »" % main.hud._toast.text)
+	await _click(Vector2(7.5 * 16, Hud.TOP + 4.5 * 16))
+	_check(main.level == 0, "clic sur l'escalier : on redescend")
+	await _click(Vector2(22.5 * 16, Hud.TOP + 5.5 * 16))
+	_check(main.level == 1, "l'escalier de service aussi")
+	await _press_named(main.hud, "Level")
+	_check(main.level == 0, "bouton : rez-de-chaussée")
+
+
+func _build() -> void:
+	print("Construire")
+	while not sim.day_over:
+		sim.tick(30.0)
+	sim.money = 200
+	await _press(main.overlay)
+	await _press_named(main.shop, "Room202")
+	_check(main.shop.room == null, "202 : à construire")
+	await _shot("e2_boutique")
+	await _press_named(main.shop, "Build_suite")
+	_check(sim.room_at(7) == null and sim.money == 200, "la suite est trop chère")
+	await _press_named(main.shop, "Build_double")
+	_check(sim.room_at(7) != null and sim.money == 200 - Catalog.DOUBLE.build_price, "double construite en 202")
+	sim.money = 500
+	await _press_named(main.shop, "Room202")
+	await _press_named(main.shop, "Buy_bath")
+	_check(sim.room_at(7).has(&"bath"), "on l'améliore tout de suite")
+	await _shot("e3_construite")
+	_check(_overflow(main.shop).is_empty(), "tout tient à l'écran : %s" % [_overflow(main.shop)])
+	await _press_named(main.shop, "Done")
+	GameState.paused = true
+	sim.incidents.planned.clear()
+
+
+func _check_in(room: Room) -> void:
+	print("Loger un client à l'étage")
+	for g in sim.guests.duplicate():
+		sim._release_room(g)
+	sim.guests.clear()
+	var g := Guest.new(sim.guest_types[1])
+	g.arrival_minute = sim.minute
+	sim.guests.append(g)
+	sim.tick(12.0)
+	await _frames(2)
+	await _click_guest(g)
+	await _key(KEY_E)
+	await _shot("e4_attribution")
+	await _click(_room_point(room))
+	_check(g.room == room, "sélection en bas, chambre en haut")
+	await _key(KEY_E)
+	main.selected_staff = sim.receptionist()
+	await _click_guest(g)
+	await _finish(sim.receptionist())
+	sim.tick(40.0)
+	_check(g.state == Guest.State.IN_ROOM and HotelMap.floor_of(g.pos) == 1, "le client est monté")
+
+
+func _clean(room: Room) -> void:
+	print("Ménage à l'étage")
+	var lou := sim.housekeeper()
+	main.selected_staff = lou
+	room.guest.meal = Guest.Meal.NONE
+	room.guest.checkout_minute = sim.minute
+	sim.tick(15.0)
+	await _frames(2)
+	_check(room.state == Room.State.DIRTY, "le client est parti payer")
+	for r in sim.rooms:
+		if r != room:
+			r.state = Room.State.READY
+	await _frames(2)
+	_check(main.hud._level.text.contains("1 à faire"), "le bouton prévient : « %s »" % main.hud._level.text)
+	await _shot("e5_prevenu")
+	await _click(Vector2(23.5 * 16, Hud.TOP + 12))
+	await _key(KEY_E)
+	await _click(_room_point(room))
+	sim.tick(30.0)
+	await _shot("e6_menage")
+	await _finish(lou)
+	_check(room.state == Room.State.READY and HotelMap.floor_of(lou.pos) == 1, "Lou est montée la faire")
+
+
+func _repair(room: Room) -> void:
+	print("Panne à l'étage")
+	sim.incidents.start(sim, load("res://data/incidents/leak.tres"), room)
+	var lou := sim.housekeeper()
+	lou.has_tools = true
+	await _frames(2)
+	await _click(_room_point(room))
+	await _finish(lou)
+	_check(room.incident == null, "fuite réparée en 202")
+
+
+func _full_floor() -> void:
+	print("Étage complet")
+	while not sim.day_over:
+		sim.tick(30.0)
+	sim.money = 3000
+	await _press(main.overlay)
+	for pair: Array in [[201, "single"], [203, "family"], [204, "suite"], [205, "double"], [206, "suite"]]:
+		await _press_named(main.shop, "Room%d" % pair[0])
+		await _press_named(main.shop, "Build_%s" % pair[1])
+	_check(sim.rooms.size() == Room.LOTS, "douze chambres")
+	await _press_named(main.shop, "Done")
+	GameState.paused = true
+	if main.level == 0:
+		await _key(KEY_E)
+	await _shot("e7_complet")
+	_check(sim.expected_guests().size() > 0, "%d arrivées prévues" % sim.expected_guests().size())
+	_check(_overflow(main.hud).is_empty(), "rien ne dépasse : %s" % [_overflow(main.hud)])
+	while not sim.finished:
+		sim.tick(60.0)
+		if sim.day_over:
+			sim.start_next_day()
+	_check(true, "la semaine se termine")

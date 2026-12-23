@@ -3,13 +3,18 @@ extends RefCounted
 ## Boutique du soir : ce qui est à vendre, ce qui est acheté.
 
 var types: Array[UpgradeData]
+## Types de chambres qu'on peut construire à l'étage.
+var buildable: Array[RoomTypeData] = []
 ## Améliorations de l'hôtel déjà achetées : id -> nombre.
 var owned: Dictionary = {}
 var spent: int = 0
 
 
-func _init(p_types: Array[UpgradeData]) -> void:
+func _init(p_types: Array[UpgradeData], room_types: Array[RoomTypeData]) -> void:
 	types = p_types
+	for type in room_types:
+		if type.build_price > 0 and not buildable.has(type):
+			buildable.append(type)
 
 
 func count(upgrade: UpgradeData, room: Room = null) -> int:
@@ -56,4 +61,28 @@ func buy(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> String:
 	sim.rules.plates_per_batch += upgrade.plates
 	sim.rules.wash_minutes *= upgrade.machine_time
 	sim.rules.dry_minutes *= upgrade.machine_time
+	return ""
+
+
+func build_refusal(sim: HotelSim, lot: int, type: RoomTypeData) -> String:
+	if not is_open(sim):
+		return "La boutique est fermée."
+	if lot < Room.PER_FLOOR or lot >= Room.LOTS or sim.room_at(lot) != null:
+		return "Emplacement occupé."
+	if sim.money < type.build_price:
+		return "Trop cher."
+	return ""
+
+
+## Construit une chambre, prête pour le lendemain, avec sa parure sur le lit.
+func build(sim: HotelSim, lot: int, type: RoomTypeData) -> String:
+	var reason := build_refusal(sim, lot, type)
+	if reason != "":
+		return reason
+	sim.money -= type.build_price
+	spent += type.build_price
+	sim.rules.daily_costs += sim.rules.room_upkeep
+	var room := Room.new(lot, type)
+	sim.rooms.append(room)
+	sim.map.add_room(room)
 	return ""

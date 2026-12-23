@@ -4,6 +4,7 @@ extends Control
 
 signal staff_picked(who: Staff)
 signal refuse_pressed
+signal level_pressed
 
 const TOP: int = 18
 const BOTTOM_Y: int = 226
@@ -21,6 +22,7 @@ var _cards_box: HBoxContainer
 var _info_title: Label
 var _info_text: Label
 var _refuse: Button
+var _level: Button
 var _toast: Label
 var _toast_left: float = 0.0
 var _last_money: int = 0
@@ -40,6 +42,9 @@ func _ready() -> void:
 	_toast.add_theme_stylebox_override("normal", PixelTheme.box(Pal.INK, Pal.INK, 5, 1))
 	_toast.visible = false
 	add_child(_toast)
+	_level = PixelTheme.button("", level_pressed.emit)
+	_level.name = "Level"
+	add_child(_level)
 
 
 func _build_top() -> void:
@@ -146,6 +151,15 @@ func show_message(text: String, important: bool) -> void:
 	_toast.reset_size()
 	_toast.visible = true
 	_toast_left = 4.0
+
+
+## Bouton d'étage, avec le nombre de choses à faire à l'autre niveau.
+func show_level(sim: HotelSim, level: int) -> void:
+	var needs := sim.needs_on(1 - level)
+	_level.text = ("Étage (E)" if level == 0 else "Rez-de-chaussée (E)") + (" : %d à faire" % needs if needs > 0 else "")
+	_level.add_theme_color_override("font_color", Pal.ORANGE if needs > 0 else Pal.PAPER)
+	_level.size = Vector2.ZERO
+	_level.position = Vector2(464 - _level.get_combined_minimum_size().x, BOTTOM_Y - 14)
 
 
 func refresh(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovered: Variant, delta: float) -> void:
@@ -318,6 +332,12 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 		&"tools":
 			_info_title.text = "Caisse à outils"
 			_info_text.text = "Il n'y en a qu'une. Clique : %s la %s." % [who.name, "repose" if who.has_tools else "prend"]
+		&"stairs":
+			_info_title.text = "Escalier"
+			_info_text.text = "Clique, ou touche E : voir l'autre niveau."
+		&"lot":
+			_info_title.text = "Emplacement libre"
+			_info_text.text = "Construis-y une chambre le soir, à la boutique."
 		&"stove":
 			_info_title.text = "Fourneau"
 			_info_text.text = "Clique : %s prépare %d assiettes. Une assiette nourrit un groupe." % [who.name, GameState.sim.rules.plates_per_batch]

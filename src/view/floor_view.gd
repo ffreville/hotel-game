@@ -22,8 +22,10 @@ func _sprites_for(cell: Vector2i) -> Array[String]:
 		":": return ["floor_service"]
 		"-": return ["floor_room", "door_room"]
 		"+": return ["door_service"]
+		"S": return ["floor_corridor", "stairs"]
+		"^": return ["roof"]
 		"=": return ["entrance"]
 	# Un mur montre sa face quand la case du dessous est ouverte.
-	if cell.y + 1 >= HotelMap.SIZE.y or HotelMap.tile(cell + Vector2i.DOWN) == "#":
+	if cell.y + 1 >= HotelMap.SIZE.y or HotelMap.tile(cell + Vector2i.DOWN) in ["#", "^"]:
 		return ["wall_top"]
 	return ["wall_face_service" if cell.x > 22 else "wall_face"]

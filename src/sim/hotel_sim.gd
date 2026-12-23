@@ -48,7 +48,7 @@ var totals: Dictionary = {"reviews": 0, "stars": 0, "lost": 0, "refused": 0}
 func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: Array[GuestTypeData], seed_value: int, incident_types: Array[IncidentData] = [], upgrade_types: Array[UpgradeData] = []) -> void:
 	# Copie : les achats modifient les règles de cette partie seulement.
 	rules = p_rules.duplicate()
-	shop = Shop.new(upgrade_types)
+	shop = Shop.new(upgrade_types, room_types)
 	guest_types = p_guest_types
 	rng.seed = seed_value
 	incidents = Incidents.new(incident_types, seed_value)
@@ -221,6 +221,34 @@ func housekeeper() -> Staff:
 
 func cook() -> Staff:
 	return staff[2]
+
+
+## La chambre construite à cet emplacement, ou null.
+func room_at(lot: int) -> Room:
+	for room in rooms:
+		if room.index == lot:
+			return room
+	return null
+
+
+## Choses à faire à un étage : pannes, repas, ménage, clients qui attendent.
+func needs_on(level: int) -> int:
+	var count := 0
+	for room in rooms:
+		if room.level() != level:
+			continue
+		var hungry := room.guest != null and room.guest.meal_in_room and Restaurant.can_be_fed(room.guest)
+		if room.incident != null or hungry or (room.can_be_cleaned() and room.worker == null):
+			count += 1
+	if level == 0:
+		for g in guests:
+			var at_table := g.state == Guest.State.AT_TABLE and Restaurant.can_be_fed(g)
+			if at_table or can_be_served(g) or (g.state == Guest.State.LOBBY and g.room == null):
+				count += 1
+		for incident in incidents.active:
+			if incident.room == null:
+				count += 1
+	return count
 
 
 ## Parures dans tout l'hôtel : ce total ne doit jamais changer.
@@ -776,7 +804,9 @@ func _plan_day() -> void:
 			g.out_minute = rng.randf_range(9.0 * 60.0, 10.5 * 60.0)
 			g.back_minute = rng.randf_range(16.0 * 60.0, 18.0 * 60.0)
 	free.sort_custom(func(a: Room, b: Room) -> bool: return a.type.capacity < b.type.capacity)
-	var count := mini(free.size(), roundi(reputation) + rng.randi_range(1, 2))
+	# Un hôtel plus grand attire plus de monde.
+	var demand := roundi(reputation * rooms.size() / float(Room.PER_FLOOR))
+	var count := mini(free.size(), demand + rng.randi_range(1, 2))
 	var arrivals: Array[Guest] = []
 	for i in count:
 		var type := _pick_type(free)

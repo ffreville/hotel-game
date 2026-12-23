@@ -5,12 +5,12 @@ GODOT="${GODOT:-godot}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 i=0
-for bot in "passif" "sans lessive" "chambres au hasard" "sans cuisine" "sans réparer" "soigneux" "investisseur" "tout acheter" "soigneux à deux"; do
+for bot in "passif" "sans lessive" "chambres au hasard" "sans cuisine" "sans réparer" "soigneux" "investisseur" "tout acheter" "bâtisseur" "soigneux à deux"; do
 	"$GODOT" --headless --path . --script res://tools/balance.gd -- "${1:-60}" "$bot" >"$tmp/$i" 2>&1 &
 	i=$((i + 1))
 done
 wait
 grep -h "réput\." "$tmp/0"
-grep -hE "^(passif|sans|chambres|soigneux|investisseur|tout) " "$tmp"/*
+grep -hE "^(passif|sans|chambres|soigneux|investisseur|tout|bâtisseur) " "$tmp"/*
 grep -hE "SCRIPT ERROR|Parse Error" "$tmp"/* && exit 1
 exit 0

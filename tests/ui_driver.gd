@@ -13,8 +13,9 @@ func _init() -> void:
 			_shots = arg.get_slice("=", 1)
 
 
+## À l'écran, quand son étage est affiché.
 func _room_point(room: Room) -> Vector2:
-	return Vector2(room.origin * 16) + Vector2(12, 24 + Hud.TOP)
+	return Vector2(room.origin * 16) + Vector2(12, 24 + Hud.TOP - room.level() * HotelMap.FLOOR_ROWS * 16)
 
 
 func _overflow(root: Control) -> Array[String]:

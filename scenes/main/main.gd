@@ -2,6 +2,9 @@ extends Control
 ## Écran de jeu : relie la simulation, l'affichage et l'interface.
 
 var view: HotelView
+## Niveau affiché. 0 : rez-de-chaussée, 1 : étage.
+var level: int = 0
+var _world: Node2D
 var hud: Hud
 var overlay: Overlay
 var shop: ShopPanel
@@ -13,16 +16,16 @@ var _hovered: Variant = null
 func _ready() -> void:
 	theme = PixelTheme.build()
 	RenderingServer.set_default_clear_color(Pal.INK)
-	var world := Node2D.new()
-	world.position = Vector2(0, Hud.TOP)
-	add_child(world)
-	world.add_child(FloorView.new())
+	_world = Node2D.new()
+	add_child(_world)
+	_world.add_child(FloorView.new())
 	view = HotelView.new()
-	world.add_child(view)
+	_world.add_child(view)
 	hud = Hud.new()
 	add_child(hud)
 	hud.staff_picked.connect(func(who: Staff) -> void: selected_staff = who)
 	hud.refuse_pressed.connect(_refuse_selected)
+	hud.level_pressed.connect(switch_level)
 	overlay = Overlay.new()
 	overlay.confirmed.connect(_on_overlay_confirmed)
 	add_child(overlay)
@@ -39,6 +42,7 @@ func _new_game() -> void:
 			seed_value = arg.get_slice("=", 1).to_int()
 	selected_guest = null
 	_hovered = null
+	show_level(0)
 	GameState.new_game(seed_value)
 	selected_staff = GameState.sim.housekeeper()
 	GameState.sim.day_ended.connect(_on_day_ended)
@@ -53,10 +57,11 @@ func _process(delta: float) -> void:
 	_hovered = null
 	var mouse := get_viewport().get_mouse_position()
 	if not _panel_open() and _over_map(mouse):
-		_hovered = view.pick(mouse - Vector2(0, Hud.TOP))
+		_hovered = view.pick(mouse - _world.position)
 	view.selected_staff = selected_staff
 	view.selected_guest = selected_guest
 	view.hovered_room = _hovered as Room if _hovered is Room else null
+	hud.show_level(sim, level)
 	hud.refresh(sim, selected_staff, selected_guest, _hovered, delta)
 
 
@@ -69,6 +74,15 @@ func _panel_open() -> bool:
 	return overlay.visible or shop.visible
 
 
+func show_level(value: int) -> void:
+	level = value
+	_world.position = Vector2(0, Hud.TOP - level * HotelMap.FLOOR_ROWS * HotelView.TILE)
+
+
+func switch_level() -> void:
+	show_level(1 - level)
+
+
 func _over_map(point: Vector2) -> bool:
 	return point.y >= Hud.TOP and point.y < Hud.BOTTOM_Y
 
@@ -79,13 +93,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			selected_guest = null
-			var target: Variant = view.pick(event.position - Vector2(0, Hud.TOP)) if _over_map(event.position) else null
+			var target: Variant = view.pick(event.position - _world.position) if _over_map(event.position) else null
 			if target is Room:
 				target = (target as Room).guest
 			if target is Guest and _can_be_placed(target as Guest):
 				selected_guest = target
 		elif event.button_index == MOUSE_BUTTON_LEFT and _over_map(event.position):
-			_click(view.pick(event.position - Vector2(0, Hud.TOP)))
+			_click(view.pick(event.position - _world.position))
 	elif event is InputEventKey and event.pressed and not event.echo:
 		_key(event.keycode)
 
@@ -96,6 +110,8 @@ func _key(key: Key) -> void:
 			GameState.paused = not GameState.paused
 		KEY_1, KEY_2, KEY_3:
 			hud.set_speed(key - KEY_0)
+		KEY_E:
+			switch_level()
 		KEY_ESCAPE:
 			selected_guest = null
 		KEY_TAB:
@@ -142,6 +158,10 @@ func _click(target: Variant) -> void:
 			&"stove": Staff.Task.COOK, &"pass": Staff.Task.PLATES, &"washer": Staff.Task.WASHER, &"dryer": Staff.Task.DRYER}
 		if incident != null:
 			error = sim.order(selected_staff, Staff.Task.REPAIR, incident)
+		elif target == &"stairs":
+			switch_level()
+		elif target == &"lot":
+			error = "Ici, on construit le soir, à la boutique."
 		elif target == &"fuse":
 			error = "Le courant marche très bien."
 		else:

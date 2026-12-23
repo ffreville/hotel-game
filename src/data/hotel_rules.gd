@@ -8,6 +8,8 @@ extends Resource
 @export var start_reputation: float = 3.0
 ## Salaires et charges, payés chaque soir.
 @export var daily_costs: int = 180
+## Charges en plus, chaque soir, par chambre construite.
+@export var room_upkeep: int = 10
 
 @export_group("Personnel")
 @export var minutes_per_tile: float = 0.6

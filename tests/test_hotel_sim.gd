@@ -273,7 +273,7 @@ func test_random_games_keep_invariants() -> void:
 			var who := sim.staff[rng.randi_range(0, 2)]
 			if rng.randf() < 0.3:
 				var task := rng.randi_range(0, 5) as Staff.Task
-				sim.order(who, task, sim.rooms[rng.randi_range(0, 5)] if task == Staff.Task.CLEAN else null)
+				sim.order(who, task, sim.rooms[rng.randi_range(0, sim.rooms.size() - 1)] if task == Staff.Task.CLEAN else null)
 			for g in sim.guests:
 				if rng.randf() < 0.5 and Restaurant.can_be_fed(g):
 					sim.order(who, Staff.Task.FEED, g)
@@ -287,7 +287,7 @@ func test_random_games_keep_invariants() -> void:
 					sim.order(who, Staff.Task.REPAIR, incident)
 				for g in sim.guests:
 					if sim.can_be_relocated(g):
-						sim.relocate(g, sim.rooms[rng.randi_range(0, 5)])
+						sim.relocate(g, sim.rooms[rng.randi_range(0, sim.rooms.size() - 1)])
 				sim.order(who, [Staff.Task.COOK, Staff.Task.PLATES][rng.randi_range(0, 1)])
 			for table in sim.restaurant.tables:
 				if table.dirty and rng.randf() < 0.3:
@@ -295,7 +295,7 @@ func test_random_games_keep_invariants() -> void:
 				if table.guest != null and table.guest.table != table:
 					check(false, "table et client désaccordés (graine %d)" % seed_value)
 			for g in sim.unassigned_guests():
-				sim.assign(g, sim.rooms[rng.randi_range(0, 5)])
+				sim.assign(g, sim.rooms[rng.randi_range(0, sim.rooms.size() - 1)])
 			sim.tick(5.0)
 			if sim.linen_total() != total:
 				check(false, "parure perdue (graine %d, jour %d)" % [seed_value, sim.day])
@@ -307,8 +307,10 @@ func test_random_games_keep_invariants() -> void:
 			if sim.day_over:
 				for upgrade in sim.shop.types:
 					if rng.randf() < 0.3:
-						if sim.shop.buy(sim, upgrade, sim.rooms[rng.randi_range(0, 5)]) == "":
+						if sim.shop.buy(sim, upgrade, sim.rooms[rng.randi_range(0, sim.rooms.size() - 1)]) == "":
 							total += upgrade.linen
+				if sim.shop.build(sim, rng.randi_range(6, 11), sim.shop.buildable[rng.randi_range(0, 3)]) == "":
+					total += 1
 				sim.start_next_day()
 		check_eq(sim.day, sim.rules.days, "partie terminée")
 		sim.dispose()

@@ -108,3 +108,60 @@ func test_purchases_do_not_leak_into_the_next_game() -> void:
 	sim.shop.buy(sim, _upgrade(sim, &"machines"))
 	check_eq(Catalog.RULES.wash_minutes, wash, "les règles communes n'ont pas bougé")
 	check_eq(Catalog.new_sim(1).rules.wash_minutes, wash, "la partie suivante repart de zéro")
+
+
+func test_built_room_opens_the_next_day() -> void:
+	var sim := _sim()
+	var type := Catalog.DOUBLE
+	var linen := sim.linen_total()
+	var costs := sim.rules.daily_costs
+	check(sim.shop.build(sim, 0, type) != "", "pas sur une chambre existante")
+	check_eq(sim.shop.build(sim, 7, type), "", "construction")
+	check(sim.shop.build(sim, 7, type) != "", "un seul chantier par emplacement")
+	var room := sim.room_at(7)
+	check_eq(room.number, 202, "numéro")
+	check_eq(sim.money, 1000 - type.build_price, "payée")
+	check_eq(sim.rules.daily_costs, costs + sim.rules.room_upkeep, "charges en plus")
+	check_eq(sim.linen_total(), linen + 1, "une parure sur le lit")
+	check(sim.map.reachable(HotelMap.ENTRANCE, room.stay_spot()), "accessible depuis l'entrée")
+	check(sim.map.reachable(HotelMap.SHELF_SPOT, room.work_spot()), "accessible depuis le service")
+
+
+func test_everyone_can_use_the_stairs() -> void:
+	var sim := _sim()
+	sim.shop.build(sim, 8, Catalog.SINGLE)
+	sim.start_next_day()
+	sim.guests.clear()
+	var room := sim.room_at(8)
+	room.state = Room.State.DIRTY
+	var lou := sim.housekeeper()
+	sim.order(lou, Staff.Task.TAKE)
+	sim.order(lou, Staff.Task.CLEAN, room)
+	sim.order(lou, Staff.Task.DROP)
+	sim.tick(120.0)
+	check_eq(room.state, Room.State.READY, "chambre faite à l'étage")
+	check_eq(sim.dirty_bin, 1, "linge redescendu au bac")
+
+
+func test_needs_are_counted_per_floor() -> void:
+	var sim := _sim()
+	sim.shop.build(sim, 6, Catalog.SINGLE)
+	sim.start_next_day()
+	sim.guests.clear()
+	check_eq(sim.needs_on(0) + sim.needs_on(1), 0, "rien à faire")
+	sim.room_at(6).state = Room.State.DIRTY
+	check_eq(sim.needs_on(1), 1, "ménage à l'étage")
+	var g := Guest.new(GuestTypeData.new())
+	g.arrival_minute = sim.minute
+	sim.guests.append(g)
+	sim.incidents.start(sim, load("res://data/incidents/washer.tres"))
+	sim.tick(10.0)
+	check_eq(sim.needs_on(0), 2, "un client dans le hall et une machine en panne")
+
+
+func test_noise_stays_on_its_floor() -> void:
+	var sim := _sim()
+	sim.shop.build(sim, 6, Catalog.SINGLE)
+	sim.shop.build(sim, 7, Catalog.SINGLE)
+	check(sim.room_at(6).hears(sim.room_at(7)), "201 et 202 sont voisines")
+	check(not sim.rooms[5].hears(sim.room_at(6)), "106 et 201 non")

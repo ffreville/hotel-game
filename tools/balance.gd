@@ -22,6 +22,7 @@ func _initialize() -> void:
 		"soigneux": _bot_careful,
 		"investisseur": _bot_careful,
 		"tout acheter": _bot_careful,
+		"bâtisseur": _bot_careful,
 		"soigneux à deux": _bot_team,
 	}
 	if args.size() > 1:
@@ -169,6 +170,14 @@ func _shop(sim: HotelSim, bot_name: String) -> void:
 			if upgrade.id == StringName(bot_name.get_slice(":", 1)) and sim.day <= 3:
 				for room: Room in (sim.rooms if upgrade.per_room else [null]):
 					sim.shop.buy(sim, upgrade, room)
+		return
+	# "chantier:double" ne construit que ce type de chambre.
+	if bot_name == "bâtisseur" or bot_name.begins_with("chantier:"):
+		var wanted := bot_name.get_slice(":", 1)
+		for lot in range(Room.PER_FLOOR, Room.LOTS):
+			for type in sim.shop.buildable:
+				if sim.day <= 3 and (String(type.id) == wanted or bot_name == "bâtisseur" and type.id == [&"suite", &"family", &"double"][lot % 3]):
+					sim.shop.build(sim, lot, type)
 		return
 	if bot_name != "investisseur" and bot_name != "tout acheter":
 		return

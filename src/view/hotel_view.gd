@@ -24,6 +24,9 @@ func _draw() -> void:
 	var sim := GameState.sim
 	if sim == null:
 		return
+	for lot in range(Room.PER_FLOOR, Room.LOTS):
+		if sim.room_at(lot) == null:
+			_draw_lot(lot)
 	for room in sim.rooms:
 		_draw_room_floor(room)
 
@@ -227,6 +230,15 @@ func _draw_guest_bubble(g: Guest) -> void:
 
 # --- Chambres ---------------------------------------------------------------------
 
+## Emplacement vide de l'étage : chantier avec son numéro.
+func _draw_lot(lot: int) -> void:
+	var r := Rect2(Vector2(Room.origin_for(lot) * TILE), Vector2(64, 48))
+	draw_rect(r, Color(Pal.NIGHT, 0.75))
+	draw_rect(r.grow(-3.0), Pal.GOLD, false, 1.0)
+	_draw_pop(r.position + Vector2(32, 26), "icon_wrench")
+	_text(r.position + Vector2(25, 38), str(Room.number_for(lot)), Pal.PAPER)
+
+
 func _draw_room_floor(room: Room) -> void:
 	var r := Rect2(Vector2(room.origin * TILE), Vector2(64, 48))
 	if room.soundproof():
@@ -327,7 +339,7 @@ func _text(at: Vector2, text: String, color: Color) -> void:
 # --- Souris -----------------------------------------------------------------------
 
 ## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room, DiningTable, Incident (souris),
-## StringName d'une zone (HotelMap.CLICK_ZONES) ou null.
+## StringName d'une zone (HotelMap.CLICK_ZONES, &"stairs", &"lot") ou null.
 func pick(point: Vector2) -> Variant:
 	var sim := GameState.sim
 	for g in sim.guests:
@@ -350,7 +362,9 @@ func pick(point: Vector2) -> Variant:
 	for room in sim.rooms:
 		if room.rect().has_point(cell) or cell.y == room.door().y and cell.x >= room.origin.x and cell.x < room.origin.x + 4:
 			return room
-	return null
+	if HotelMap.tile(cell) == "S":
+		return &"stairs"
+	return &"lot" if HotelMap.floor_of(cell) == 1 and HotelMap.tile(cell) == "," else null
 
 
 func _person_rect(w: Walker) -> Rect2:
