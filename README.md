@@ -45,6 +45,7 @@ ordres s'ajoutent à la file de l'employé choisi.
 | Clic sur la caisse à outils | La prend, ou la repose (il n'y en a qu'une) |
 | Clic sur un problème (chambre, machine, tableau électrique, souris) | Envoie l'employé le régler |
 | Clic droit sur une chambre en panne | Choisit son client, puis clic sur une chambre prête pour le reloger |
+| Le soir, après le bilan | Boutique : améliore une chambre ou l'hôtel avec l'argent gagné |
 | Clic sur l'accueil | Place l'employé au comptoir |
 | Clic sur un ordre, dans la carte d'un employé | Annule cet ordre |
 | Tab, ou clic sur un employé | Change d'employé |

@@ -305,6 +305,10 @@ func test_random_games_keep_invariants() -> void:
 					check(false, "chambre et client désaccordés (graine %d)" % seed_value)
 					return
 			if sim.day_over:
+				for upgrade in sim.shop.types:
+					if rng.randf() < 0.3:
+						if sim.shop.buy(sim, upgrade, sim.rooms[rng.randi_range(0, 5)]) == "":
+							total += upgrade.linen
 				sim.start_next_day()
 		check_eq(sim.day, sim.rules.days, "partie terminée")
 		sim.dispose()

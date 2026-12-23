@@ -20,11 +20,13 @@ func _initialize() -> void:
 		"sans cuisine": _bot_no_kitchen,
 		"sans réparer": _bot_no_repairs,
 		"soigneux": _bot_careful,
+		"investisseur": _bot_careful,
+		"tout acheter": _bot_careful,
 		"soigneux à deux": _bot_team,
 	}
 	if args.size() > 1:
-		bots = {args[1]: bots[args[1]]}
-	print("%-20s %8s %8s %8s %8s %8s %8s %8s %8s %8s %8s" % ["bot", "argent", "étoiles", "réput.", "perdus", "avis", "bruit", "repas", "ratés", "réglés", "restent"])
+		bots = {args[1]: bots.get(args[1], _bot_careful)}
+	print("%-20s %8s %8s %8s %8s %8s %8s %8s %8s %8s %8s" % ["bot", "argent", "étoiles", "réput.", "perdus", "avis", "bruit", "repas", "ratés", "réglés", "investi"])
 	for bot_name: String in bots:
 		var sum := {"money": 0.0, "stars": 0.0, "rep": 0.0, "lost": 0.0, "reviews": 0.0, "noise": 0.0, "meals": 0.0, "missed": 0.0, "fixed": 0.0, "broken": 0.0}
 		for seed_value in games:
@@ -37,8 +39,9 @@ func _initialize() -> void:
 					sum["meals"] += sim.today["meals"]
 					sum["missed"] += sim.today["meals_missed"]
 					sum["fixed"] += sim.today["fixed"]
+					_shop(sim, bot_name)
 					sim.start_next_day()
-			sum["broken"] += sim.incidents.active.size()
+			sum["broken"] += sim.shop.spent
 			sum["money"] += sim.money
 			sum["stars"] += sim.average_stars()
 			sum["rep"] += sim.reputation
@@ -153,8 +156,31 @@ func _relocate(sim: HotelSim) -> void:
 	for g in sim.guests:
 		if sim.can_be_relocated(g) and g.room.blocked():
 			for room in sim.rooms:
-				if room.type.standing >= mini(g.type.standing, g.room.type.standing) and sim.relocate(g, room) == "":
+				if room.standing() >= mini(g.type.standing, g.room.standing()) and sim.relocate(g, room) == "":
 					break
+
+
+## Achats du soir. L'investisseur vise ce qui se rembourse avant la fin ;
+## l'acheteur compulsif vide la caisse, même la veille du dernier jour.
+func _shop(sim: HotelSim, bot_name: String) -> void:
+	# "achat:bath" n'achète que cette amélioration, pour mesurer son effet seul.
+	if bot_name.begins_with("achat:"):
+		for upgrade in sim.shop.types:
+			if upgrade.id == StringName(bot_name.get_slice(":", 1)) and sim.day <= 3:
+				for room: Room in (sim.rooms if upgrade.per_room else [null]):
+					sim.shop.buy(sim, upgrade, room)
+		return
+	if bot_name != "investisseur" and bot_name != "tout acheter":
+		return
+	var smart := bot_name == "investisseur"
+	for id: StringName in [&"linen", &"bath", &"bed", &"stove", &"machines", &"walls"]:
+		for upgrade in sim.shop.types:
+			if upgrade.id != id:
+				continue
+			if smart and (sim.day > 3 or id in [&"stove", &"machines", &"walls"]):
+				continue
+			for room: Room in (sim.rooms if upgrade.per_room else [null]):
+				sim.shop.buy(sim, upgrade, room)
 
 
 func _assign(sim: HotelSim, careful: bool) -> void:
@@ -174,11 +200,11 @@ func _assign(sim: HotelSim, careful: bool) -> void:
 
 func _fit(sim: HotelSim, g: Guest, room: Room) -> float:
 	var score := float(g.stay_price(room))
-	score -= 60.0 * maxi(0, g.type.standing - room.type.standing)
+	score -= 60.0 * maxi(0, g.type.standing - room.standing())
 	score -= 25.0 * (room.type.capacity - g.type.party_size)
 	score -= 20.0 if room.state == Room.State.DIRTY else 0.0
 	for other in sim.rooms:
-		if other.guest != null and other.shares_wall_with(room):
+		if other.guest != null and room.hears(other):
 			if (other.guest.type.noisy and g.type.light_sleeper) or (g.type.noisy and other.guest.type.light_sleeper):
 				score -= 50.0
 	return score

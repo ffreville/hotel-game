@@ -85,12 +85,14 @@ func show_report(r: Dictionary) -> void:
 		_box.add_child(row)
 	if reviews.is_empty():
 		_line("Aucun avis aujourd'hui.", Pal.PAPER_DARK)
-	_confirm("Voir le résultat" if r["last"] else "Jour suivant")
+	_confirm("Voir le résultat" if r["last"] else "Aller à la boutique")
 
 
 func show_final(sim: HotelSim) -> void:
 	_open("Fin de la semaine")
 	_line("En caisse : %d €" % sim.money)
+	if sim.shop.spent > 0:
+		_line("Investi dans l'hôtel : %d €" % sim.shop.spent)
 	_line("Note moyenne : %.1f sur 5, pour %d avis" % [sim.average_stars(), sim.totals["reviews"]])
 	_line("Réputation : %.1f sur 5" % sim.reputation)
 	_line("Clients perdus : %d    Refusés : %d" % [sim.totals["lost"], sim.totals["refused"]])

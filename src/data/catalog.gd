@@ -34,7 +34,18 @@ static func incident_types() -> Array[IncidentData]:
 	]
 
 
+static func upgrade_types() -> Array[UpgradeData]:
+	return [
+		preload("res://data/upgrades/linen.tres"),
+		preload("res://data/upgrades/stove.tres"),
+		preload("res://data/upgrades/machines.tres"),
+		preload("res://data/upgrades/bed.tres"),
+		preload("res://data/upgrades/bath.tres"),
+		preload("res://data/upgrades/walls.tres"),
+	]
+
+
 static func new_sim(seed_value: int) -> HotelSim:
-	var sim := HotelSim.new(RULES, room_types(), guest_types(), seed_value, incident_types())
+	var sim := HotelSim.new(RULES, room_types(), guest_types(), seed_value, incident_types(), upgrade_types())
 	sim.open()
 	return sim

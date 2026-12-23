@@ -2,6 +2,8 @@ class_name Room
 extends RefCounted
 ## Une chambre. `guest` est le groupe qui l'occupe ou à qui elle est attribuée.
 
+const MAX_STANDING: int = 3
+
 enum State { READY, OCCUPIED, DIRTY }
 
 var index: int
@@ -17,6 +19,9 @@ var needs_refresh: bool = false
 var worker: Staff = null
 var progress: float = 0.0
 var incident: Incident = null
+var upgrades: Array[UpgradeData] = []
+## La dernière nuit a été gâchée par un voisin bruyant.
+var bad_night: bool = false
 
 
 func _init(p_index: int, p_type: RoomTypeData) -> void:
@@ -49,6 +54,32 @@ func shares_wall_with(other: Room) -> bool:
 	return index / 3 == other.index / 3 and absi(index - other.index) == 1
 
 
+## Le bruit passe si aucune des deux chambres n'est isolée.
+func hears(other: Room) -> bool:
+	return shares_wall_with(other) and not soundproof() and not other.soundproof()
+
+
+func soundproof() -> bool:
+	return upgrades.any(func(u: UpgradeData) -> bool: return u.soundproof)
+
+
+func has(id: StringName) -> bool:
+	return upgrades.any(func(u: UpgradeData) -> bool: return u.id == id)
+
+
+func standing() -> int:
+	return mini(MAX_STANDING, upgrades.reduce(func(sum: int, u: UpgradeData) -> int: return sum + u.standing, type.standing))
+
+
+## Supplément par nuit dû aux améliorations.
+func night_fee() -> int:
+	return upgrades.reduce(func(sum: int, u: UpgradeData) -> int: return sum + u.night_fee, 0)
+
+
+func price() -> int:
+	return type.price + night_fee()
+
+
 ## Inhabitable tant que la panne n'est pas réparée.
 func blocked() -> bool:
 	return incident != null and incident.data.blocks_room
@@ -61,14 +92,17 @@ func can_be_cleaned() -> bool:
 func furniture() -> Array[Dictionary]:
 	var wardrobe := origin if index < 3 else origin + Vector2i(0, 2)
 	var items: Array[Dictionary] = [{"sprite": "wardrobe", "rect": Rect2i(wardrobe, Vector2i.ONE)}]
+	var plus := "_plus" if has(&"bed") else ""
+	if has(&"bath"):
+		items.append({"sprite": "bath", "rect": Rect2i(origin + Vector2i(3, 2), Vector2i.ONE)})
 	match type.id:
 		&"single":
-			items.append({"sprite": "bed_single", "rect": Rect2i(origin + Vector2i(3, 0), Vector2i(1, 2))})
+			items.append({"sprite": "bed_single" + plus, "rect": Rect2i(origin + Vector2i(3, 0), Vector2i(1, 2))})
 		&"family":
-			items.append({"sprite": "bed_single", "rect": Rect2i(origin + Vector2i(2, 0), Vector2i(1, 2))})
-			items.append({"sprite": "bed_single", "rect": Rect2i(origin + Vector2i(3, 0), Vector2i(1, 2))})
+			items.append({"sprite": "bed_single" + plus, "rect": Rect2i(origin + Vector2i(2, 0), Vector2i(1, 2))})
+			items.append({"sprite": "bed_single" + plus, "rect": Rect2i(origin + Vector2i(3, 0), Vector2i(1, 2))})
 		&"suite":
 			items.append({"sprite": "bed_suite", "rect": Rect2i(origin + Vector2i(2, 0), Vector2i(2, 2))})
 		_:
-			items.append({"sprite": "bed_double", "rect": Rect2i(origin + Vector2i(2, 0), Vector2i(2, 2))})
+			items.append({"sprite": "bed_double" + plus, "rect": Rect2i(origin + Vector2i(2, 0), Vector2i(2, 2))})
 	return items

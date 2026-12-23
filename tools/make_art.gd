@@ -247,6 +247,12 @@ func _furniture() -> void:
 	_box(stove, 3, 0, 10, 7, Color("c3d1d6"))
 	_box(stove, 3, 11, 10, 7, Color("e8873a"))
 	_save(stove, "stove")
+	# Version achetée : deux marmites et un liseré doré.
+	_rect(stove, 1, 3, 14, 6, Color("3b2c3f"))
+	_box(stove, 1, 0, 7, 7, Color("c3d1d6"))
+	_box(stove, 8, 0, 7, 7, Color("e0a05a"))
+	_rect(stove, 1, 9, 14, 2, Color("f2b84b"))
+	_save(stove, "stove_plus")
 
 	var counter := _new(16, 20)
 	_box(counter, 0, 4, 16, 16, Color("9db1ba"))
@@ -268,6 +274,9 @@ func _furniture() -> void:
 		_disc(img, 8.0, 15.0, 6.0, machine[1])
 		_rect(img, 5, 12, 2, 2, Color("fff8e7"))
 		_save(img, machine[0])
+		_rect(img, 1, 3, 14, 4, Color("f2b84b"))
+		_rect(img, 3, 4, 2, 2, INK)
+		_save(img, machine[0] + "_plus")
 
 	var bin := _new(16, 20)
 	_box(bin, 1, 5, 14, 14, Color("7893a1"))
@@ -309,6 +318,15 @@ func _furniture() -> void:
 
 	_bed("bed_single", 16, Color("6fa8c9"), wood)
 	_bed("bed_double", 32, Color("7fae72"), wood)
+	_bed("bed_single_plus", 16, Color("c0506a"), Color("f2b84b"))
+	_bed("bed_double_plus", 32, Color("c0506a"), Color("f2b84b"))
+
+	var bath := _new(16, 16)
+	_box(bath, 0, 3, 16, 12, Color("fff8e7"))
+	_box(bath, 2, 5, 12, 6, Color("8ec3dd"))
+	_rect(bath, 4, 6, 3, 1, Color.WHITE)
+	_rect(bath, 12, 0, 2, 4, Color("f2b84b"))
+	_save(bath, "bath")
 	_bed("bed_suite", 32, Color("9b5fa5"), Color("f2b84b"))
 
 

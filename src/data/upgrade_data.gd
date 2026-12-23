@@ -1,0 +1,28 @@
+class_name UpgradeData
+extends Resource
+## Une amélioration vendue à la boutique du soir. Les effets s'additionnent ;
+## une valeur à zéro ne change rien.
+
+@export var id: StringName
+@export var title: String = ""
+@export var description: String = ""
+@export var icon: String = "icon_star"
+@export var price: int = 100
+## Vrai : s'achète chambre par chambre. Faux : pour tout l'hôtel.
+@export var per_room: bool = false
+## Nombre d'achats possibles (par chambre si per_room).
+@export var max_count: int = 1
+
+@export_group("Chambre")
+@export var standing: int = 0
+## Supplément par nuit, payé par tous les clients.
+@export var night_fee: int = 0
+@export var satisfaction: float = 0.0
+@export var guest_note: String = ""
+@export var soundproof: bool = false
+
+@export_group("Hôtel")
+@export var linen: int = 0
+@export var plates: int = 0
+## Multiplie la durée des cycles de lavage et de séchage.
+@export var machine_time: float = 1.0

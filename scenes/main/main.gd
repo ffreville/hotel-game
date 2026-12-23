@@ -4,6 +4,7 @@ extends Control
 var view: HotelView
 var hud: Hud
 var overlay: Overlay
+var shop: ShopPanel
 var selected_staff: Staff
 var selected_guest: Guest
 var _hovered: Variant = null
@@ -25,6 +26,9 @@ func _ready() -> void:
 	overlay = Overlay.new()
 	overlay.confirmed.connect(_on_overlay_confirmed)
 	add_child(overlay)
+	shop = ShopPanel.new()
+	shop.closed.connect(_next_day)
+	add_child(shop)
 	_new_game()
 
 
@@ -48,7 +52,7 @@ func _process(delta: float) -> void:
 		selected_guest = null
 	_hovered = null
 	var mouse := get_viewport().get_mouse_position()
-	if not overlay.visible and _over_map(mouse):
+	if not _panel_open() and _over_map(mouse):
 		_hovered = view.pick(mouse - Vector2(0, Hud.TOP))
 	view.selected_staff = selected_staff
 	view.selected_guest = selected_guest
@@ -61,12 +65,16 @@ func _can_be_placed(g: Guest) -> bool:
 	return (g.state == Guest.State.LOBBY and not g.checking_out) or GameState.sim.can_be_relocated(g)
 
 
+func _panel_open() -> bool:
+	return overlay.visible or shop.visible
+
+
 func _over_map(point: Vector2) -> bool:
 	return point.y >= Hud.TOP and point.y < Hud.BOTTOM_Y
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if overlay.visible:
+	if _panel_open():
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
@@ -170,10 +178,19 @@ func _on_overlay_confirmed() -> void:
 	if sim.finished:
 		_new_game()
 		return
+	if sim.shop.is_open(sim):
+		overlay.visible = false
+		shop.open(sim)
+		return
 	if sim.day_over:
 		sim.start_next_day()
-		if sim.finished:
-			overlay.show_final(sim)
-			return
+		overlay.show_final(sim)
+		return
 	overlay.visible = false
+	GameState.paused = false
+
+
+func _next_day() -> void:
+	shop.visible = false
+	GameState.sim.start_next_day()
 	GameState.paused = false

@@ -43,6 +43,17 @@ func _press(root: Node) -> void:
 	await _frames(2)
 
 
+## Clique le bouton qui porte ce nom.
+func _press_named(root: Node, button_name: String) -> void:
+	await _frames(2)
+	var found := root.find_children(button_name, "Button", true, false)
+	if found.is_empty():
+		_check(false, "bouton %s introuvable" % button_name)
+		return
+	await _click((found[0] as Button).get_global_rect().get_center())
+	await _frames(2)
+
+
 func _shot(shot_name: String) -> void:
 	if _shots == "":
 		return

@@ -85,11 +85,15 @@ func _ready() -> void:
 	_check(overlay.visible, "le bilan s'affiche le soir")
 	await _shot("6_bilan")
 	await _press(overlay)
+	_check(main.shop.visible and sim.day == 1, "la boutique ouvre après le bilan")
+	await _press_named(main.shop, "Done")
 	_check(sim.day == 2 and not overlay.visible, "jour suivant")
 	while not sim.finished:
 		sim.tick(60.0)
 		if sim.day_over:
 			await _press(overlay)
+			if main.shop.visible:
+				await _press_named(main.shop, "Done")
 	_check(overlay.visible, "écran de fin")
 	await _shot("7_fin")
 	await _press(overlay)

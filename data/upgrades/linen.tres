@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"linen"
+title = "Parure de draps"
+description = "Une parure propre de plus en réserve."
+icon = "icon_linen_clean"
+price = 30
+max_count = 3
+linen = 1

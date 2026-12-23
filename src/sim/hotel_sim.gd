@@ -34,6 +34,7 @@ var washer: Machine = Machine.new()
 var dryer: Machine = Machine.new()
 var restaurant: Restaurant = Restaurant.new()
 var incidents: Incidents
+var shop: Shop
 ## Un critique de guide fait partie des arrivées du jour. Son avis pèse lourd.
 var critic_today: bool = false
 
@@ -44,8 +45,10 @@ var today: Dictionary = {}
 var totals: Dictionary = {"reviews": 0, "stars": 0, "lost": 0, "refused": 0}
 
 
-func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: Array[GuestTypeData], seed_value: int, incident_types: Array[IncidentData] = []) -> void:
-	rules = p_rules
+func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: Array[GuestTypeData], seed_value: int, incident_types: Array[IncidentData] = [], upgrade_types: Array[UpgradeData] = []) -> void:
+	# Copie : les achats modifient les règles de cette partie seulement.
+	rules = p_rules.duplicate()
+	shop = Shop.new(upgrade_types)
 	guest_types = p_guest_types
 	rng.seed = seed_value
 	incidents = Incidents.new(incident_types, seed_value)
@@ -126,7 +129,7 @@ func relocate(guest: Guest, room: Room) -> String:
 	old.guest = null
 	old.state = Room.State.DIRTY
 	old.needs_refresh = false
-	if room.type.standing < mini(guest.type.standing, old.type.standing):
+	if room.standing() < mini(guest.type.standing, old.standing()):
 		guest.satisfaction -= rules.standing_penalty * 0.5
 		guest.note("relogé moins bien")
 	else:
@@ -586,13 +589,17 @@ func _finish_service(g: Guest) -> void:
 func _check_in(g: Guest) -> void:
 	g.room.state = Room.State.OCCUPIED
 	restaurant.plan_dinner(self, g)
-	var gap := g.room.type.standing - g.type.standing
+	var gap := g.room.standing() - g.type.standing
 	if gap < 0:
 		g.satisfaction += gap * rules.standing_penalty
 		g.note("chambre trop modeste")
 	else:
 		g.satisfaction += rules.standing_bonus
 		g.note("chambre bien choisie")
+	for u in g.room.upgrades:
+		g.satisfaction += u.satisfaction
+		if u.guest_note != "":
+			g.note(u.guest_note)
 
 
 # --- Clients --------------------------------------------------------------------
@@ -816,6 +823,8 @@ func _end_day() -> void:
 	for g: Guest in guests.duplicate():
 		_put_to_bed(g)
 	guests = guests.filter(func(g: Guest) -> bool: return g.state == Guest.State.IN_ROOM)
+	for room in rooms:
+		room.bad_night = false
 	for g in guests:
 		g.bill += g.stay_price(g.room)
 		g.nights_left -= 1
@@ -823,6 +832,7 @@ func _end_day() -> void:
 			g.satisfaction -= rules.noise_penalty
 			g.note("voisins bruyants")
 			today["noise"] += 1
+			g.room.bad_night = true
 	# Dernier soir : les séjours en cours sont réglés avant le résultat final.
 	if day >= rules.days:
 		for g in guests:
@@ -872,7 +882,7 @@ func _put_to_bed(g: Guest) -> void:
 
 func _noisy_neighbour(room: Room) -> bool:
 	return rooms.any(func(r: Room) -> bool:
-		return r.guest != null and r.guest.type.noisy and r.shares_wall_with(room))
+		return r.guest != null and r.guest.type.noisy and room.hears(r))
 
 
 func report() -> Dictionary:

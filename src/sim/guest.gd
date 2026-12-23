@@ -54,7 +54,7 @@ func _init(p_type: GuestTypeData) -> void:
 
 
 func stay_price(for_room: Room) -> int:
-	return mini(for_room.type.price, type.budget)
+	return mini(for_room.type.price, type.budget) + for_room.night_fee()
 
 
 func patience_left() -> float:

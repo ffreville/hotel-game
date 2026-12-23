@@ -205,7 +205,7 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 
 func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 	_info_title.text = "%d %s · %d pl. · %s · %d €" % [
-		room.number, room.type.title, room.type.capacity, stars_text(room.type.standing), room.type.price]
+		room.number, room.type.title, room.type.capacity, stars_text(room.standing()), room.price()]
 	if selected_guest != null:
 		_info_text.text = _fit_text(selected_guest, room)
 		return
@@ -246,7 +246,7 @@ func _fit_text(g: Guest, room: Room) -> String:
 	if g.state == Guest.State.IN_ROOM:
 		return "Clique pour le reloger ici." if room.state == Room.State.READY else "Pas prête."
 	var warnings: Array[String] = []
-	if room.type.standing < g.type.standing:
+	if room.standing() < g.type.standing:
 		warnings.append("Trop modeste pour ce client.")
 	if HotelView.noise_conflict(g, room):
 		warnings.append("Voisinage bruyant : il y aura des plaintes.")
@@ -320,7 +320,7 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 			_info_text.text = "Il n'y en a qu'une. Clique : %s la %s." % [who.name, "repose" if who.has_tools else "prend"]
 		&"stove":
 			_info_title.text = "Fourneau"
-			_info_text.text = "Clique : %s prépare 2 assiettes. Une assiette nourrit un groupe." % who.name
+			_info_text.text = "Clique : %s prépare %d assiettes. Une assiette nourrit un groupe." % [who.name, GameState.sim.rules.plates_per_batch]
 		&"pass":
 			_info_title.text = "Passe : assiettes prêtes"
 			_info_text.text = "Clique : %s en prend jusqu'à deux." % who.name

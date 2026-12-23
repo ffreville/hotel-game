@@ -30,7 +30,7 @@ func _draw() -> void:
 	# Tout ce qui a une hauteur, trié du fond vers l'avant.
 	var items: Array[Dictionary] = []
 	for item in HotelMap.FURNITURE:
-		items.append(_furniture_item(item, 0))
+		items.append(_furniture_item(_upgraded(sim, item), 0))
 	for room in sim.rooms:
 		var messy := 1 if room.state == Room.State.DIRTY or room.needs_refresh else 0
 		for item in room.furniture():
@@ -62,6 +62,14 @@ func _draw() -> void:
 
 
 # --- Meubles ----------------------------------------------------------------------
+
+## Le même meuble dans sa version achetée à la boutique.
+func _upgraded(sim: HotelSim, item: Dictionary) -> Dictionary:
+	var needed := {"stove": &"stove", "washer": &"machines", "dryer": &"machines"}
+	if needed.has(item["sprite"]) and sim.shop.has(needed[item["sprite"]]):
+		return {"sprite": item["sprite"] + "_plus", "rect": item["rect"]}
+	return item
+
 
 func _furniture_item(item: Dictionary, frame: int) -> Dictionary:
 	var rect: Rect2i = item["rect"]
@@ -221,6 +229,9 @@ func _draw_guest_bubble(g: Guest) -> void:
 
 func _draw_room_floor(room: Room) -> void:
 	var r := Rect2(Vector2(room.origin * TILE), Vector2(64, 48))
+	if room.soundproof():
+		for x: float in [0.0, 61.0]:
+			draw_rect(Rect2(r.position + Vector2(x, 0), Vector2(3, 48)), Pal.PAPER_DARK)
 	if room.blocked():
 		draw_rect(Rect2(r.position + Vector2(14, 20), Vector2(36, 22)), Pal.BLUE)
 		draw_rect(Rect2(r.position + Vector2(18, 23), Vector2(14, 2)), Pal.PAPER)
@@ -241,14 +252,14 @@ static func fit_color(g: Guest, room: Room) -> Color:
 	# Un client à reloger veut une chambre prête tout de suite.
 	if g.state == Guest.State.IN_ROOM and room.state != Room.State.READY:
 		return Pal.RED
-	if room.type.standing < g.type.standing or noise_conflict(g, room):
+	if room.standing() < g.type.standing or noise_conflict(g, room):
 		return Pal.ORANGE
 	return Pal.GREEN
 
 
 static func noise_conflict(g: Guest, room: Room) -> bool:
 	for other in GameState.sim.rooms:
-		if other.guest == null or other.guest == g or not other.shares_wall_with(room):
+		if other.guest == null or other.guest == g or not room.hears(other):
 			continue
 		if (g.type.noisy and other.guest.type.light_sleeper) or (g.type.light_sleeper and other.guest.type.noisy):
 			return true

@@ -1,0 +1,110 @@
+extends TestCase
+## Tests de la boutique du soir.
+
+
+func _sim(money: int = 1000) -> HotelSim:
+	var sim := HotelSim.new(HotelRules.new(), Catalog.room_types(), Catalog.guest_types(), 1, [], Catalog.upgrade_types())
+	sim._end_day()
+	sim.money = money
+	return sim
+
+
+func _upgrade(sim: HotelSim, id: StringName) -> UpgradeData:
+	return sim.shop.types.filter(func(u: UpgradeData) -> bool: return u.id == id)[0]
+
+
+func _guest(sim: HotelSim, room: int, noisy: bool = false, light: bool = false) -> Guest:
+	var t := GuestTypeData.new()
+	t.title = "Test"
+	t.budget = 60
+	t.noisy = noisy
+	t.light_sleeper = light
+	var g := Guest.new(t)
+	sim._settle(g, sim.rooms[room])
+	g.nights_left = 5
+	return g
+
+
+func test_purchase_costs_money_once() -> void:
+	var sim := _sim()
+	var bath := _upgrade(sim, &"bath")
+	check_eq(sim.shop.buy(sim, bath, sim.rooms[0]), "", "achat")
+	check_eq(sim.money, 1000 - bath.price, "payé")
+	check(sim.shop.buy(sim, bath, sim.rooms[0]) != "", "pas deux baignoires dans la même chambre")
+	check_eq(sim.shop.buy(sim, bath, sim.rooms[1]), "", "mais une dans la voisine")
+	check(sim.shop.buy(sim, bath) != "", "il faut choisir une chambre")
+
+
+func test_refused_without_money_or_during_the_day() -> void:
+	var sim := _sim(10)
+	var linen := _upgrade(sim, &"linen")
+	check(sim.shop.buy(sim, linen) != "", "trop cher")
+	check_eq(sim.money, 10, "rien n'est payé")
+	sim.money = 1000
+	sim.start_next_day()
+	check(sim.shop.buy(sim, linen) != "", "fermé en journée")
+	sim.day = sim.rules.days
+	sim._end_day()
+	check(not sim.shop.is_open(sim), "fermé le dernier soir")
+
+
+func test_bed_raises_standing_and_price() -> void:
+	var sim := _sim()
+	var bed := _upgrade(sim, &"bed")
+	var g := _guest(sim, 3)
+	var before := g.stay_price(sim.rooms[3])
+	check_eq(sim.shop.buy(sim, bed, sim.rooms[3]), "", "achat")
+	check_eq(sim.rooms[3].standing(), 2, "standing")
+	check_eq(g.stay_price(sim.rooms[3]), before + bed.night_fee, "supplément payé même à budget serré")
+	check(sim.shop.buy(sim, bed, sim.rooms[5]) != "", "la suite est déjà au maximum")
+
+
+func test_walls_stop_noise_both_ways() -> void:
+	for insulated: int in [0, 1]:
+		var sim := _sim()
+		sim.shop.buy(sim, _upgrade(sim, &"walls"), sim.rooms[insulated])
+		sim.start_next_day()
+		sim.guests.clear()
+		_guest(sim, 0, true)
+		var sleeper := _guest(sim, 1, false, true)
+		sim._end_day()
+		check(not sleeper.notes.has("voisins bruyants"), "nuit calme, chambre isolée %d" % insulated)
+		check(not sim.rooms[1].bad_night, "nuit non signalée")
+
+
+func test_noise_is_reported_on_the_room() -> void:
+	var sim := _sim()
+	sim.start_next_day()
+	sim.guests.clear()
+	_guest(sim, 0, true)
+	_guest(sim, 1, false, true)
+	sim._end_day()
+	check(sim.rooms[1].bad_night, "la chambre du dormeur est signalée")
+
+
+func test_hotel_upgrades() -> void:
+	var sim := _sim()
+	var linen := sim.linen_total()
+	for i in 3:
+		check_eq(sim.shop.buy(sim, _upgrade(sim, &"linen")), "", "parure %d" % i)
+	check(sim.shop.buy(sim, _upgrade(sim, &"linen")) != "", "pas de quatrième")
+	check_eq(sim.linen_total(), linen + 3, "trois parures de plus")
+	var wash := sim.rules.wash_minutes
+	sim.shop.buy(sim, _upgrade(sim, &"machines"))
+	check_eq(sim.rules.wash_minutes, wash / 2.0, "lavage deux fois plus court")
+	sim.shop.buy(sim, _upgrade(sim, &"stove"))
+	sim.start_next_day()
+	sim.guests.clear()
+	sim.order(sim.cook(), Staff.Task.COOK)
+	sim.tick(30.0)
+	check_eq(sim.restaurant.plates, 3, "trois assiettes par fournée")
+
+
+func test_purchases_do_not_leak_into_the_next_game() -> void:
+	var sim := Catalog.new_sim(1)
+	var wash := Catalog.RULES.wash_minutes
+	sim.day_over = true
+	sim.money = 1000
+	sim.shop.buy(sim, _upgrade(sim, &"machines"))
+	check_eq(Catalog.RULES.wash_minutes, wash, "les règles communes n'ont pas bougé")
+	check_eq(Catalog.new_sim(1).rules.wash_minutes, wash, "la partie suivante repart de zéro")
