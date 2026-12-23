@@ -52,6 +52,7 @@ func buy(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> String:
 		return reason
 	sim.money -= upgrade.price
 	spent += upgrade.price
+	sim.cue.emit(&"buy")
 	if upgrade.per_room:
 		room.upgrades.append(upgrade)
 		return ""
@@ -81,6 +82,7 @@ func build(sim: HotelSim, lot: int, type: RoomTypeData) -> String:
 		return reason
 	sim.money -= type.build_price
 	spent += type.build_price
+	sim.cue.emit(&"buy")
 	sim.rules.daily_costs += sim.rules.room_upkeep
 	var room := Room.new(lot, type)
 	sim.rooms.append(room)

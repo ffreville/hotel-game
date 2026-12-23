@@ -5,6 +5,7 @@ extends Control
 signal staff_picked(who: Staff)
 signal refuse_pressed
 signal level_pressed
+signal sound_pressed
 
 const TOP: int = 18
 const BOTTOM_Y: int = 226
@@ -23,6 +24,7 @@ var _info_title: Label
 var _info_text: Label
 var _refuse: Button
 var _level: Button
+var _sound: Button
 var _toast: Label
 var _toast_left: float = 0.0
 var _last_money: int = 0
@@ -66,6 +68,10 @@ func _build_top() -> void:
 	_machines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_machines.clip_text = true
 	row.add_child(_machines)
+	_sound = PixelTheme.button("Son", sound_pressed.emit)
+	_sound.name = "Sound"
+	_sound.toggle_mode = true
+	row.add_child(_sound)
 	var group := ButtonGroup.new()
 	var labels: Array[String] = ["II", "×1", "×2", "×4"]
 	for i in labels.size():
@@ -160,6 +166,11 @@ func show_level(sim: HotelSim, level: int) -> void:
 	_level.add_theme_color_override("font_color", Pal.ORANGE if needs > 0 else Pal.PAPER)
 	_level.size = Vector2.ZERO
 	_level.position = Vector2(464 - _level.get_combined_minimum_size().x, BOTTOM_Y - 14)
+
+
+## Doré : le son est actif.
+func show_sound(enabled: bool) -> void:
+	_sound.set_pressed_no_signal(enabled)
 
 
 func refresh(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovered: Variant, delta: float) -> void:

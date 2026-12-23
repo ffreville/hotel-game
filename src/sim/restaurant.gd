@@ -53,6 +53,7 @@ func step(sim: HotelSim, g: Guest, dt: float) -> bool:
 			if g.meal_in_room:
 				g.meal = Guest.Meal.WAITING
 				sim.message.emit("%d : room service !" % g.room.number, true)
+				sim.cue.emit(&"bell")
 				return true
 			for table in tables:
 				if table.available():
@@ -88,6 +89,7 @@ func miss(sim: HotelSim, g: Guest) -> void:
 	g.note("repas jamais servi")
 	sim.today["meals_missed"] += 1
 	sim.message.emit("%s : repas jamais servi !" % g.type.title, true)
+	sim.cue.emit(&"lost")
 	_leave_table(sim, g, false)
 
 

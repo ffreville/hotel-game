@@ -4,6 +4,7 @@ extends Control
 var view: HotelView
 ## Niveau affiché. 0 : rez-de-chaussée, 1 : étage.
 var level: int = 0
+var sounds: SoundBox
 var _world: Node2D
 var hud: Hud
 var overlay: Overlay
@@ -16,6 +17,8 @@ var _hovered: Variant = null
 func _ready() -> void:
 	theme = PixelTheme.build()
 	RenderingServer.set_default_clear_color(Pal.INK)
+	sounds = SoundBox.new()
+	add_child(sounds)
 	_world = Node2D.new()
 	add_child(_world)
 	_world.add_child(FloorView.new())
@@ -26,6 +29,7 @@ func _ready() -> void:
 	hud.staff_picked.connect(func(who: Staff) -> void: selected_staff = who)
 	hud.refuse_pressed.connect(_refuse_selected)
 	hud.level_pressed.connect(switch_level)
+	hud.sound_pressed.connect(sounds.toggle)
 	overlay = Overlay.new()
 	overlay.confirmed.connect(_on_overlay_confirmed)
 	add_child(overlay)
@@ -46,6 +50,7 @@ func _new_game() -> void:
 	GameState.new_game(seed_value)
 	selected_staff = GameState.sim.housekeeper()
 	GameState.sim.day_ended.connect(_on_day_ended)
+	GameState.sim.cue.connect(sounds.play)
 	hud.setup(GameState.sim)
 	overlay.show_intro(GameState.sim.rules.days)
 
@@ -62,6 +67,7 @@ func _process(delta: float) -> void:
 	view.selected_guest = selected_guest
 	view.hovered_room = _hovered as Room if _hovered is Room else null
 	hud.show_level(sim, level)
+	hud.show_sound(sounds.enabled)
 	hud.refresh(sim, selected_staff, selected_guest, _hovered, delta)
 
 
@@ -112,6 +118,8 @@ func _key(key: Key) -> void:
 			hud.set_speed(key - KEY_0)
 		KEY_E:
 			switch_level()
+		KEY_M:
+			sounds.toggle()
 		KEY_ESCAPE:
 			selected_guest = null
 		KEY_TAB:
@@ -168,6 +176,8 @@ func _click(target: Variant) -> void:
 			error = sim.order(selected_staff, tasks[target])
 	else:
 		selected_guest = null
+		return
+	sounds.play(&"click" if error == "" else &"error")
 	if error != "":
 		hud.show_message(error, true)
 

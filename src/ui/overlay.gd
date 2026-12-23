@@ -54,7 +54,7 @@ func show_intro(days: int) -> void:
 	_line("REPAS : clique le fourneau, puis le passe pour prendre les assiettes, puis le client à table ou sa chambre s'il a sonné. Clique une table sale pour la débarrasser.")
 	_line("PANNES : clique la caisse à outils, puis le problème. Clic droit sur une chambre en panne : reloger son client.")
 	_line("Les ordres s'ajoutent à la file. Clique un ordre pour l'annuler.")
-	_line("Espace : pause. 1, 2, 3 : vitesse. E : étage. Clic droit sur un client : changer sa réservation.", Pal.PAPER_DARK)
+	_line("Espace : pause. 1, 2, 3 : vitesse. E : étage. M : son. Clic droit sur un client : changer sa chambre.", Pal.PAPER_DARK)
 	_confirm("Ouvrir l'hôtel")
 
 

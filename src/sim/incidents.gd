@@ -53,6 +53,7 @@ func start(sim: HotelSim, data: IncidentData, room: Room = null) -> Incident:
 		incident.teleport(Vector2i(rng.randi_range(8, 20), 6))
 	active.append(incident)
 	sim.message.emit("%s !" % incident.label(), true)
+	sim.cue.emit(&"alert")
 	return incident
 
 
@@ -123,6 +124,7 @@ func fix(sim: HotelSim, incident: Incident) -> void:
 			incident.room.state = Room.State.DIRTY
 		incident.room = null
 	sim.message.emit("%s : réglé." % incident.data.title, false)
+	sim.cue.emit(&"fixed")
 
 
 ## Une nuit de plus avec la panne.

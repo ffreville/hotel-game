@@ -4,6 +4,8 @@ extends RefCounted
 ## les tests et les bots la font tourner sans écran.
 
 signal message(text: String, important: bool)
+## Événement à faire entendre (voir SoundBox.SOUNDS).
+signal cue(sound: StringName)
 signal day_ended(report: Dictionary)
 
 const DAY_START: float = 7.0 * 60.0
@@ -289,8 +291,10 @@ func _step(dt: float) -> void:
 	incidents.step(self, dt)
 	if incidents.out_of_order(IncidentData.Target.WASHER) == "" and washer.tick(dt):
 		message.emit("Lavage terminé.", false)
+		cue.emit(&"done")
 	if incidents.out_of_order(IncidentData.Target.DRYER) == "" and dryer.tick(dt):
 		message.emit("Séchage terminé.", false)
+		cue.emit(&"done")
 	for s in staff:
 		_step_staff(s, dt)
 	for g: Guest in guests.duplicate():
@@ -365,6 +369,7 @@ func _work(s: Staff, minutes: float, status: String) -> void:
 
 func _fail(s: Staff, text: String) -> void:
 	message.emit("%s : %s" % [s.name, text], true)
+	cue.emit(&"error")
 	_end_order(s)
 
 
@@ -568,6 +573,7 @@ func _finish_work(s: Staff) -> void:
 			var room: Room = s.queue[0]["target"]
 			s.clean_linen -= 1
 			s.dirty_linen += 1
+			cue.emit(&"clean")
 			if room.state == Room.State.DIRTY:
 				room.state = Room.State.READY
 			else:
@@ -591,6 +597,7 @@ func _finish_work(s: Staff) -> void:
 			_finish_service(s.queue[0]["target"])
 		Staff.Task.COOK:
 			restaurant.plates += rules.plates_per_batch
+			cue.emit(&"plate")
 			var cost := rules.plate_cost * rules.plates_per_batch
 			money -= cost
 			today["food"] += cost
@@ -642,6 +649,7 @@ func _step_guest(g: Guest, dt: float) -> void:
 				g.teleport(HotelMap.ENTRANCE)
 				_join_lobby(g)
 				message.emit("%s : %d nuit(s)." % [g.type.title, g.nights], false)
+				cue.emit(&"arrival")
 		Guest.State.LOBBY:
 			# Au comptoir (AT_DESK), le client ne s'impatiente plus.
 			_wait(g, dt)
@@ -706,6 +714,7 @@ func _wait(g: Guest, dt: float) -> void:
 ## Client parti sans avoir eu de chambre.
 func _lose(g: Guest) -> void:
 	message.emit("Client perdu (%s), lassé d'attendre !" % g.type.title, true)
+	cue.emit(&"lost")
 	today["lost"] += 1
 	totals["lost"] += 1
 	reputation = lerpf(reputation, 1.0, 0.1)
@@ -768,6 +777,7 @@ func _leave_review(g: Guest) -> void:
 	totals["stars"] += g.stars
 	today["reviews"].append({"title": "CRITIQUE" if g.critic else g.type.title, "stars": g.stars, "notes": g.notes.duplicate()})
 	message.emit("%s : +%d €, %d étoile(s)" % ["C'était le critique" if g.critic else g.type.title, paid, g.stars], g.critic)
+	cue.emit(&"coin")
 
 
 # --- Jours et nuits ---------------------------------------------------------------
@@ -883,6 +893,7 @@ func _end_day() -> void:
 	for room in rooms:
 		room.worker = null
 		room.progress = 0.0
+	cue.emit(&"evening")
 	day_ended.emit(report())
 
 
