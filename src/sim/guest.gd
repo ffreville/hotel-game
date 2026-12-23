@@ -21,6 +21,8 @@ var nights_left: int = 1
 var arrival_minute: float = 0.0
 var room: Room = null
 var checking_out: bool = false
+## Nuits passées, à régler au départ.
+var bill: int = 0
 var satisfaction: float = 0.0
 var waited: float = 0.0
 var spot: int = -1

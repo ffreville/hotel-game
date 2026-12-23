@@ -520,14 +520,29 @@ func _miss_refresh(g: Guest) -> void:
 	g.note("ménage pas fait")
 
 
+## Le client règle toutes ses nuits d'un coup.
+func _pay(g: Guest) -> void:
+	money += g.bill
+	today["income"] += g.bill
+	g.bill = 0
+
+
+## Notes que les clients présents régleront à leur départ.
+func open_bills() -> int:
+	return guests.reduce(func(sum: int, g: Guest) -> int: return sum + g.bill, 0)
+
+
+## Dernière étape du séjour : la note, puis l'avis.
 func _leave_review(g: Guest) -> void:
+	var paid := g.bill
+	_pay(g)
 	g.satisfaction = clampf(g.satisfaction, 0.0, 100.0)
 	g.stars = clampi(roundi(g.satisfaction / 20.0), 1, 5)
 	reputation = lerpf(reputation, float(g.stars), 0.15)
 	totals["reviews"] += 1
 	totals["stars"] += g.stars
 	today["reviews"].append({"title": g.type.title, "stars": g.stars, "notes": g.notes.duplicate()})
-	message.emit("%s : %d étoile(s)" % [g.type.title, g.stars], false)
+	message.emit("%s : +%d €, %d étoile(s)" % [g.type.title, paid, g.stars], false)
 
 
 # --- Jours et nuits ---------------------------------------------------------------
@@ -540,6 +555,7 @@ func _reset_today() -> void:
 func _settle(g: Guest, room: Room) -> void:
 	g.satisfaction = rules.base_satisfaction
 	g.nights_left = 0
+	g.bill = g.stay_price(room)
 	g.room = room
 	g.state = Guest.State.IN_ROOM
 	g.teleport(room.stay_spot())
@@ -604,14 +620,16 @@ func _end_day() -> void:
 		_put_to_bed(g)
 	guests = guests.filter(func(g: Guest) -> bool: return g.state == Guest.State.IN_ROOM)
 	for g in guests:
-		var price := g.stay_price(g.room)
-		money += price
-		today["income"] += price
+		g.bill += g.stay_price(g.room)
 		g.nights_left -= 1
 		if g.type.light_sleeper and _noisy_neighbour(g.room):
 			g.satisfaction -= rules.noise_penalty
 			g.note("voisins bruyants")
 			today["noise"] += 1
+	# Dernier soir : les séjours en cours sont réglés avant le résultat final.
+	if day >= rules.days:
+		for g in guests:
+			_pay(g)
 	money -= rules.daily_costs
 	for s in staff:
 		s.queue.clear()
@@ -663,6 +681,7 @@ func report() -> Dictionary:
 	r["costs"] = rules.daily_costs
 	r["net"] = r["income"] - r["costs"] - r["laundry"]
 	r["money"] = money
+	r["open_bills"] = open_bills()
 	r["reputation"] = reputation
 	r["last"] = day >= rules.days
 	return r

@@ -8,3 +8,4 @@ clean_minutes = 50.0
 spare_linen = 3
 standing_penalty = 28.0
 noise_penalty = 35.0
+start_money = 100

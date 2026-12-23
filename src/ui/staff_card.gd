@@ -6,6 +6,8 @@ signal picked(who: Staff)
 
 var who: Staff
 var _status: Label
+## Parures propres et sales portées : icône et nombre, cachés à zéro.
+var _carried: Array[Control] = []
 var _chips: Array[Button] = []
 
 
@@ -24,7 +26,18 @@ func _init(p_who: Staff) -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 0)
 	row.add_child(column)
-	column.add_child(PixelTheme.label(who.name, Pal.GOLD))
+	var header := HBoxContainer.new()
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_theme_constant_override("separation", 2)
+	column.add_child(header)
+	var title := PixelTheme.label(who.name, Pal.GOLD)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	for icon: String in ["icon_linen_clean", "icon_linen_dirty"]:
+		_carried.append(PixelTheme.icon(icon))
+		_carried.append(PixelTheme.label())
+	for part in _carried:
+		header.add_child(part)
 	_status = PixelTheme.label()
 	_status.clip_text = true
 	_status.custom_minimum_size = Vector2(80, 0)
@@ -44,6 +57,11 @@ func _init(p_who: Staff) -> void:
 func refresh(selected: bool) -> void:
 	add_theme_stylebox_override("panel", PixelTheme.box(Pal.PANEL, Pal.GOLD if selected else Pal.INK, 3, 2))
 	_status.text = who.status
+	var counts: Array[int] = [who.clean_linen, who.dirty_linen]
+	for i in counts.size():
+		_carried[i * 2].visible = counts[i] > 0
+		_carried[i * 2 + 1].visible = counts[i] > 0
+		(_carried[i * 2 + 1] as Label).text = str(counts[i])
 	for i in _chips.size():
 		# Quatre ordres tiennent dans la carte ; les suivants restent en file.
 		_chips[i].visible = i < who.queue.size() and i < 4

@@ -22,6 +22,8 @@ var _info_text: Label
 var _refuse: Button
 var _toast: Label
 var _toast_left: float = 0.0
+var _last_money: int = 0
+var _gain_left: float = 0.0
 
 
 func _init() -> void:
@@ -120,6 +122,8 @@ func setup(sim: HotelSim) -> void:
 		_cards_box.add_child(card)
 		_cards.append(card)
 	sim.message.connect(show_message)
+	_last_money = sim.money
+	_gain_left = 0.0
 
 
 ## 0 : pause. 1, 2, 3 : vitesses ×1, ×2, ×4.
@@ -146,7 +150,12 @@ func refresh(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovere
 		_toast.visible = false
 	_clock.text = "Jour %d/%d  %s" % [sim.day, sim.rules.days, HotelSim.clock(sim.minute)]
 	_money.text = "%d €" % sim.money
-	_money.add_theme_color_override("font_color", Pal.RED if sim.money < 0 else Pal.PAPER)
+	# L'argent passe au vert un instant quand un client paie.
+	if sim.money > _last_money:
+		_gain_left = 1.5
+	_last_money = sim.money
+	_gain_left -= delta
+	_money.add_theme_color_override("font_color", Pal.RED if sim.money < 0 else (Pal.GREEN if _gain_left > 0.0 else Pal.PAPER))
 	_stars.text = "%.1f" % sim.reputation
 	_clean.text = "%d propres" % sim.shelf
 	_clean.add_theme_color_override("font_color", Pal.RED if sim.shelf == 0 else Pal.PAPER)
@@ -202,6 +211,7 @@ func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 			if room.needs_refresh:
 				lines.append("Client sorti : clique pour la rafraîchir avant son retour.")
 			else:
+				lines.append("Note : %d €." % room.guest.bill)
 				lines.append("Encore %d nuit(s)." % room.guest.nights_left if room.guest.nights_left > 0 else "Part ce matin.")
 	_info_text.text = "\n".join(lines)
 
@@ -227,7 +237,7 @@ func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 	_info_title.text = "%s · %d pers. · %s · %d nuit(s)" % [
 		g.type.title, g.type.party_size, stars_text(g.type.standing), g.nights]
 	if g.checking_out:
-		_info_text.text = "Veut régler et partir. Clique pour que %s l'encaisse." % who.name
+		_info_text.text = "Veut régler %d € et partir. Clique pour que %s l'encaisse." % [g.bill, who.name]
 		return
 	var traits: Array[String] = ["Budget %d €/nuit." % g.type.budget]
 	if g.type.noisy:

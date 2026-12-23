@@ -58,8 +58,10 @@ func show_intro(days: int) -> void:
 
 func show_report(r: Dictionary) -> void:
 	_open("Bilan du jour %d" % r["day"])
-	_line("Nuits vendues : %d €    Charges : -%d €    Lessive : -%d €" % [r["income"], r["costs"], r["laundry"]])
+	_line("Séjours encaissés : %d €    Charges : -%d €    Lessive : -%d €" % [r["income"], r["costs"], r["laundry"]])
 	_line("Résultat : %+d €    En caisse : %d €" % [r["net"], r["money"]], Pal.GREEN if r["net"] >= 0 else Pal.RED)
+	if r["open_bills"] > 0:
+		_line("À encaisser aux prochains départs : %d €" % r["open_bills"], Pal.PAPER_DARK)
 	if r["lost"] > 0:
 		_line("Clients perdus : %d" % r["lost"], Pal.RED)
 	if r["noise"] > 0:
