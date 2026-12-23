@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="IncidentData" format=3]
+
+[ext_resource type="Script" path="res://src/data/incident_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"leak"
+title = "Fuite d'eau"
+complaint = "fuite dans la chambre"
+target = 0
+icon = "icon_leak"
+work_minutes = 35.0
+needs_tools = true
+cost = 25
+blocks_room = true
+drain = 0.25
+night_penalty = 25.0
+first_day = 2
+spawn_weight = 1.2

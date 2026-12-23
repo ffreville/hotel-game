@@ -59,3 +59,9 @@ extends Resource
 @export var noise_penalty: float = 25.0
 @export var refresh_bonus: float = 8.0
 @export var refresh_penalty: float = 12.0
+
+@export_group("Imprévus")
+@export_range(0.0, 1.0) var critic_chance: float = 0.3
+## Poids de l'avis d'un critique dans la réputation (0,15 pour les autres).
+@export_range(0.0, 1.0) var critic_weight: float = 0.4
+@export var relocate_bonus: float = 10.0

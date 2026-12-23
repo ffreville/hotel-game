@@ -12,6 +12,7 @@ func _ready() -> void:
 	var overlay: Overlay = main.overlay
 	var sim := GameState.sim
 	sim.rng.seed = 7
+	sim.incidents.planned.clear()
 	_check(overlay.visible and GameState.paused, "l'intro s'affiche, le temps est arrêté")
 	await _shot("1_intro")
 	await _press(overlay)
@@ -27,7 +28,7 @@ func _ready() -> void:
 	_check(main.selected_staff == sim.cook(), "Tab passe de Lou à Noé")
 	await _key(KEY_TAB)
 	await _click(leaving.pos * 16.0 + Vector2(8, Hud.TOP + 6))
-	_check(sim.receptionist().has_order(Staff.Task.SERVE, null, leaving), "clic sur un départ : ordre d'encaisser")
+	_check(sim.receptionist().has_order(Staff.Task.SERVE, leaving), "clic sur un départ : ordre d'encaisser")
 	await _shot("2_depart")
 	await _key(KEY_TAB)
 	while sim.rooms[1].state != Room.State.DIRTY:
@@ -67,12 +68,12 @@ func _ready() -> void:
 	if target.state == Room.State.DIRTY:
 		# Souvent une famille : seule la 103 lui va, et elle n'est pas encore faite.
 		await _click_guest(g)
-		_check(not sim.receptionist().has_order(Staff.Task.SERVE, null, g), "%s : pas de clé pour la %d, encore sale" % [g.type.title, target.number])
+		_check(not sim.receptionist().has_order(Staff.Task.SERVE, g), "%s : pas de clé pour la %d, encore sale" % [g.type.title, target.number])
 		await _key(KEY_ESCAPE)
 		target.state = Room.State.READY
 	await _shot("4_reserve")
 	await _click(g.pos * 16.0 + Vector2(8, Hud.TOP + 6))
-	_check(sim.receptionist().has_order(Staff.Task.SERVE, null, g), "second clic sur le client : remettre la clé")
+	_check(sim.receptionist().has_order(Staff.Task.SERVE, g), "second clic sur le client : remettre la clé")
 	sim.tick(60.0)
 	_check(g.state == Guest.State.IN_ROOM, "le client est dans sa chambre")
 	await _shot("4_apres_midi")

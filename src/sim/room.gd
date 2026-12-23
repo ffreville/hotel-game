@@ -16,6 +16,7 @@ var needs_refresh: bool = false
 ## Employé en train d'y travailler, et avancement de 0 à 1.
 var worker: Staff = null
 var progress: float = 0.0
+var incident: Incident = null
 
 
 func _init(p_index: int, p_type: RoomTypeData) -> void:
@@ -46,6 +47,11 @@ func door() -> Vector2i:
 func shares_wall_with(other: Room) -> bool:
 	@warning_ignore("integer_division")
 	return index / 3 == other.index / 3 and absi(index - other.index) == 1
+
+
+## Inhabitable tant que la panne n'est pas réparée.
+func blocked() -> bool:
+	return incident != null and incident.data.blocks_room
 
 
 func can_be_cleaned() -> bool:

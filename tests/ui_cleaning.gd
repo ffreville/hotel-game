@@ -22,6 +22,7 @@ func _ready() -> void:
 	sim = GameState.sim
 	lou = sim.housekeeper()
 	linen = sim.linen_total()
+	sim.incidents.planned.clear()
 	sim.message.connect(func(text: String, _important: bool) -> void: said = text)
 	await _press(main.overlay)
 	GameState.paused = true

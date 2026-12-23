@@ -42,6 +42,9 @@ ordres s'ajoutent à la file de l'employé choisi.
 | Clic sur un client à table | Lui sert une assiette |
 | Clic sur une chambre à la cloche | Room service |
 | Clic sur une table sale | La débarrasse |
+| Clic sur la caisse à outils | La prend, ou la repose (il n'y en a qu'une) |
+| Clic sur un problème (chambre, machine, tableau électrique, souris) | Envoie l'employé le régler |
+| Clic droit sur une chambre en panne | Choisit son client, puis clic sur une chambre prête pour le reloger |
 | Clic sur l'accueil | Place l'employé au comptoir |
 | Clic sur un ordre, dans la carte d'un employé | Annule cet ordre |
 | Tab, ou clic sur un employé | Change d'employé |

@@ -17,7 +17,7 @@ func _init() -> void:
 	panel.custom_minimum_size = Vector2(330, 0)
 	center.add_child(panel)
 	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 3)
+	_box.add_theme_constant_override("separation", 2)
 	panel.add_child(_box)
 
 
@@ -52,8 +52,9 @@ func show_intro(days: int) -> void:
 	_line("MÉNAGE : clique l'étagère pour prendre des draps, la chambre à faire, puis le bac pour déposer le linge sale.")
 	_line("LINGE : clique le lave-linge pour laver, encore pour passer au sèche-linge, puis le sèche-linge pour ranger.")
 	_line("REPAS : clique le fourneau, puis le passe pour prendre les assiettes, puis le client à table ou sa chambre s'il a sonné. Clique une table sale pour la débarrasser.")
+	_line("PANNES : clique la caisse à outils, puis le problème. Clic droit sur une chambre en panne : reloger son client.")
 	_line("Les ordres s'ajoutent à la file. Clique un ordre pour l'annuler.")
-	_line("Espace : pause. 1, 2, 3 : vitesse. Clic droit sur un client : changer sa chambre.", Pal.PAPER_DARK)
+	_line("Espace : pause. 1, 2, 3 : vitesse. Clic droit sur un client : changer sa réservation.", Pal.PAPER_DARK)
 	_confirm("Ouvrir l'hôtel")
 
 
@@ -62,6 +63,8 @@ func show_report(r: Dictionary) -> void:
 	_line("Séjours encaissés : %d €    Charges : -%d €    Lessive : -%d €    Cuisine : -%d €" % [r["income"], r["costs"], r["laundry"], r["food"]])
 	_line("Repas servis : %d    Ratés : %d" % [r["meals"], r["meals_missed"]], Pal.ORANGE if r["meals_missed"] > 0 else Pal.PAPER)
 	_line("Résultat : %+d €    En caisse : %d €" % [r["net"], r["money"]], Pal.GREEN if r["net"] >= 0 else Pal.RED)
+	if r["fixed"] > 0 or r["broken"] > 0:
+		_line("Problèmes réglés : %d (-%d €)    Encore là : %d" % [r["fixed"], r["repairs"], r["broken"]], Pal.ORANGE if r["broken"] > 0 else Pal.PAPER)
 	if r["open_bills"] > 0:
 		_line("À encaisser aux prochains départs : %d €" % r["open_bills"], Pal.PAPER_DARK)
 	if r["lost"] > 0:
@@ -69,7 +72,7 @@ func show_report(r: Dictionary) -> void:
 	if r["noise"] > 0:
 		_line("Nuits gâchées par le bruit : %d" % r["noise"], Pal.ORANGE)
 	var reviews: Array = r["reviews"]
-	for review: Dictionary in reviews.slice(0, 5):
+	for review: Dictionary in reviews.slice(0, 4):
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 0)
 		for i in 5:

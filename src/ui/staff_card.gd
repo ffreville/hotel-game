@@ -33,7 +33,7 @@ func _init(p_who: Staff) -> void:
 	var title := PixelTheme.label(who.name, Pal.GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	for icon: String in ["icon_linen_clean", "icon_linen_dirty", "icon_plate"]:
+	for icon: String in ["icon_linen_clean", "icon_linen_dirty", "icon_plate", "icon_wrench"]:
 		_carried.append(PixelTheme.icon(icon))
 		_carried.append(PixelTheme.label())
 	for part in _carried:
@@ -57,7 +57,7 @@ func _init(p_who: Staff) -> void:
 func refresh(selected: bool) -> void:
 	add_theme_stylebox_override("panel", PixelTheme.box(Pal.PANEL, Pal.GOLD if selected else Pal.INK, 3, 2))
 	_status.text = who.status
-	var counts: Array[int] = [who.clean_linen, who.dirty_linen, who.plates]
+	var counts: Array[int] = [who.clean_linen, who.dirty_linen, who.plates, 1 if who.has_tools else 0]
 	for i in counts.size():
 		_carried[i * 2].visible = counts[i] > 0
 		_carried[i * 2 + 1].visible = counts[i] > 0
@@ -71,7 +71,7 @@ func refresh(selected: bool) -> void:
 
 static func _order_label(order: Dictionary) -> String:
 	match order["task"]:
-		Staff.Task.CLEAN: return str((order["room"] as Room).number)
+		Staff.Task.CLEAN: return str((order["target"] as Room).number)
 		Staff.Task.TAKE: return "Dra"
 		Staff.Task.DROP: return "Bac"
 		Staff.Task.SERVE: return "Cli"
@@ -79,6 +79,8 @@ static func _order_label(order: Dictionary) -> String:
 		Staff.Task.PLATES: return "Pla"
 		Staff.Task.FEED: return "Ser"
 		Staff.Task.CLEAR: return "Tab"
+		Staff.Task.TOOLS: return "Out"
+		Staff.Task.REPAIR: return "Rép"
 		Staff.Task.WASHER: return "Lav"
 		Staff.Task.DRYER: return "Séc"
 	return "Acc"

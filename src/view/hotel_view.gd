@@ -39,6 +39,11 @@ func _draw() -> void:
 		items.append(_furniture_item({"sprite": "dining_table", "rect": Rect2i(table.cell, Vector2i.ONE)}, 1 if table.dirty else 0))
 	for s in sim.staff:
 		items.append({"y": s.pos.y * TILE + 16.0, "draw": _draw_staff.bind(s)})
+	if sim.tools_available():
+		items.append(_furniture_item({"sprite": "toolbox", "rect": Rect2i(28, 11, 1, 1)}, 0))
+	for incident in sim.incidents.active:
+		if incident.data.target == IncidentData.Target.LOBBY:
+			items.append({"y": incident.pos.y * TILE + 14.0, "draw": _draw_mouse.bind(incident)})
 	for g in sim.guests:
 		if g.state != Guest.State.EXPECTED and g.state != Guest.State.OUT and g.state != Guest.State.GONE:
 			items.append({"y": g.pos.y * TILE + 15.0, "draw": _draw_guest.bind(g)})
@@ -51,6 +56,7 @@ func _draw() -> void:
 	_draw_night(sim)
 	for room in sim.rooms:
 		_draw_room_signs(sim, room)
+	_draw_incidents(sim)
 	for g in sim.guests:
 		_draw_guest_bubble(g)
 
@@ -79,8 +85,10 @@ func _draw_linen(sim: HotelSim) -> void:
 	for i in mini(sim.dirty_bin, 6):
 		@warning_ignore("integer_division")
 		draw_texture(Sprites.texture("icon_linen_dirty"), Vector2(27 * TILE - 3 + (i % 2) * 9, 11 * TILE - 3 - (i / 2) * 5))
-	_draw_machine(sim.washer, Vector2(26 * TILE, 0), Pal.BLUE)
-	_draw_machine(sim.dryer, Vector2(28 * TILE, 0), Pal.ORANGE)
+	if sim.incidents.on_target(IncidentData.Target.WASHER) == null:
+		_draw_machine(sim.washer, Vector2(26 * TILE, 0), Pal.BLUE)
+	if sim.incidents.on_target(IncidentData.Target.DRYER) == null:
+		_draw_machine(sim.dryer, Vector2(28 * TILE, 0), Pal.ORANGE)
 
 
 ## Assiettes prêtes sur le passe, et tables à débarrasser.
@@ -93,12 +101,45 @@ func _draw_plates(sim: HotelSim) -> void:
 			_draw_pop(Vector2(table.cell * TILE) + Vector2(8, 0), "icon_dishes")
 
 
+func _draw_mouse(mouse: Incident) -> void:
+	var at := (mouse.pos * TILE + Vector2(1, 6)).round()
+	var size := Vector2(14, 8)
+	if mouse.facing.x < 0.0:
+		draw_texture_rect(Sprites.texture("mouse"), Rect2(at, Vector2(-size.x, size.y)), false)
+	else:
+		draw_texture(Sprites.texture("mouse"), at)
+
+
+## Bulle qui saute au-dessus de chaque problème pour attirer l'œil.
+func _draw_incidents(sim: HotelSim) -> void:
+	var hop := Vector2(0, -2 if int(_time * 3.0) % 2 == 0 and not GameState.paused else 0)
+	for incident in sim.incidents.active:
+		if incident.worker != null and incident.worker.work_left > 0.0:
+			continue
+		var at := Vector2.ZERO
+		match incident.data.target:
+			IncidentData.Target.ROOM:
+				at = Vector2(incident.room.origin * TILE) + Vector2(50, 46)
+			IncidentData.Target.WASHER:
+				at = Vector2(26 * TILE + 8, 18)
+			IncidentData.Target.DRYER:
+				at = Vector2(28 * TILE + 8, 18)
+			IncidentData.Target.STOVE:
+				at = Vector2(24 * TILE + 8, 11 * TILE + 4)
+			IncidentData.Target.FUSE:
+				at = Vector2(25 * TILE + 8, 18)
+			IncidentData.Target.LOBBY:
+				at = (incident.pos * TILE).round() + Vector2(8, 4)
+		_draw_pop(at + hop, incident.data.icon)
+
+
 func _draw_machine(machine: Machine, at: Vector2, color: Color) -> void:
 	if machine.empty():
 		return
 	if machine.running():
 		var center := at + Vector2(8, 21)
-		draw_line(center, center + Vector2.from_angle(_time * 6.0) * 4.0, Pal.PAPER)
+		var spin := 0.0 if GameState.sim.incidents.power_out() else _time * 6.0
+		draw_line(center, center + Vector2.from_angle(spin) * 4.0, Pal.PAPER)
 		_draw_bar(at + Vector2(0, 2), 16, 1.0 - machine.minutes_left / machine.duration, color)
 	else:
 		_draw_pop(at + Vector2(8, 16), "icon_linen_clean")
@@ -118,6 +159,8 @@ func _draw_staff(s: Staff) -> void:
 		draw_texture(Sprites.texture("icon_linen_dirty"), carried + Vector2(-16, -i * 4))
 	for i in s.plates:
 		draw_texture(Sprites.texture("icon_plate"), feet + Vector2(-5, -11 - i * 5))
+	if s.has_tools:
+		draw_texture(Sprites.texture("icon_wrench"), feet + Vector2(-13, -20))
 	if s.work_left > 0.0:
 		_draw_bar(feet + Vector2(-8, -29), 16, 1.0 - s.work_left / s.work_total, Pal.GREEN)
 
@@ -178,6 +221,11 @@ func _draw_guest_bubble(g: Guest) -> void:
 
 func _draw_room_floor(room: Room) -> void:
 	var r := Rect2(Vector2(room.origin * TILE), Vector2(64, 48))
+	if room.blocked():
+		draw_rect(Rect2(r.position + Vector2(14, 20), Vector2(36, 22)), Pal.BLUE)
+		draw_rect(Rect2(r.position + Vector2(18, 23), Vector2(14, 2)), Pal.PAPER)
+	elif room.incident != null:
+		draw_rect(r, Color(Pal.NIGHT, 0.6))
 	if selected_guest != null:
 		var color := fit_color(selected_guest, room)
 		draw_rect(r, Color(color, 0.45))
@@ -188,7 +236,10 @@ func _draw_room_floor(room: Room) -> void:
 
 ## Vert : convient. Orange : possible, mais il y aura des plaintes. Rouge : impossible.
 static func fit_color(g: Guest, room: Room) -> Color:
-	if (room.guest != null and room.guest != g) or room.type.capacity < g.type.party_size:
+	if (room.guest != null and room.guest != g) or room.type.capacity < g.type.party_size or room.blocked():
+		return Pal.RED
+	# Un client à reloger veut une chambre prête tout de suite.
+	if g.state == Guest.State.IN_ROOM and room.state != Room.State.READY:
 		return Pal.RED
 	if room.type.standing < g.type.standing or noise_conflict(g, room):
 		return Pal.ORANGE
@@ -232,6 +283,8 @@ func _draw_room_signs(sim: HotelSim, room: Room) -> void:
 
 func _draw_night(sim: HotelSim) -> void:
 	var dark := clampf((sim.minute - 19.0 * 60.0) / 150.0, 0.0, 1.0)
+	if sim.incidents.power_out():
+		dark = maxf(dark, 0.9)
 	if dark > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, Vector2(HotelMap.SIZE * TILE)), Color(Pal.NIGHT, 0.42 * dark))
 
@@ -262,7 +315,7 @@ func _text(at: Vector2, text: String, color: Color) -> void:
 
 # --- Souris -----------------------------------------------------------------------
 
-## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room, DiningTable,
+## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room, DiningTable, Incident (souris),
 ## StringName d'une zone (HotelMap.CLICK_ZONES) ou null.
 func pick(point: Vector2) -> Variant:
 	var sim := GameState.sim
@@ -270,6 +323,9 @@ func pick(point: Vector2) -> Variant:
 		# Seulement dans le hall : en chemin, un client ne prend pas le clic d'une chambre.
 		if g.pos.x < 8.0 and (g.state == Guest.State.AT_TABLE or g.state == Guest.State.LOBBY or g.state == Guest.State.AT_DESK) and _person_rect(g).grow(3.0).has_point(point):
 			return g
+	for incident in sim.incidents.active:
+		if incident.data.target == IncidentData.Target.LOBBY and _person_rect(incident).grow(3.0).has_point(point):
+			return incident
 	for s in sim.staff:
 		if _person_rect(s).has_point(point):
 			return s

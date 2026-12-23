@@ -34,7 +34,7 @@ func test_every_spot_is_reachable() -> void:
 	var spots: Array[Vector2i] = [
 		HotelMap.DESK_STAFF[0], HotelMap.DESK_STAFF[1], HotelMap.DESK_GUEST, HotelMap.SHELF_SPOT, HotelMap.WASHER_SPOT,
 		HotelMap.DRYER_SPOT, HotelMap.BIN_SPOT, HotelMap.REST_SPOT,
-		HotelMap.STOVE_SPOT, HotelMap.PASS_SPOT, HotelMap.COOK_REST]
+		HotelMap.TOOLS_SPOT, HotelMap.FUSE_SPOT, HotelMap.STOVE_SPOT, HotelMap.PASS_SPOT, HotelMap.COOK_REST]
 	spots.append_array(HotelMap.LOBBY_SPOTS)
 	for table in sim.restaurant.tables:
 		spots.append(table.seat())
@@ -54,7 +54,7 @@ func test_arrival_gets_room_once_assigned() -> void:
 	check_eq(sim.assign(g, sim.rooms[0]), "", "attribution acceptée")
 	sim.tick(20.0)
 	check_eq(g.state, Guest.State.LOBBY, "sans ordre, personne ne lui remet la clé")
-	check_eq(sim.order(sim.receptionist(), Staff.Task.SERVE, null, g), "", "ordre de service accepté")
+	check_eq(sim.order(sim.receptionist(), Staff.Task.SERVE, g), "", "ordre de service accepté")
 	sim.tick(40.0)
 	check_eq(g.state, Guest.State.IN_ROOM, "le client est dans sa chambre")
 	check_eq(sim.rooms[0].state, Room.State.OCCUPIED, "la chambre est occupée")
@@ -103,7 +103,7 @@ func test_checkout_needs_a_click() -> void:
 	g.checkout_minute = sim.minute + 1.0
 	sim.tick(30.0)
 	check_eq(g.state, Guest.State.LOBBY, "le client attend de régler")
-	sim.order(sim.receptionist(), Staff.Task.SERVE, null, g)
+	sim.order(sim.receptionist(), Staff.Task.SERVE, g)
 	sim.tick(30.0)
 	check_eq(g.state, Guest.State.GONE, "client encaissé et parti")
 	check_eq(sim.totals["reviews"], 1, "avis laissé")
@@ -114,7 +114,7 @@ func test_bill_is_paid_at_checkout() -> void:
 	var g := _arrive(sim, _type())
 	g.nights_left = 2
 	sim.assign(g, sim.rooms[0])
-	sim.order(sim.receptionist(), Staff.Task.SERVE, null, g)
+	sim.order(sim.receptionist(), Staff.Task.SERVE, g)
 	sim.tick(40.0)
 	var before := sim.money
 	sim._end_day()
@@ -127,7 +127,7 @@ func test_bill_is_paid_at_checkout() -> void:
 	while g.state != Guest.State.LOBBY:
 		sim.tick(1.0)
 	before = sim.money
-	sim.order(sim.receptionist(), Staff.Task.SERVE, null, g)
+	sim.order(sim.receptionist(), Staff.Task.SERVE, g)
 	sim.tick(30.0)
 	check_eq(sim.money, before + 120, "tout est payé au départ")
 	check_eq(sim.today["income"], 120, "et compté dans le bilan du jour")
@@ -149,7 +149,7 @@ func test_cancelled_service_sends_guest_back() -> void:
 	sim.assign(g, sim.rooms[0])
 	sim.tick(20.0)
 	var waited := g.waited
-	sim.order(sim.receptionist(), Staff.Task.SERVE, null, g)
+	sim.order(sim.receptionist(), Staff.Task.SERVE, g)
 	sim.tick(2.0)
 	check_eq(g.state, Guest.State.AT_DESK, "client appelé")
 	sim.cancel_order(sim.receptionist(), 0)
@@ -171,7 +171,7 @@ func test_guest_waits_for_dirty_room() -> void:
 	sim.rooms[0].state = Room.State.DIRTY
 	var g := _arrive(sim, _type())
 	sim.assign(g, sim.rooms[0])
-	check(sim.order(sim.receptionist(), Staff.Task.SERVE, null, g) != "", "pas de clé pour une chambre sale")
+	check(sim.order(sim.receptionist(), Staff.Task.SERVE, g) != "", "pas de clé pour une chambre sale")
 
 
 func test_impatient_guest_leaves_and_frees_room() -> void:
@@ -276,16 +276,22 @@ func test_random_games_keep_invariants() -> void:
 				sim.order(who, task, sim.rooms[rng.randi_range(0, 5)] if task == Staff.Task.CLEAN else null)
 			for g in sim.guests:
 				if rng.randf() < 0.5 and Restaurant.can_be_fed(g):
-					sim.order(who, Staff.Task.FEED, null, g)
+					sim.order(who, Staff.Task.FEED, g)
 				if rng.randf() < 0.5 and sim.can_be_served(g):
-					sim.order(who, Staff.Task.SERVE, null, g)
+					sim.order(who, Staff.Task.SERVE, g)
 			if rng.randf() < 0.1:
 				sim.cancel_order(who, rng.randi_range(0, 3))
 			if rng.randf() < 0.3:
+				sim.order(who, Staff.Task.TOOLS)
+				for incident in sim.incidents.active:
+					sim.order(who, Staff.Task.REPAIR, incident)
+				for g in sim.guests:
+					if sim.can_be_relocated(g):
+						sim.relocate(g, sim.rooms[rng.randi_range(0, 5)])
 				sim.order(who, [Staff.Task.COOK, Staff.Task.PLATES][rng.randi_range(0, 1)])
 			for table in sim.restaurant.tables:
 				if table.dirty and rng.randf() < 0.3:
-					sim.order(who, Staff.Task.CLEAR, null, null, table)
+					sim.order(who, Staff.Task.CLEAR, table)
 				if table.guest != null and table.guest.table != table:
 					check(false, "table et client désaccordés (graine %d)" % seed_value)
 			for g in sim.unassigned_guests():

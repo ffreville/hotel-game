@@ -64,6 +64,11 @@ const ICONS: Dictionary = {
 	"icon_plate": ["..........", "....oo....", "...oyyo...", "..oyyyyo..", ".oyywyyyo.", ".oyyyyyyo.", "oooooooooo", "owwwwwwwwo", ".oooooooo.", ".........."],
 	"icon_dishes": ["..........", "..........", "..oooooo..", ".owwnnwwo.", "..oooooo..", ".owwwwwwo.", "..oooooo..", ".owwwwwwo.", "..oooooo..", ".........."],
 	"icon_bell": ["....oo....", "...oyyo...", "..oyyyyo..", "..oyyyyo..", ".oywyyyyo.", ".oyyyyyyo.", "oyyyyyyyyo", "oooooooooo", "....oo....", ".........."],
+	"icon_wrench": ["......oo..", ".....owo.o", "....owo.ow", "....owwowo", "....owwwo.", "...owwoo..", "..owwo....", ".owwo.....", "owwo......", ".oo......."],
+	"icon_leak": ["....oo....", "....oo....", "...obbo...", "..obbbbo..", "..obbbbo..", ".obwbbbbo.", ".obwbbbbo.", ".obbbbbbo.", "..obbbbo..", "...oooo..."],
+	"icon_bulb": ["...oooo...", "..oyyyyo..", ".oyyyyyyo.", ".oywyyyyo.", ".oywyyyyo.", "..oyyyyo..", "...oyyo...", "...owwo...", "...owwo...", "....oo...."],
+	"icon_bolt": [".....ooo..", "....oyyo..", "...oyyo...", "..oyyo....", ".oyyyooo..", ".ooooyyo..", "....oyo...", "...oyo....", "..oyo.....", "..oo......"],
+	"icon_mouse": ["..........", ".oo....oo.", "omno..onmo", "onnoooonno", ".onnnnnno.", ".onownono.", ".onnnnnno.", "..onrrno..", "...onno...", "....oo...."],
 	"icon_question": ["..........", "...oooo...", "..orrrro..", "..oroorro.", "...o.orro.", "....orro..", "....oro...", "....ooo...", "....oro...", "....ooo..."],
 	"icon_noise": ["....oo...r", "...owo..r.", "oooowo.r..", "owwwwo....", "owwwwo.rrr", "owwwwo....", "oooowo.r..", "...owo..r.", "....oo...r", ".........."],
 	"icon_light_sleep": ["...ooo....", "..obbo....", ".obbo.....", "obbbo.....", "obbbo.....", "obbbbo..oo", ".obbbboobo", ".obbbbbbo.", "..obbbbo..", "...oooo..."],
@@ -270,6 +275,29 @@ func _furniture() -> void:
 	for x: int in [4, 8, 12]:
 		_rect(bin, x, 10, 1, 8, Color("5c7583"))
 	_save(bin, "bin")
+
+	var fuse_box := _new(16, 16)
+	_box(fuse_box, 2, 4, 12, 11, Color("c3d1d6"))
+	_rect(fuse_box, 4, 6, 8, 3, Color("5c7583"))
+	_rect(fuse_box, 5, 10, 2, 3, Color("6fb868"))
+	_rect(fuse_box, 9, 10, 2, 3, Color("d9484f"))
+	_save(fuse_box, "fuse_box")
+
+	var toolbox := _new(16, 16)
+	_rect(toolbox, 5, 3, 6, 1, INK)
+	_rect(toolbox, 4, 4, 1, 3, INK)
+	_rect(toolbox, 11, 4, 1, 3, INK)
+	_box(toolbox, 0, 6, 16, 10, Color("d9484f"))
+	_rect(toolbox, 1, 10, 14, 1, Color("a8343c"))
+	_rect(toolbox, 7, 9, 2, 3, Color("f2b84b"))
+	_save(toolbox, "toolbox")
+
+	var mouse := _new(14, 8)
+	_disc(mouse, 7.0, 5.0, 3.5, Color("9a8c98"))
+	_disc(mouse, 10.5, 5.0, 2.5, Color("9a8c98"))
+	_rect(mouse, 0, 5, 4, 1, Color("e8a0a8"))
+	_rect(mouse, 11, 4, 1, 1, INK)
+	_save(mouse, "mouse")
 
 	var wardrobe := _new(16, 26)
 	_box(wardrobe, 0, 0, 16, 26, wood)

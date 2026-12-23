@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="IncidentData" format=3]
+
+[ext_resource type="Script" path="res://src/data/incident_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"washer"
+title = "Lave-linge en panne"
+complaint = ""
+target = 1
+icon = "icon_wrench"
+work_minutes = 25.0
+needs_tools = true
+cost = 20
+blocks_room = false
+drain = 0.0
+night_penalty = 0.0
+first_day = 2
+spawn_weight = 0.8

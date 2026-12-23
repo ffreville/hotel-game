@@ -42,6 +42,8 @@ var meal_minute: float = 0.0
 var meal_waited: float = 0.0
 var meal_left: float = 0.0
 var table: DiningTable = null
+## Critique de guide : le joueur ne sait pas que c'est lui.
+var critic: bool = false
 var stars: int = 0
 ## Raisons qui ont marqué le séjour, pour l'avis.
 var notes: Array[String] = []

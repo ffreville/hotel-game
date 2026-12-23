@@ -5,7 +5,7 @@ GODOT="${GODOT:-godot}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 i=0
-for bot in "passif" "sans lessive" "chambres au hasard" "sans cuisine" "soigneux" "soigneux à deux"; do
+for bot in "passif" "sans lessive" "chambres au hasard" "sans cuisine" "sans réparer" "soigneux" "soigneux à deux"; do
 	"$GODOT" --headless --path . --script res://tools/balance.gd -- "${1:-60}" "$bot" >"$tmp/$i" 2>&1 &
 	i=$((i + 1))
 done

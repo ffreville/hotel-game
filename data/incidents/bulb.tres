@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="IncidentData" format=3]
+
+[ext_resource type="Script" path="res://src/data/incident_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"bulb"
+title = "Lumière en panne"
+complaint = "chambre sans lumière"
+target = 0
+icon = "icon_bulb"
+work_minutes = 15.0
+needs_tools = true
+cost = 8
+blocks_room = false
+drain = 0.06
+night_penalty = 8.0
+first_day = 1
+spawn_weight = 1.2

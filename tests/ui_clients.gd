@@ -18,6 +18,7 @@ func _ready() -> void:
 	await _press(main.overlay)
 	GameState.paused = true
 	main.selected_staff = sim.receptionist()
+	sim.incidents.planned.clear()
 	# On remplace les arrivées tirées au sort par les nôtres.
 	sim.guests = sim.guests.filter(func(g: Guest) -> bool: return g.state != Guest.State.EXPECTED)
 

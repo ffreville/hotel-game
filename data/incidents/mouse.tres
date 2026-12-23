@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="IncidentData" format=3]
+
+[ext_resource type="Script" path="res://src/data/incident_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"mouse"
+title = "Souris dans le hall"
+complaint = "une souris !"
+target = 5
+icon = "icon_mouse"
+work_minutes = 5.0
+needs_tools = false
+cost = 0
+blocks_room = false
+drain = 0.2
+night_penalty = 0.0
+first_day = 1
+spawn_weight = 1.0

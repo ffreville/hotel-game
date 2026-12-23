@@ -22,7 +22,19 @@ static func guest_types() -> Array[GuestTypeData]:
 	]
 
 
+static func incident_types() -> Array[IncidentData]:
+	return [
+		preload("res://data/incidents/leak.tres"),
+		preload("res://data/incidents/bulb.tres"),
+		preload("res://data/incidents/washer.tres"),
+		preload("res://data/incidents/dryer.tres"),
+		preload("res://data/incidents/stove.tres"),
+		preload("res://data/incidents/blackout.tres"),
+		preload("res://data/incidents/mouse.tres"),
+	]
+
+
 static func new_sim(seed_value: int) -> HotelSim:
-	var sim := HotelSim.new(RULES, room_types(), guest_types(), seed_value)
+	var sim := HotelSim.new(RULES, room_types(), guest_types(), seed_value, incident_types())
 	sim.open()
 	return sim

@@ -181,7 +181,7 @@ static func machine_text(m: Machine) -> String:
 
 
 func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovered: Variant) -> void:
-	_refuse.visible = selected_guest != null
+	_refuse.visible = selected_guest != null and selected_guest.state == Guest.State.LOBBY
 	if hovered is Room:
 		_room_info(hovered as Room, selected_staff, selected_guest)
 	elif hovered is Guest:
@@ -190,6 +190,9 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 		_info_title.text = (hovered as Staff).name
 		_info_text.text = "Porte %d propre(s), %d sale(s), %d assiette(s).\nClique pour lui donner des ordres." % [
 			(hovered as Staff).clean_linen, (hovered as Staff).dirty_linen, (hovered as Staff).plates]
+	elif hovered is Incident:
+		_info_title.text = (hovered as Incident).data.title
+		_info_text.text = "Elle fait peur aux clients du hall. Clique : %s l'attrape." % selected_staff.name
 	elif hovered is DiningTable:
 		_table_info(hovered as DiningTable, selected_staff)
 	elif hovered is StringName:
@@ -209,6 +212,12 @@ func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 	if room.guest != null and Restaurant.can_be_fed(room.guest) and room.guest.meal_in_room:
 		_info_text.text = "%s : room service ! Clique pour envoyer %s%s." % [
 			room.guest.type.title, who.name, "" if who.plates > 0 else " (sans assiette en main !)"]
+		return
+	if room.incident != null:
+		_info_text.text = "%s ! Clique pour envoyer %s%s.%s" % [
+			room.incident.data.title, who.name, "" if who.has_tools else " (sans outils !)",
+			" Clic droit : reloger." if GameState.sim.can_be_relocated(room.guest) else ""] if room.guest != null else "%s ! Clique pour envoyer %s%s." % [
+			room.incident.data.title, who.name, "" if who.has_tools else " (sans outils !)"]
 		return
 	var lines: Array[String] = []
 	if room.guest != null:
@@ -232,6 +241,10 @@ func _fit_text(g: Guest, room: Room) -> String:
 		return "Trop petite pour %d." % g.type.party_size
 	if room.guest != null and room.guest != g:
 		return "Déjà prise."
+	if room.blocked():
+		return "Inhabitable : %s." % room.incident.data.title.to_lower()
+	if g.state == Guest.State.IN_ROOM:
+		return "Clique pour le reloger ici." if room.state == Room.State.READY else "Pas prête."
 	var warnings: Array[String] = []
 	if room.type.standing < g.type.standing:
 		warnings.append("Trop modeste pour ce client.")
@@ -254,6 +267,9 @@ func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 			_info_text.text = "Attend son %s. Clique pour que %s le serve%s." % [
 				"dîner" if g.meal_is_dinner else "petit-déjeuner", who.name, "" if who.plates > 0 else " (sans assiette en main !)"]
 		return
+	if g.state == Guest.State.IN_ROOM:
+		_info_text.text = "%s ! Clique une chambre prête pour le reloger." % g.room.incident.data.title if g.room.incident != null else "Dans sa chambre."
+		return
 	if g.checking_out:
 		_info_text.text = "Veut régler %d € et partir. Clique pour que %s l'encaisse." % [g.bill, who.name]
 		return
@@ -264,14 +280,28 @@ func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 		traits.append("Sommeil léger.")
 	var hint := "Clique une chambre." if selected else "Clique pour choisir sa chambre."
 	if g.room != null:
-		if g.room.state == Room.State.READY:
+		if g.room.blocked():
+			hint = "La %d est inhabitable. Clique : changer." % g.room.number
+		elif g.room.state == Room.State.READY:
 			hint = "%d prête : clique, %s donne la clé." % [g.room.number, who.name]
 		else:
 			hint = "Attend la %d, à faire. Clique : changer." % g.room.number
 	_info_text.text = "%s\n%s" % [" ".join(traits), hint]
 
 
+## Panne liée à une zone cliquable, ou null.
+static func zone_incident(zone: StringName) -> Incident:
+	var targets := {&"washer": IncidentData.Target.WASHER, &"dryer": IncidentData.Target.DRYER,
+		&"stove": IncidentData.Target.STOVE, &"fuse": IncidentData.Target.FUSE}
+	return GameState.sim.incidents.on_target(targets[zone]) if targets.has(zone) else null
+
+
 func _zone_info(zone: StringName, who: Staff) -> void:
+	var incident := zone_incident(zone)
+	if incident != null:
+		_info_title.text = incident.data.title
+		_info_text.text = "Clique : %s s'en occupe%s." % [who.name, " (sans outils !)" if incident.data.needs_tools and not who.has_tools else ""]
+		return
 	match zone:
 		&"desk":
 			_info_title.text = "Accueil"
@@ -282,6 +312,12 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 		&"bin":
 			_info_title.text = "Bac de linge sale"
 			_info_text.text = "Clique : %s y dépose le linge sale porté." % who.name
+		&"fuse":
+			_info_title.text = "Tableau électrique"
+			_info_text.text = "Tout va bien. À cliquer en cas de coupure."
+		&"tools":
+			_info_title.text = "Caisse à outils"
+			_info_text.text = "Il n'y en a qu'une. Clique : %s la %s." % [who.name, "repose" if who.has_tools else "prend"]
 		&"stove":
 			_info_title.text = "Fourneau"
 			_info_text.text = "Clique : %s prépare 2 assiettes. Une assiette nourrit un groupe." % who.name
@@ -306,7 +342,13 @@ func _table_info(table: DiningTable, who: Staff) -> void:
 
 func _arrivals_info(sim: HotelSim) -> void:
 	var expected := sim.expected_guests()
-	_info_title.text = "Arrivées prévues : %d" % expected.size()
+	var broken: Array = sim.incidents.active.map(func(i: Incident) -> String: return i.label())
+	_info_title.text = "Arrivées : %d%s%s" % [expected.size(),
+		" · À régler : %d" % broken.size() if not broken.is_empty() else "",
+		" · Critique !" if sim.critic_today else ""]
+	if not broken.is_empty():
+		_info_text.text = ", ".join(broken) + "."
+		return
 	var parts: Array[String] = []
 	for g in expected.slice(0, 4):
 		parts.append("%s %s" % [HotelSim.clock(g.arrival_minute), g.type.title])

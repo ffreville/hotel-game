@@ -44,7 +44,7 @@ func _new_game() -> void:
 
 func _process(delta: float) -> void:
 	var sim := GameState.sim
-	if selected_guest != null and (selected_guest.state != Guest.State.LOBBY or selected_guest.checking_out):
+	if selected_guest != null and not _can_be_placed(selected_guest):
 		selected_guest = null
 	_hovered = null
 	var mouse := get_viewport().get_mouse_position()
@@ -54,6 +54,11 @@ func _process(delta: float) -> void:
 	view.selected_guest = selected_guest
 	view.hovered_room = _hovered as Room if _hovered is Room else null
 	hud.refresh(sim, selected_staff, selected_guest, _hovered, delta)
+
+
+## Réservation à faire ou à changer, ou client à reloger.
+func _can_be_placed(g: Guest) -> bool:
+	return (g.state == Guest.State.LOBBY and not g.checking_out) or GameState.sim.can_be_relocated(g)
 
 
 func _over_map(point: Vector2) -> bool:
@@ -67,7 +72,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			selected_guest = null
 			var target: Variant = view.pick(event.position - Vector2(0, Hud.TOP)) if _over_map(event.position) else null
-			if target is Guest and (target as Guest).state == Guest.State.LOBBY and not (target as Guest).checking_out:
+			if target is Room:
+				target = (target as Room).guest
+			if target is Guest and _can_be_placed(target as Guest):
 				selected_guest = target
 		elif event.button_index == MOUSE_BUTTON_LEFT and _over_map(event.position):
 			_click(view.pick(event.position - Vector2(0, Hud.TOP)))
@@ -95,37 +102,56 @@ func _click(target: Variant) -> void:
 		var g := target as Guest
 		if Restaurant.can_be_fed(g):
 			selected_guest = null
-			error = sim.order(selected_staff, Staff.Task.FEED, null, g)
+			error = sim.order(selected_staff, Staff.Task.FEED, g)
 		elif g.state == Guest.State.AT_TABLE:
 			error = "Ce client est en train de manger."
 		elif g.state != Guest.State.LOBBY:
 			error = "Ce client est déjà au comptoir."
 		elif g != selected_guest and sim.can_be_served(g):
 			selected_guest = null
-			error = sim.order(selected_staff, Staff.Task.SERVE, null, g)
+			error = sim.order(selected_staff, Staff.Task.SERVE, g)
 		else:
 			selected_guest = null if g == selected_guest else g
 	elif target is Staff:
 		selected_staff = target
 	elif target is Room:
 		if selected_guest != null:
-			error = sim.assign(selected_guest, target as Room)
+			if selected_guest.state == Guest.State.IN_ROOM:
+				error = sim.relocate(selected_guest, target as Room)
+			else:
+				error = sim.assign(selected_guest, target as Room)
 			if error == "":
 				selected_guest = null
-		elif (target as Room).guest != null and Restaurant.can_be_fed((target as Room).guest) and (target as Room).guest.meal_in_room:
-			error = sim.order(selected_staff, Staff.Task.FEED, null, (target as Room).guest)
 		else:
-			error = sim.order(selected_staff, Staff.Task.CLEAN, target as Room)
+			error = _click_room(target as Room)
+	elif target is Incident:
+		error = sim.order(selected_staff, Staff.Task.REPAIR, target as Incident)
 	elif target is DiningTable:
-		error = sim.order(selected_staff, Staff.Task.CLEAR, null, null, target as DiningTable)
+		error = sim.order(selected_staff, Staff.Task.CLEAR, target as DiningTable)
 	elif target is StringName:
-		var tasks := {&"desk": Staff.Task.DESK, &"shelf": Staff.Task.TAKE, &"bin": Staff.Task.DROP,
+		var incident := Hud.zone_incident(target)
+		var tasks := {&"desk": Staff.Task.DESK, &"shelf": Staff.Task.TAKE, &"bin": Staff.Task.DROP, &"tools": Staff.Task.TOOLS,
 			&"stove": Staff.Task.COOK, &"pass": Staff.Task.PLATES, &"washer": Staff.Task.WASHER, &"dryer": Staff.Task.DRYER}
-		error = sim.order(selected_staff, tasks[target])
+		if incident != null:
+			error = sim.order(selected_staff, Staff.Task.REPAIR, incident)
+		elif target == &"fuse":
+			error = "Le courant marche très bien."
+		else:
+			error = sim.order(selected_staff, tasks[target])
 	else:
 		selected_guest = null
 	if error != "":
 		hud.show_message(error, true)
+
+
+## Le plus urgent d'abord : room service, puis panne, puis ménage.
+func _click_room(room: Room) -> String:
+	var sim := GameState.sim
+	if room.guest != null and room.guest.meal_in_room and Restaurant.can_be_fed(room.guest) and not selected_staff.has_tools:
+		return sim.order(selected_staff, Staff.Task.FEED, room.guest)
+	if room.incident != null:
+		return sim.order(selected_staff, Staff.Task.REPAIR, room.incident)
+	return sim.order(selected_staff, Staff.Task.CLEAN, room)
 
 
 func _refuse_selected() -> void:

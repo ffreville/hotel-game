@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="IncidentData" format=3]
+
+[ext_resource type="Script" path="res://src/data/incident_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"blackout"
+title = "Coupure de courant"
+complaint = "coupure de courant"
+target = 4
+icon = "icon_bolt"
+work_minutes = 8.0
+needs_tools = false
+cost = 0
+blocks_room = false
+drain = 0.08
+night_penalty = 10.0
+first_day = 2
+spawn_weight = 0.8

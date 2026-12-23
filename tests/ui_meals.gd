@@ -16,6 +16,7 @@ func _ready() -> void:
 	await _frames(3)
 	sim = GameState.sim
 	noe = sim.cook()
+	sim.incidents.planned.clear()
 	sim.message.connect(func(text: String, _important: bool) -> void: said = text)
 	await _press(main.overlay)
 	GameState.paused = true
@@ -73,7 +74,7 @@ func _serve_table() -> void:
 	var bill := g.bill
 	await _shot("r3_a_table")
 	await _click_guest(g)
-	_check(noe.has_order(Staff.Task.FEED, null, g), "clic sur le client : ordre de servir")
+	_check(noe.has_order(Staff.Task.FEED, g), "clic sur le client : ordre de servir")
 	await _finish()
 	_check(g.meal == Guest.Meal.EATING and g.bill > bill, "il mange, +%d € sur sa note" % (g.bill - bill))
 	await _click_guest(g)
@@ -87,7 +88,7 @@ func _room_service() -> void:
 	# Les deux fournées ont pris presque toute sa patience : on la lui rend.
 	g.meal_waited = 0.0
 	await _click(_room_point(g.room))
-	_check(noe.has_order(Staff.Task.FEED, null, g), "clic sur la chambre : room service")
+	_check(noe.has_order(Staff.Task.FEED, g), "clic sur la chambre : room service")
 	await _finish()
 	_check(g.meal == Guest.Meal.EATING and noe.plates == 0, "servi en chambre")
 	await _shot("r4_room_service")
@@ -101,7 +102,7 @@ func _clear() -> void:
 	await _frames(2)
 	await _shot("r5_debarrasser")
 	await _click(Vector2(table.cell * 16) + Vector2(8, 10 + Hud.TOP))
-	_check(noe.has_order(Staff.Task.CLEAR, null, null, table), "clic sur la table : débarrasser")
+	_check(noe.has_order(Staff.Task.CLEAR, table), "clic sur la table : débarrasser")
 	await _finish()
 	_check(table.available(), "la table est libre")
 
