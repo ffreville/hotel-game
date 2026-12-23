@@ -11,6 +11,7 @@ func _ready() -> void:
 	await _frames(3)
 	sim = GameState.sim
 	sim.incidents.planned.clear()
+	sim.rating.stars = 3
 	await _press(main.overlay)
 	GameState.paused = true
 
@@ -146,8 +147,8 @@ func _full_floor() -> void:
 	await _shot("e7_complet")
 	_check(sim.expected_guests().size() > 0, "%d arrivées prévues" % sim.expected_guests().size())
 	_check(_overflow(main.hud).is_empty(), "rien ne dépasse : %s" % [_overflow(main.hud)])
-	while not sim.finished:
+	while sim.day < 9:
 		sim.tick(60.0)
 		if sim.day_over:
 			sim.start_next_day()
-	_check(true, "la semaine se termine")
+	_check(true, "une semaine de plus")

@@ -19,6 +19,9 @@ static func guest_types() -> Array[GuestTypeData]:
 		preload("res://data/guests/family.tres"),
 		preload("res://data/guests/trucker.tres"),
 		preload("res://data/guests/newlyweds.tres"),
+		preload("res://data/guests/executive.tres"),
+		preload("res://data/guests/celebrity.tres"),
+		preload("res://data/guests/ambassadors.tres"),
 	]
 
 
@@ -42,10 +45,46 @@ static func upgrade_types() -> Array[UpgradeData]:
 		preload("res://data/upgrades/bed.tres"),
 		preload("res://data/upgrades/bath.tres"),
 		preload("res://data/upgrades/walls.tres"),
+		preload("res://data/upgrades/palace.tres"),
 	]
 
 
+## Équipe de départ : accueil, ménage, cuisine.
+static func crew() -> Array[StaffData]:
+	return [
+		preload("res://data/staff/receptionist.tres"),
+		preload("res://data/staff/housekeeper.tres"),
+		preload("res://data/staff/cook.tres"),
+	]
+
+
+## Ceux qui cherchent du travail.
+static func candidates() -> Array[StaffData]:
+	return [
+		preload("res://data/staff/ines.tres"),
+		preload("res://data/staff/sacha.tres"),
+		preload("res://data/staff/malo.tres"),
+		preload("res://data/staff/jade.tres"),
+		preload("res://data/staff/elio.tres"),
+		preload("res://data/staff/rose.tres"),
+	]
+
+
+static func star_levels() -> Array[StarData]:
+	return [
+		preload("res://data/stars/star_2.tres"),
+		preload("res://data/stars/star_3.tres"),
+		preload("res://data/stars/star_4.tres"),
+		preload("res://data/stars/star_5.tres"),
+	]
+
+
+## Hôtel complet mais vide de clients, avant le premier matin.
+static func build_sim(seed_value: int) -> HotelSim:
+	return HotelSim.new(RULES, room_types(), guest_types(), seed_value, incident_types(), upgrade_types(), crew(), candidates(), star_levels())
+
+
 static func new_sim(seed_value: int) -> HotelSim:
-	var sim := HotelSim.new(RULES, room_types(), guest_types(), seed_value, incident_types(), upgrade_types())
+	var sim := build_sim(seed_value)
 	sim.open()
 	return sim

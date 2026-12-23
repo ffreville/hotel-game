@@ -58,6 +58,8 @@ const TABLES: Array[Vector2i] = [Vector2i(1, 9), Vector2i(4, 9), Vector2i(1, 11)
 const STOVE_SPOT: Vector2i = Vector2i(24, 10)
 const PASS_SPOT: Vector2i = Vector2i(25, 10)
 const COOK_REST: Vector2i = Vector2i(24, 9)
+const EXTRA_REST: Vector2i = Vector2i(26, 8)
+const COFFEE_SPOT: Vector2i = Vector2i(26, 10)
 
 ## Meubles hors chambres : sprite, case, taille en cases.
 const FURNITURE: Array[Dictionary] = [
@@ -72,6 +74,7 @@ const FURNITURE: Array[Dictionary] = [
 	{"sprite": "fridge", "rect": Rect2i(23, 11, 1, 1)},
 	{"sprite": "stove", "rect": Rect2i(24, 11, 1, 1)},
 	{"sprite": "counter", "rect": Rect2i(25, 11, 1, 1)},
+	{"sprite": "coffee", "rect": Rect2i(26, 11, 1, 1)},
 ]
 
 ## Zones cliquables du service et de l'accueil.
@@ -82,6 +85,7 @@ const CLICK_ZONES: Dictionary = {
 	&"tools": Rect2i(28, 11, 1, 1),
 	&"stove": Rect2i(24, 11, 1, 1),
 	&"pass": Rect2i(25, 11, 1, 1),
+	&"coffee": Rect2i(26, 11, 1, 1),
 	&"bin": Rect2i(27, 11, 1, 1),
 	&"washer": Rect2i(26, 0, 1, 2),
 	&"dryer": Rect2i(28, 0, 1, 2),

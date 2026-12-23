@@ -3,10 +3,15 @@ extends ColorRect
 ## Boutique du soir, entre le bilan et le jour suivant.
 
 signal closed
+## Un achat, une formation ou une embauche a été fait.
+signal changed
+
+enum Page { HOTEL, STAFF, STARS }
 
 ## Emplacement choisi (0 à 11) et sa chambre, null si elle reste à construire.
 var lot: int = 0
 var room: Room
+var page: Page = Page.HOTEL
 var _sim: HotelSim
 var _box: VBoxContainer
 
@@ -29,6 +34,7 @@ func _init() -> void:
 func open(sim: HotelSim) -> void:
 	_sim = sim
 	lot = 0
+	page = Page.HOTEL
 	# On montre d'abord une chambre où le bruit a gâché la nuit.
 	for r in sim.rooms:
 		if r.bad_night:
@@ -46,8 +52,39 @@ func _rebuild() -> void:
 	var title := PixelTheme.label("Boutique du soir", Pal.GOLD, 16)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_box.add_child(title)
-	_box.add_child(PixelTheme.label("En caisse : %d €    Charges de demain soir : %d €" % [_sim.money, _sim.rules.daily_costs],
+	_box.add_child(PixelTheme.label("En caisse : %d €    Charges de demain soir : %d €" % [_sim.money, _sim.daily_costs()],
 		Pal.GREEN if _sim.money > 0 else Pal.RED))
+	_box.add_child(_pages())
+	match page:
+		Page.HOTEL: _add_hotel()
+		Page.STAFF: _add_staff()
+		Page.STARS: GoalList.fill(_box, _sim)
+	var done := PixelTheme.button("Ouvrir le jour %d" % (_sim.day + 1), closed.emit)
+	done.name = "Done"
+	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_box.add_child(done)
+
+
+func _pages() -> Control:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 3)
+	for p: Page in [Page.HOTEL, Page.STAFF, Page.STARS]:
+		var b := PixelTheme.button(["Hôtel", "Personnel", "Étoiles"][p], _show_page.bind(p))
+		b.name = ["PageHotel", "PageStaff", "PageStars"][p]
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(80, 0)
+		b.set_pressed_no_signal(p == page)
+		row.add_child(b)
+	return row
+
+
+func _show_page(p: Page) -> void:
+	page = p
+	_rebuild()
+
+
+func _add_hotel() -> void:
 	for upgrade in _sim.shop.types:
 		if not upgrade.per_room:
 			_box.add_child(_row(upgrade, null))
@@ -57,15 +94,97 @@ func _rebuild() -> void:
 		_add_building()
 	else:
 		_add_upgrades()
-	var done := PixelTheme.button("Ouvrir le jour %d" % (_sim.day + 1), closed.emit)
-	done.name = "Done"
-	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_box.add_child(done)
+
+
+# --- Personnel --------------------------------------------------------------------
+
+func _add_staff() -> void:
+	_box.add_child(PixelTheme.label("Une formation par soir et par personne : %d €, -%d de forme, travail plus rapide." % [
+		_sim.rules.training_price, _sim.rules.training_energy], Pal.PAPER_DARK))
+	for who in _sim.staff:
+		_add_training(who)
+	if _sim.staff.size() >= _sim.rules.team_max:
+		_box.add_child(PixelTheme.label("L'équipe est au complet.", Pal.PAPER_DARK))
+		return
+	if not _sim.rating.unlocked(_sim.rules.hire_stars):
+		_box.add_child(PixelTheme.label("Embauche possible à partir de %d étoiles." % _sim.rules.hire_stars, Pal.PAPER_DARK))
+		return
+	_box.add_child(PixelTheme.label("À embaucher dès demain, une seule personne (salaire par jour) :", Pal.GOLD))
+	for data in _sim.team.offers:
+		_box.add_child(_offer_row(data))
+
+
+func _add_training(who: Staff) -> void:
+	var title := HBoxContainer.new()
+	var l := PixelTheme.label("%s · forme %d %% · %s" % [who.name, roundi(who.energy), who.character.title],
+		Pal.ORANGE if who.tired(_sim.rules) else Pal.PAPER)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_child(l)
+	if who.wage > 0:
+		var leave := PixelTheme.button("Renvoyer (-%d €/jour)" % who.wage, _dismiss.bind(who))
+		leave.name = "Dismiss_%s" % who.id
+		title.add_child(leave)
+	_box.add_child(title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	for i in Staff.SKILL_NAMES.size():
+		var reason := _sim.team.train_refusal(_sim, who, i as Staff.Skill)
+		var b := PixelTheme.button("%s %d/%d" % [Staff.SKILL_NAMES[i], who.skills[i], _sim.rules.training_max], _train.bind(who, i))
+		b.name = "Train_%s_%d" % [who.id, i]
+		b.disabled = reason != ""
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_color_override("font_disabled_color", Pal.RED if reason == "Trop cher." else (Pal.GREEN if who.skills[i] > 0 else Pal.PAPER_DARK))
+		row.add_child(b)
+	_box.add_child(row)
+
+
+func _offer_row(data: StaffData) -> Control:
+	var skill := ""
+	for i in data.skills.size():
+		if data.skills[i] > 0:
+			skill = " %s %d." % [Staff.SKILL_NAMES[i], data.skills[i]]
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	var name_label := PixelTheme.label(data.name, Pal.GOLD)
+	name_label.custom_minimum_size = Vector2(28, 0)
+	row.add_child(name_label)
+	var text := PixelTheme.label(data.character.description + skill, Pal.PAPER_DARK)
+	text.clip_text = true
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(text)
+	var b := PixelTheme.button("%d €/jour" % data.wage, _hire.bind(data))
+	b.name = "Hire_%s" % data.id
+	b.disabled = _sim.team.hire_refusal(_sim, data) != ""
+	b.custom_minimum_size = Vector2(54, 0)
+	b.add_theme_color_override("font_disabled_color", Pal.RED)
+	row.add_child(b)
+	return row
+
+
+func _train(who: Staff, skill: int) -> void:
+	_sim.team.train(_sim, who, skill as Staff.Skill)
+	changed.emit()
+	_rebuild()
+
+
+func _hire(data: StaffData) -> void:
+	_sim.team.hire(_sim, data)
+	changed.emit()
+	_rebuild()
+
+
+func _dismiss(who: Staff) -> void:
+	_sim.team.dismiss(_sim, who)
+	changed.emit()
+	_rebuild()
+
+
+# --- Hôtel ------------------------------------------------------------------------
 
 
 func _add_upgrades() -> void:
 	_box.add_child(PixelTheme.label("%s · standing %d/3 · %d €/nuit%s" % [
-		room.type.title, room.standing(), room.price(), " · nuit gâchée par le bruit !" if room.bad_night else ""],
+		room.type.title, room.standing(), room.price() + _sim.star_fee(), " · nuit gâchée par le bruit !" if room.bad_night else ""],
 		Pal.ORANGE if room.bad_night else Pal.PAPER_DARK))
 	for upgrade in _sim.shop.types:
 		if upgrade.per_room:
@@ -73,7 +192,7 @@ func _add_upgrades() -> void:
 
 
 func _add_building() -> void:
-	_box.add_child(PixelTheme.label("%d · à construire, prête demain matin · charges +%d €/jour" % [Room.number_for(lot), _sim.rules.room_upkeep], Pal.PAPER_DARK))
+	_box.add_child(PixelTheme.label("%d · à construire, prête demain matin · charges +%d €/jour" % [Room.number_for(lot), _sim.rules.room_upkeep + _sim.rules.star_upkeep * (_sim.rating.stars - 1)], Pal.PAPER_DARK))
 	for type in _sim.shop.buildable:
 		_box.add_child(_build_row(type))
 
@@ -117,15 +236,19 @@ func _build_row(type: RoomTypeData) -> Control:
 	var row := _item("icon_wrench", type.title, "%d place%s · standing %d/3 · %d €/nuit" % [type.capacity, "s" if type.capacity > 1 else "", type.standing, type.price])
 	var b := PixelTheme.button("%d €" % type.build_price, _build.bind(type))
 	b.name = "Build_%s" % type.id
+	var locked := not _sim.rating.unlocked(type.stars)
+	if locked:
+		b.text = "%d étoiles" % type.stars
 	b.disabled = _sim.shop.build_refusal(_sim, lot, type) != ""
 	b.custom_minimum_size = Vector2(62, 0)
-	b.add_theme_color_override("font_disabled_color", Pal.RED)
+	b.add_theme_color_override("font_disabled_color", Pal.PAPER_DARK if locked else Pal.RED)
 	row.add_child(b)
 	return row
 
 
 func _build(type: RoomTypeData) -> void:
 	_sim.shop.build(_sim, lot, type)
+	changed.emit()
 	_rebuild()
 
 
@@ -135,7 +258,9 @@ func _row(upgrade: UpgradeData, for_room: Room) -> Control:
 	var full := reason != "" and reason != "Trop cher."
 	var count := _sim.shop.count(upgrade, for_room)
 	var caption := "%d €" % upgrade.price
-	if full:
+	if not _sim.rating.unlocked(upgrade.stars):
+		caption = "%d étoiles" % upgrade.stars
+	elif full:
 		caption = "Acheté" if count > 0 else "Maximum"
 	elif upgrade.max_count > 1:
 		caption = "%d € (%d/%d)" % [upgrade.price, count, upgrade.max_count]
@@ -150,4 +275,5 @@ func _row(upgrade: UpgradeData, for_room: Room) -> Control:
 
 func _buy(upgrade: UpgradeData, for_room: Room) -> void:
 	_sim.shop.buy(_sim, upgrade, for_room)
+	changed.emit()
 	_rebuild()

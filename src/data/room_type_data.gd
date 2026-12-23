@@ -10,3 +10,5 @@ extends Resource
 @export var price: int = 60
 ## Construction d'une chambre de ce type à l'étage. 0 : pas à vendre.
 @export var build_price: int = 0
+## Étoiles que l'hôtel doit avoir pour la construire.
+@export_range(1, 5) var stars: int = 1

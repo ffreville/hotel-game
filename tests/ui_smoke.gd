@@ -88,16 +88,19 @@ func _ready() -> void:
 	_check(main.shop.visible and sim.day == 1, "la boutique ouvre après le bilan")
 	await _press_named(main.shop, "Done")
 	_check(sim.day == 2 and not overlay.visible, "jour suivant")
-	while not sim.finished:
+	while sim.day < 8:
 		sim.tick(60.0)
 		if sim.day_over:
-			await _press(overlay)
-			if main.shop.visible:
-				await _press_named(main.shop, "Done")
-	_check(overlay.visible, "écran de fin")
-	await _shot("7_fin")
-	await _press(overlay)
-	_check(GameState.sim != sim and GameState.sim.day == 1, "rejouer lance une nouvelle partie")
+			while overlay.visible:
+				await _press(overlay)
+			await _press_named(main.shop, "Done")
+	_check(not overlay.visible and sim.week_number() == 2, "la partie continue après la semaine")
+	await _key(KEY_O)
+	_check(overlay.visible and GameState.paused, "touche O : objectifs, le temps s'arrête")
+	await _press_named(overlay, "Restart")
+	_check(GameState.sim == sim, "un seul clic n'abandonne pas la partie")
+	await _press_named(overlay, "Restart")
+	_check(GameState.sim != sim and GameState.sim.day == 1, "le second lance une nouvelle partie")
 
 	_check(_overflow(hud).is_empty(), "rien ne dépasse de l'écran : %s" % [_overflow(hud)])
 	print("ui_smoke : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))

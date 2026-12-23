@@ -172,6 +172,8 @@ func _draw_staff(s: Staff) -> void:
 		draw_texture(Sprites.texture("icon_plate"), feet + Vector2(-5, -11 - i * 5))
 	if s.has_tools:
 		draw_texture(Sprites.texture("icon_wrench"), feet + Vector2(-13, -20))
+	if s.tired(GameState.sim.rules) and s.work_left <= 0.0:
+		_draw_pop(feet + Vector2(0, -30), "icon_coffee")
 	if s.work_left > 0.0:
 		_draw_bar(feet + Vector2(-8, -29), 16, 1.0 - s.work_left / s.work_total, Pal.GREEN)
 

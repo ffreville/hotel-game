@@ -29,6 +29,9 @@ var checking_out: bool = false
 var bill: int = 0
 var satisfaction: float = 0.0
 var waited: float = 0.0
+## Attente acceptée dans le hall, et supplément par nuit : fixés à l'arrivée.
+var patience: float = 90.0
+var extra_fee: int = 0
 var spot: int = -1
 ## Heures de la journée en cours (séjour) : -1 si sans objet.
 var out_minute: float = -1.0
@@ -51,14 +54,17 @@ var notes: Array[String] = []
 
 func _init(p_type: GuestTypeData) -> void:
 	type = p_type
+	# Vide pendant la lecture d'une sauvegarde.
+	if type != null:
+		patience = type.patience
 
 
 func stay_price(for_room: Room) -> int:
-	return mini(for_room.type.price, type.budget) + for_room.night_fee()
+	return mini(for_room.type.price, type.budget) + for_room.night_fee() + extra_fee
 
 
 func patience_left() -> float:
-	return clampf(1.0 - waited / type.patience, 0.0, 1.0)
+	return clampf(1.0 - waited / patience, 0.0, 1.0)
 
 
 func note(text: String) -> void:

@@ -1,0 +1,169 @@
+class_name SaveGame
+## Écrit et relit une partie en cours, à n'importe quel moment de la journée.
+## Toutes les variables de la simulation sont copiées automatiquement : un
+## nouveau champ est sauvegardé sans rien ajouter ici. Chaque objet reçoit un
+## numéro, car chambres, clients et employés se référencent en boucle.
+
+## À augmenter si une ancienne sauvegarde ne peut plus être relue.
+const VERSION: int = 1
+## Ce qui vient du catalogue ou se reconstruit : jamais dans le fichier.
+const SKIPPED: Dictionary = {
+	&"HotelSim": ["rules", "guest_types", "map"],
+	&"Shop": ["types", "buildable"],
+	&"Incidents": ["types"],
+	&"Team": ["pool"],
+	&"Rating": ["levels"],
+}
+
+
+# --- Fichier ----------------------------------------------------------------------
+
+static func write(path: String, sim: HotelSim) -> bool:
+	# D'abord à côté : une écriture coupée n'abîme pas la sauvegarde précédente.
+	var temp := path + ".tmp"
+	var file := FileAccess.open(temp, FileAccess.WRITE)
+	if file == null:
+		return false
+	var ok := file.store_var(encode(sim))
+	file.close()
+	return ok and DirAccess.rename_absolute(temp, path) == OK
+
+
+## Contenu du fichier, ou un dictionnaire vide s'il manque ou est illisible.
+static func read(path: String) -> Dictionary:
+	var file := FileAccess.open(path, FileAccess.READ) if FileAccess.file_exists(path) else null
+	# store_var écrit la taille avant les données.
+	if file == null or file.get_length() < 8 or file.get_32() != file.get_length() - 4:
+		return {}
+	file.seek(0)
+	var data: Variant = file.get_var()
+	if not data is Dictionary or data.get("version") != VERSION or not data.get("objects") is Array:
+		return {}
+	return data
+
+
+# --- Écrire -----------------------------------------------------------------------
+
+static func encode(sim: HotelSim) -> Dictionary:
+	var rules := {}
+	for field in _fields(sim.rules):
+		if sim.rules.get(field) != Catalog.RULES.get(field):
+			rules[field] = sim.rules.get(field)
+	var objects: Array[Dictionary] = []
+	_encode_object(sim, {}, objects)
+	return {
+		"version": VERSION, "objects": objects, "rules": rules,
+		"day": sim.day, "minute": sim.minute, "money": sim.money, "stars": sim.rating.stars,
+	}
+
+
+static func _fields(object: Object) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for property: Dictionary in object.get_property_list():
+		if property["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			out.append(property["name"])
+	return out
+
+
+static func _class(object: Object) -> StringName:
+	return (object.get_script() as Script).get_global_name()
+
+
+static func _encode_object(object: Object, ids: Dictionary, objects: Array[Dictionary]) -> int:
+	if ids.has(object):
+		return ids[object]
+	var id := objects.size()
+	ids[object] = id
+	var entry := {"class": _class(object), "fields": {}}
+	objects.append(entry)
+	for field in _fields(object):
+		if not String(field) in SKIPPED.get(entry["class"], []):
+			entry["fields"][field] = _encode(object.get(field), ids, objects)
+	return id
+
+
+static func _encode(value: Variant, ids: Dictionary, objects: Array[Dictionary]) -> Variant:
+	if value is Array:
+		return (value as Array).map(func(v: Variant) -> Variant: return _encode(v, ids, objects))
+	if value is Dictionary:
+		var out := {}
+		for key: Variant in value:
+			out[key] = _encode(value[key], ids, objects)
+		return out
+	if value is RandomNumberGenerator:
+		return {"@rng": [value.seed, value.state]}
+	if value is Resource:
+		return {"@file": (value as Resource).resource_path}
+	if value is Object:
+		return {"@object": _encode_object(value, ids, objects)}
+	return value
+
+
+# --- Relire -----------------------------------------------------------------------
+
+## Reconstruit la partie, prête à reprendre.
+static func decode(data: Dictionary) -> HotelSim:
+	var sim := Catalog.build_sim(0)
+	for field: StringName in data["rules"]:
+		sim.rules.set(field, data["rules"][field])
+	# D'abord tous les objets, vides, puis leur contenu : l'ordre ne compte plus.
+	var made: Array[Object] = []
+	for entry: Dictionary in data["objects"]:
+		made.append(_make(entry["class"], sim))
+	for i in made.size():
+		var fields: Dictionary = data["objects"][i]["fields"]
+		for field: StringName in fields:
+			_fill(made[i], field, _decode(fields[field], made))
+	sim.map = HotelMap.new(sim.rooms)
+	return sim
+
+
+static func _make(type: StringName, sim: HotelSim) -> Object:
+	match type:
+		&"HotelSim": return sim
+		&"Restaurant": return sim.restaurant
+		&"Incidents": return sim.incidents
+		&"Shop": return sim.shop
+		&"Team": return sim.team
+		&"Rating": return sim.rating
+		&"Machine": return Machine.new()
+		&"Room": return Room.new(0, null)
+		&"Guest": return Guest.new(null)
+		&"Staff": return Staff.new(&"", "", Vector2i.ZERO)
+		&"Incident": return Incident.new(null)
+		&"DiningTable": return DiningTable.new(0, Vector2i.ZERO)
+	push_error("Sauvegarde : classe inconnue %s" % type)
+	return null
+
+
+static func _fill(object: Object, field: StringName, value: Variant) -> void:
+	var current: Variant = object.get(field)
+	if current is Array:
+		# Garde le type du tableau. Copie : il peut être partagé avec le catalogue.
+		var copy := (current as Array).duplicate()
+		copy.assign(value)
+		object.set(field, copy)
+	elif current is RandomNumberGenerator:
+		current.seed = value[0]
+		current.state = value[1]
+	elif field in object:
+		object.set(field, value)
+
+
+static func _decode(value: Variant, made: Array[Object]) -> Variant:
+	if value is Array:
+		return (value as Array).map(func(v: Variant) -> Variant: return _decode(v, made))
+	if value is Dictionary:
+		if value.has("@object"):
+			return made[value["@object"]]
+		if value.has("@rng"):
+			return value["@rng"]
+		if value.has("@file"):
+			# Uniquement les données du jeu, quoi que dise le fichier.
+			var path: String = value["@file"]
+			return load(path) if path.begins_with("res://data/") else null
+		var out := {}
+		for key: Variant in value:
+			out[key] = _decode(value[key], made)
+		return out
+	return value

@@ -12,6 +12,8 @@ extends Resource
 @export var per_room: bool = false
 ## Nombre d'achats possibles (par chambre si per_room).
 @export var max_count: int = 1
+## Étoiles que l'hôtel doit avoir pour la vendre.
+@export_range(1, 5) var stars: int = 1
 
 @export_group("Chambre")
 @export var standing: int = 0

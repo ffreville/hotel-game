@@ -3,13 +3,25 @@ extends Resource
 ## Tous les réglages d'équilibrage du prototype (data/rules.tres).
 ## Les durées sont en minutes de jeu.
 
-@export var days: int = 7
+## Bilan plus complet au bout de ce nombre de jours. La partie continue.
+@export var week_days: int = 7
 @export var start_money: int = 300
 @export var start_reputation: float = 3.0
 ## Salaires et charges, payés chaque soir.
 @export var daily_costs: int = 180
 ## Charges en plus, chaque soir, par chambre construite.
 @export var room_upkeep: int = 10
+
+@export_group("Étoiles")
+## Par étoile au-dessus de la première : supplément par nuit, satisfaction en
+## moins à l'arrivée, patience en moins (0,08 : 8 %) et
+## charges en plus par chambre.
+@export var star_fee: int = 8
+@export var star_demands: float = 5.0
+@export_range(0.0, 0.2) var star_hurry: float = 0.08
+@export var star_upkeep: int = 12
+## Étoiles nécessaires pour embaucher.
+@export var hire_stars: int = 2
 
 @export_group("Personnel")
 @export var minutes_per_tile: float = 0.6
@@ -20,6 +32,27 @@ extends Resource
 @export var laundry_minutes: float = 5.0
 @export var carry_clean: int = 2
 @export var carry_dirty: int = 3
+
+@export_group("Fatigue")
+## Énergie perdue par minute de marche ou de travail (sur 100).
+@export var fatigue_per_minute: float = 0.24
+## En dessous, l'employé ralentit.
+@export var tired_below: float = 40.0
+## Vitesse d'un employé à bout de forces.
+@export_range(0.1, 1.0) var exhausted_speed: float = 0.4
+@export var break_minutes: float = 20.0
+## Énergie rendue par une pause complète, puis par une nuit.
+@export var break_energy: float = 45.0
+@export var night_energy: float = 65.0
+
+@export_group("Équipe")
+@export var team_max: int = 4
+@export var training_price: int = 50
+@export var training_max: int = 2
+## Durée du travail multipliée par ceci à chaque niveau.
+@export_range(0.1, 1.0) var training_time: float = 0.8
+## Énergie dépensée par une soirée de formation.
+@export var training_energy: float = 15.0
 
 @export_group("Linge")
 ## Parures en réserve, en plus de celles qui sont sur les lits.

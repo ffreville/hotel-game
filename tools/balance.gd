@@ -2,8 +2,11 @@ extends SceneTree
 ## Équilibrage par simulation de masse : fait jouer des parties entières à
 ## plusieurs bots sur les vraies données et affiche des moyennes.
 ##
-##   tools/balance.sh [parties]      (un processus par bot, en parallèle)
-##   godot --headless --path . --script res://tools/balance.gd -- [parties] [bot]
+##   tools/balance.sh [parties] [jours]   (un processus par bot, en parallèle)
+##   godot --headless --path . --script res://tools/balance.gd -- [parties] [bot] [jours]
+##
+## j2 à j5 : jour moyen où l'hôtel gagne cette étoile, et part des parties
+## qui y arrivent. « argent » compte aussi les notes encore ouvertes.
 
 const DECISION_STEP: float = 2.0
 
@@ -23,16 +26,23 @@ func _initialize() -> void:
 		"investisseur": _bot_careful,
 		"tout acheter": _bot_careful,
 		"bâtisseur": _bot_careful,
+		"sans pause": _bot_no_breaks,
+		"formateur": _bot_careful,
+		"recruteur": _bot_recruiter,
+		"grand hôtel": _bot_recruiter,
 		"soigneux à deux": _bot_team,
+		"hôtelier": _bot_owner,
 	}
 	if args.size() > 1:
 		bots = {args[1]: bots.get(args[1], _bot_careful)}
-	print("%-20s %8s %8s %8s %8s %8s %8s %8s %8s %8s %8s" % ["bot", "argent", "étoiles", "réput.", "perdus", "avis", "bruit", "repas", "ratés", "réglés", "investi"])
+	var last_day := args[2].to_int() if args.size() > 2 else 7
+	print("%-20s %8s %8s %8s %8s %8s %8s %8s %8s %8s %8s" % ["bot", "argent", "étoiles", "réput.", "perdus", "avis", "bruit", "repas", "ratés", "réglés", "investi"] + "   j2         j3         j4         j5")
 	for bot_name: String in bots:
 		var sum := {"money": 0.0, "stars": 0.0, "rep": 0.0, "lost": 0.0, "reviews": 0.0, "noise": 0.0, "meals": 0.0, "missed": 0.0, "fixed": 0.0, "broken": 0.0}
+		var star_days := {2: [], 3: [], 4: [], 5: []}
 		for seed_value in games:
 			var sim := Catalog.new_sim(seed_value + 1)
-			while not sim.finished:
+			while sim.day <= last_day:
 				(bots[bot_name] as Callable).call(sim)
 				sim.tick(DECISION_STEP)
 				if sim.day_over:
@@ -40,10 +50,12 @@ func _initialize() -> void:
 					sum["meals"] += sim.today["meals"]
 					sum["missed"] += sim.today["meals_missed"]
 					sum["fixed"] += sim.today["fixed"]
+					if sim.today["promoted"]:
+						star_days[sim.rating.stars].append(sim.day)
 					_shop(sim, bot_name)
 					sim.start_next_day()
-			sum["broken"] += sim.shop.spent
-			sum["money"] += sim.money
+			sum["broken"] += sim.shop.spent + sim.team.spent
+			sum["money"] += sim.money + sim.open_bills()
 			sum["stars"] += sim.average_stars()
 			sum["rep"] += sim.reputation
 			sum["lost"] += sim.totals["lost"]
@@ -52,8 +64,17 @@ func _initialize() -> void:
 		var n := float(games)
 		print("%-20s %8.0f %8.2f %8.2f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f" % [
 			bot_name, sum["money"] / n, sum["stars"] / n, sum["rep"] / n,
-			sum["lost"] / n, sum["reviews"] / n, sum["noise"] / n, sum["meals"] / n, sum["missed"] / n, sum["fixed"] / n, sum["broken"] / n])
+			sum["lost"] / n, sum["reviews"] / n, sum["noise"] / n, sum["meals"] / n, sum["missed"] / n, sum["fixed"] / n, sum["broken"] / n] + _star_text(star_days, games))
 	quit(0)
+
+
+func _star_text(star_days: Dictionary, games: int) -> String:
+	var out := ""
+	for stars: int in star_days:
+		var days: Array = star_days[stars]
+		var mean: float = days.reduce(func(a: int, b: int) -> int: return a + b, 0) / maxf(1.0, days.size())
+		out += "   %4.1f %3d%%" % [mean, 100.0 * days.size() / games]
+	return out
 
 
 # --- Bots -----------------------------------------------------------------------
@@ -78,6 +99,53 @@ func _bot_random_rooms(sim: HotelSim) -> void:
 
 
 func _bot_careful(sim: HotelSim) -> void:
+	_breaks(sim)
+	_bot_no_breaks(sim)
+
+
+## Une pause dès que quelqu'un fatigue et n'a pas d'ordre.
+func _breaks(sim: HotelSim) -> void:
+	for s in sim.staff:
+		if s.queue.is_empty() and s.tired(sim.rules):
+			sim.order(s, Staff.Task.BREAK)
+
+
+## La personne embauchée fait le ménage avec Lou.
+func _bot_recruiter(sim: HotelSim) -> void:
+	_bot_careful(sim)
+	if sim.staff.size() > 3:
+		_clean(sim, sim.staff[3])
+
+
+## Vise les étoiles : comme le recruteur, et Camille aide au ménage au calme.
+func _bot_owner(sim: HotelSim) -> void:
+	_bot_recruiter(sim)
+	if sim.minute > 10.6 * 60.0 and sim.minute < 13.0 * 60.0 and sim.serving == null:
+		_clean(sim, sim.receptionist())
+
+
+## Achète d'abord ce que demande la prochaine étoile, en gardant de quoi payer
+## deux soirs de charges.
+func _shop_owner(sim: HotelSim) -> void:
+	var spare := func(price: int) -> bool: return sim.money - price > sim.daily_costs() * 2
+	if sim.staff.size() < 4 and sim.rooms.size() > 7 and not sim.team.offers.is_empty():
+		sim.team.hire(sim, sim.team.offers[0])
+	for who in sim.staff:
+		if spare.call(sim.rules.training_price) and sim.day > 4:
+			sim.team.train(sim, who, Staff.Skill.KITCHEN if who == sim.cook() else (Staff.Skill.DESK if who == sim.receptionist() else Staff.Skill.CLEAN))
+	for id: StringName in [&"linen", &"machines", &"stove", &"bath", &"bed", &"palace", &"walls"]:
+		for upgrade in sim.shop.types:
+			if upgrade.id == id:
+				for room: Room in (sim.rooms.duplicate() if upgrade.per_room else [null]):
+					if spare.call(upgrade.price):
+						sim.shop.buy(sim, upgrade, room)
+	for lot in range(Room.PER_FLOOR, Room.LOTS):
+		for type: RoomTypeData in [Catalog.SUITE, Catalog.DOUBLE]:
+			if spare.call(type.build_price):
+				sim.shop.build(sim, lot, type)
+
+
+func _bot_no_breaks(sim: HotelSim) -> void:
 	_bot_no_kitchen(sim)
 	_kitchen(sim, sim.cook())
 
@@ -164,6 +232,9 @@ func _relocate(sim: HotelSim) -> void:
 ## Achats du soir. L'investisseur vise ce qui se rembourse avant la fin ;
 ## l'acheteur compulsif vide la caisse, même la veille du dernier jour.
 func _shop(sim: HotelSim, bot_name: String) -> void:
+	if bot_name == "hôtelier":
+		_shop_owner(sim)
+		return
 	# "achat:bath" n'achète que cette amélioration, pour mesurer son effet seul.
 	if bot_name.begins_with("achat:"):
 		for upgrade in sim.shop.types:
@@ -171,12 +242,16 @@ func _shop(sim: HotelSim, bot_name: String) -> void:
 				for room: Room in (sim.rooms if upgrade.per_room else [null]):
 					sim.shop.buy(sim, upgrade, room)
 		return
+	if bot_name == "formateur" and sim.day <= 3:
+		sim.team.train(sim, sim.housekeeper(), Staff.Skill.CLEAN)
+	if (bot_name == "recruteur" or bot_name == "grand hôtel") and not sim.team.offers.is_empty():
+		sim.team.hire(sim, sim.team.offers[0])
 	# "chantier:double" ne construit que ce type de chambre.
-	if bot_name == "bâtisseur" or bot_name.begins_with("chantier:"):
+	if bot_name in ["bâtisseur", "grand hôtel"] or bot_name.begins_with("chantier:"):
 		var wanted := bot_name.get_slice(":", 1)
 		for lot in range(Room.PER_FLOOR, Room.LOTS):
 			for type in sim.shop.buildable:
-				if sim.day <= 3 and (String(type.id) == wanted or bot_name == "bâtisseur" and type.id == [&"suite", &"family", &"double"][lot % 3]):
+				if sim.day <= 3 and (String(type.id) == wanted or bot_name in ["bâtisseur", "grand hôtel"] and type.id == [&"suite", &"family", &"double"][lot % 3]):
 					sim.shop.build(sim, lot, type)
 		return
 	if bot_name != "investisseur" and bot_name != "tout acheter":

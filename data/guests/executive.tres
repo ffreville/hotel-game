@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="GuestTypeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/guest_type_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"executive"
+title = "Cadre pressé"
+party_size = 1
+standing = 2
+budget = 130
+patience = 55.0
+noisy = false
+light_sleeper = true
+max_nights = 2
+spawn_weight = 1.2
+stars = 3

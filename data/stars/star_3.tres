@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="StarData" format=3]
+
+[ext_resource type="Script" path="res://src/data/star_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stars = 3
+happy = 15
+calm_days = 3
+rooms = 8

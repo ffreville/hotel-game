@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="TraitData" format=3]
+
+[ext_resource type="Script" path="res://src/data/trait_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Grand sourire"
+description = "Clients plus contents, mais sert moins vite."
+desk_time = 1.25
+desk_bonus = 4.0

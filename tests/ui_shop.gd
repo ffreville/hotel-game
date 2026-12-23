@@ -11,6 +11,7 @@ func _ready() -> void:
 	await _frames(3)
 	sim = GameState.sim
 	sim.incidents.planned.clear()
+	sim.rating.stars = 4
 	await _press(main.overlay)
 	GameState.paused = true
 
@@ -54,14 +55,18 @@ func _ready() -> void:
 	GameState.paused = true
 	await _shot("b4_hotel")
 
-	print("Dernier soir")
-	while sim.day < sim.rules.days:
+	print("Fin de la semaine")
+	while sim.day < 7:
 		sim.tick(60.0)
 		if sim.day_over:
 			sim.start_next_day()
 	await _evening(500)
-	_check(not main.shop.visible and main.overlay.visible and sim.finished, "pas de boutique, le résultat final")
-	await _shot("b5_final")
+	_check(not main.shop.visible and main.overlay.visible, "le bilan de la semaine")
+	await _shot("b5_semaine")
+	await _press(main.overlay)
+	_check(main.shop.visible, "puis la boutique")
+	await _press_named(main.shop, "Done")
+	_check(sim.day == 8, "et la partie continue")
 	print("ui_shop : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
 

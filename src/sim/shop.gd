@@ -25,9 +25,9 @@ func has(id: StringName) -> bool:
 	return owned.get(id, 0) > 0
 
 
-## Ouverte après le bilan, sauf le dernier soir : plus rien n'aurait le temps de servir.
+## Ouverte tous les soirs, après le bilan.
 func is_open(sim: HotelSim) -> bool:
-	return sim.day_over and not sim.finished and sim.day < sim.rules.days
+	return sim.day_over
 
 
 ## Pourquoi l'achat est impossible, ou "".
@@ -36,6 +36,8 @@ func refusal(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> String:
 		return "La boutique est fermée."
 	if upgrade.per_room and room == null:
 		return "Choisis d'abord une chambre."
+	if not sim.rating.unlocked(upgrade.stars):
+		return "Il faut %d étoiles." % upgrade.stars
 	if count(upgrade, room) >= upgrade.max_count:
 		return "Déjà acheté."
 	if upgrade.standing > 0 and room.standing() >= Room.MAX_STANDING:
@@ -55,6 +57,8 @@ func buy(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> String:
 	sim.cue.emit(&"buy")
 	if upgrade.per_room:
 		room.upgrades.append(upgrade)
+		# Une baignoire prend une case, comme après une reprise de partie.
+		sim.map.add_room(room)
 		return ""
 	owned[upgrade.id] = count(upgrade) + 1
 	sim.shelf += upgrade.linen
@@ -70,6 +74,8 @@ func build_refusal(sim: HotelSim, lot: int, type: RoomTypeData) -> String:
 		return "La boutique est fermée."
 	if lot < Room.PER_FLOOR or lot >= Room.LOTS or sim.room_at(lot) != null:
 		return "Emplacement occupé."
+	if not sim.rating.unlocked(type.stars):
+		return "Il faut %d étoiles." % type.stars
 	if sim.money < type.build_price:
 		return "Trop cher."
 	return ""

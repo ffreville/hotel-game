@@ -1,8 +1,8 @@
 # Complet ce soir
 
 Prototype de jeu de gestion d'hôtel en 2D vue de dessus, avec **Godot 4.7** et GDScript.
-Six chambres, trois employés, sept jours : attribuer les chambres, faire le ménage,
-servir les repas et ne jamais manquer de draps propres.
+Six chambres et trois employés au départ : attribuer les chambres, faire le ménage,
+servir les repas, ne jamais manquer de draps propres, et mener l'hôtel jusqu'à cinq étoiles.
 
 Le prototype doit répondre à une question : est-ce que jongler entre chambres,
 ménage et linge est déjà prenant ?
@@ -13,7 +13,7 @@ ménage et linge est déjà prenant ?
 godot --path .
 ```
 
-`godot --path . -- --seed=12` rejoue toujours la même partie.
+`godot --path . -- --seed=12` rejoue toujours la même partie, sans toucher à la sauvegarde.
 
 ## Version en ligne
 
@@ -47,7 +47,10 @@ ordres s'ajoutent à la file de l'employé choisi.
 | Clic droit sur une chambre en panne | Choisit son client, puis clic sur une chambre prête pour le reloger |
 | Le soir, après le bilan | Boutique : améliore une chambre ou l'hôtel avec l'argent gagné |
 | Touche E, ou clic sur un escalier | Montre l'étage ou le rez-de-chaussée |
+| Touche O, ou clic sur l'étoile en haut | Objectifs de la prochaine étoile, et nouvelle partie |
 | Touche M, ou bouton Son | Coupe ou remet le son |
+| Clic sur la machine à café | L'employé choisi fait une pause et retrouve des forces |
+| Le soir, page Personnel | Forme un employé, ou embauche une quatrième personne |
 | Clic sur l'accueil | Place l'employé au comptoir |
 | Clic sur un ordre, dans la carte d'un employé | Annule cet ordre |
 | Tab, ou clic sur un employé | Change d'employé |
@@ -55,13 +58,26 @@ ordres s'ajoutent à la file de l'employé choisi.
 | Clic droit sur un client | Change sa chambre |
 | Clic droit ailleurs, ou Échap | Désélectionne le client |
 
+## Étoiles, semaines et sauvegarde
+
+- L'hôtel commence avec une étoile. Chaque soir, si tous les objectifs sont remplis, il
+  en gagne une autre, pour toujours. Objectifs : `data/stars/`.
+- Une étoile ouvre des clients, des chambres ou des améliorations (champ `stars` des
+  fichiers de `data/`). Elle rapporte plus par nuit, mais les clients attendent moins
+  longtemps, sont plus difficiles à satisfaire, et les charges montent.
+- La partie n'a pas de fin : un bilan plus complet s'affiche tous les sept jours.
+- La partie est sauvegardée toutes les dix secondes, le soir, après chaque achat et en
+  quittant (`user://partie.save`, dans le navigateur pour la version web). Si une
+  modification du code empêche de relire les anciennes parties, augmenter
+  `SaveGame.VERSION` : elles seront ignorées au lieu de planter.
+
 ## Organisation
 
 | Dossier | Contenu |
 |---|---|
-| `src/sim/` | Simulation pure, sans nœud (`HotelSim`, `Restaurant`, `Room`, `Guest`, `Staff`, `HotelMap`) |
+| `src/sim/` | Simulation pure, sans nœud (`HotelSim`, `Restaurant`, `Room`, `Guest`, `Staff`, `Team`, `Rating`, `HotelMap`) et sauvegarde (`SaveGame`) |
 | `src/data/` | Classes `Resource` et catalogue |
-| `data/` | Clients, chambres et réglages (`rules.tres`), modifiables dans l'inspecteur |
+| `data/` | Clients, chambres, personnel, caractères et réglages (`rules.tres`), modifiables dans l'inspecteur |
 | `src/view/` | Affichage de l'hôtel |
 | `src/ui/` | Interface |
 | `assets/sprites/` | Graphismes **provisoires**, dessinés par `tools/make_art.gd` |
@@ -70,7 +86,8 @@ ordres s'ajoutent à la file de l'employé choisi.
 ## Vérifier et régler
 
 - `tests/run.sh` : tests de la simulation, puis vrais clics sur l'écran de jeu.
-- `tools/balance.sh 100` : 100 parties par bot, bots en parallèle.
+- `tools/balance.sh 100` : 100 parties d'une semaine par bot, bots en parallèle.
+  `tools/balance.sh 20 28` : 20 parties de quatre semaines.
 - Captures d'écran : `godot --path . res://tests/ui_smoke.tscn -- --shots=/un/dossier`
 
 ## Remplacer les graphismes

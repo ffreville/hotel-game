@@ -59,6 +59,7 @@ const ICONS: Dictionary = {
 	"icon_linen_dirty": ["..........", "...oooo...", "..onnwno..", ".onwnnnno.", ".onnnnwno.", "onwnnnnnno", "onnnwnnwno", "onnnnnnnno", ".oooooooo.", ".........."],
 	"icon_star": ["....oo....", "...oyyo...", "...oyyo...", "oooyyyyooo", "oyyyyyyyyo", ".oyyyyyyo.", "..oyyyyo..", ".oyyooyyo.", ".oyo..oyo.", ".oo....oo."],
 	"icon_star_empty": ["....oo....", "...ommo...", "...ommo...", "ooommmmooo", "ommmmmmmmo", ".ommmmmmo.", "..ommmmo..", ".ommoommo.", ".omo..omo.", ".oo....oo."],
+	"icon_heart": ["..........", ".ooo..ooo.", "orrroorrro", "orwrrrrrro", "orrrrrrrro", ".orrrrrro.", "..orrrro..", "...orro...", "....oo....", ".........."],
 	"icon_coin": ["...oooo...", "..oyyyyo..", ".oywyyyyo.", "oywyooyyyo", "oyyoyyyyyo", "oyyoyyyyyo", "oyyyooyyyo", ".oyyyyyyo.", "..oyyyyo..", "...oooo..."],
 	"icon_clock": ["...oooo...", "..owwwwo..", ".owwowwwo.", "owwwowwwwo", "owwwowwwwo", "owwwooowwo", "owwwwwwwwo", ".owwwwwwo.", "..owwwwo..", "...oooo..."],
 	"icon_plate": ["..........", "....oo....", "...oyyo...", "..oyyyyo..", ".oyywyyyo.", ".oyyyyyyo.", "oooooooooo", "owwwwwwwwo", ".oooooooo.", ".........."],
@@ -70,6 +71,7 @@ const ICONS: Dictionary = {
 	"icon_bolt": [".....ooo..", "....oyyo..", "...oyyo...", "..oyyo....", ".oyyyooo..", ".ooooyyo..", "....oyo...", "...oyo....", "..oyo.....", "..oo......"],
 	"icon_mouse": ["..........", ".oo....oo.", "omno..onmo", "onnoooonno", ".onnnnnno.", ".onownono.", ".onnnnnno.", "..onrrno..", "...onno...", "....oo...."],
 	"icon_question": ["..........", "...oooo...", "..orrrro..", "..oroorro.", "...o.orro.", "....orro..", "....oro...", "....ooo...", "....oro...", "....ooo..."],
+	"icon_coffee": ["..o..o....", "...o..o...", "..o..o....", "..........", "oooooooo..", "owwwwwwoo.", "owwwwwwo.o", "owwwwwwoo.", ".owwwwo...", "..oooo...."],
 	"icon_noise": ["....oo...r", "...owo..r.", "oooowo.r..", "owwwwo....", "owwwwo.rrr", "owwwwo....", "oooowo.r..", "...owo..r.", "....oo...r", ".........."],
 	"icon_light_sleep": ["...ooo....", "..obbo....", ".obbo.....", "obbbo.....", "obbbo.....", "obbbbo..oo", ".obbbboobo", ".obbbbbbo.", "..obbbbo..", "...oooo..."],
 }
@@ -270,6 +272,15 @@ func _furniture() -> void:
 	_rect(counter, 1, 5, 14, 5, Color("eef4f5"))
 	_save(counter, "counter")
 
+	var coffee := _new(16, 24)
+	_box(coffee, 0, 12, 16, 12, wood)
+	_rect(coffee, 1, 13, 14, 2, wood_light)
+	_box(coffee, 2, 0, 12, 13, Color("a8434a"))
+	_rect(coffee, 3, 1, 10, 2, Color("d9484f"))
+	_rect(coffee, 4, 5, 8, 6, INK)
+	_rect(coffee, 6, 7, 4, 4, Color("fff8e7"))
+	_save(coffee, "coffee")
+
 	var shelf := _new(32, 28)
 	_box(shelf, 0, 0, 32, 27, Color("d3dde1"))
 	for y: int in [8, 17]:
@@ -372,7 +383,17 @@ func _characters() -> void:
 	_person("receptionist", {"h": "5a3825", "t": "a8434a", "T": "83323b", "a": "f2b84b", "p": "3b2c3f"})
 	_person("housekeeper", {"h": "c9714f", "t": "4f7f8f", "T": "3c6473", "a": "fff8e7", "p": "4f7f8f"}, "fff8e7", true)
 	_person("cook", {"h": "3a2a22", "t": "fff8e7", "T": "d8ccb4", "a": "d9484f", "p": "5c7583"}, "fff8e7")
+	_person("ines", {"h": "2f2a3a", "t": "7fae72", "T": "5f8f5a", "a": "fff8e7", "p": "3b2c3f"}, "", true)
+	_person("sacha", {"h": "e8c36a", "t": "8ec3dd", "T": "6fa0ba", "a": "fff8e7", "p": "4a5f8f"})
+	_person("malo", {"h": "c9714f", "t": "4a5f8f", "T": "394a72", "a": "f2b84b", "p": "4a5f8f"}, "f2b84b")
+	_person("jade", {"h": "3a2a22", "t": "fff8e7", "T": "d8ccb4", "a": "7fae72", "p": "5c7583"}, "fff8e7", true)
+	_person("elio", {"h": "7a4a2c", "t": "9b5fa5", "T": "7a4785", "a": "f2b84b", "p": "3b2c3f"})
+	_person("rose", {"h": "d9484f", "t": "f5b6c0", "T": "d08f9c", "a": "fff8e7", "p": "a8434a"}, "", true)
 	_person("salesman", {"h": "2f2a3a", "t": "6b7280", "T": "505664", "a": "d9484f", "p": "505664"})
+	_person("executive", {"h": "2f2a3a", "t": "2f4858", "T": "223643", "a": "8ec3dd", "p": "223643"}, "", true)
+	_person("celebrity", {"h": "f2b84b", "t": "d9484f", "T": "a8343c", "a": "f2b84b", "p": "2b2e46"}, "", true)
+	_person("ambassadors_0", {"h": "cfcad2", "t": "2b2e46", "T": "1f2136", "a": "f2b84b", "p": "2b2e46"}, "1f2136")
+	_person("ambassadors_1", {"h": "3a2a22", "t": "7fae72", "T": "5f8f5a", "a": "f2b84b", "p": "5f8f5a"}, "", true)
 	_person("trucker", {"h": "7a4a2c", "t": "d9484f", "T": "a8343c", "a": "a8343c", "p": "4a5f8f"}, "e8873a")
 	_person("newlyweds_0", {"h": "e8c36a", "t": "fff8e7", "T": "d8ccb4", "a": "f5b6c0", "p": "fff8e7"}, "", true)
 	_person("newlyweds_1", {"h": "3a2a22", "t": "3b3f5c", "T": "2b2e46", "a": "fff8e7", "p": "3b3f5c"})

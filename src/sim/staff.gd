@@ -17,7 +17,18 @@ enum Task {
 	CLEAR,  ## Débarrasser une table.
 	TOOLS,  ## Prendre ou reposer la caisse à outils.
 	REPAIR,  ## Régler une panne ou un imprévu.
+	BREAK,  ## Souffler à la machine à café.
 }
+enum Skill { DESK, CLEAN, KITCHEN, REPAIR }
+
+const SKILL_NAMES: Array[String] = ["Accueil", "Ménage", "Cuisine", "Réparer"]
+## Compétence utilisée par chaque travail sur place.
+const TASK_SKILLS: Dictionary = {
+	Task.CLEAN: Skill.CLEAN, Task.WASHER: Skill.CLEAN, Task.DRYER: Skill.CLEAN,
+	Task.SERVE: Skill.DESK, Task.COOK: Skill.KITCHEN, Task.CLEAR: Skill.KITCHEN,
+	Task.REPAIR: Skill.REPAIR,
+}
+const ENERGY_MAX: float = 100.0
 
 const QUEUE_MAX: int = 6
 
@@ -34,6 +45,14 @@ var has_tools: bool = false
 var work_left: float = 0.0
 var work_total: float = 0.0
 var status: String = ""
+## Forme, de 0 à 100. Seuls une pause et la nuit en rendent.
+var energy: float = ENERGY_MAX
+var character: TraitData = TraitData.new()
+## Niveau de formation, par Skill.
+var skills: Array[int] = [0, 0, 0, 0]
+## Salaire par jour d'une personne embauchée en cours de partie, sinon 0.
+var wage: int = 0
+var trained_tonight: bool = false
 
 
 func _init(p_id: StringName, p_name: String, p_home: Vector2i) -> void:
@@ -41,6 +60,36 @@ func _init(p_id: StringName, p_name: String, p_home: Vector2i) -> void:
 	name = p_name
 	home = p_home
 	teleport(p_home)
+
+
+static func from_data(data: StaffData, p_home: Vector2i) -> Staff:
+	var s := Staff.new(data.id, data.name, p_home)
+	if data.character != null:
+		s.character = data.character
+	s.skills = data.skills.duplicate()
+	s.wage = data.wage
+	return s
+
+
+## 1 en forme, puis ralentit jusqu'à `exhausted_speed` à bout de forces.
+func speed(rules: HotelRules) -> float:
+	return lerpf(rules.exhausted_speed, 1.0, clampf(energy / rules.tired_below, 0.0, 1.0))
+
+
+func tired(rules: HotelRules) -> bool:
+	return energy < rules.tired_below
+
+
+func on_break() -> bool:
+	return work_left > 0.0 and queue[0]["task"] == Task.BREAK
+
+
+## Durée réelle d'un travail pour cet employé, dans sa forme actuelle.
+func duration(minutes: float, task: Task, rules: HotelRules) -> float:
+	if not TASK_SKILLS.has(task):
+		return minutes
+	var skill: Skill = TASK_SKILLS[task]
+	return minutes * character.work_time(skill) * pow(rules.training_time, skills[skill]) / speed(rules)
 
 
 func at(cell: Vector2i) -> bool:

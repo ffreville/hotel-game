@@ -6,13 +6,15 @@ signal staff_picked(who: Staff)
 signal refuse_pressed
 signal level_pressed
 signal sound_pressed
+signal goals_pressed
 
 const TOP: int = 18
 const BOTTOM_Y: int = 226
 
 var _clock: Label
 var _money: Label
-var _stars: Label
+var _reputation: Label
+var _goals: Button
 var _clean: Label
 var _dirty: Label
 var _plates: Label
@@ -58,9 +60,14 @@ func _build_top() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
 	bar.add_child(row)
-	_clock = _stat(row, "icon_clock", 66)
+	_goals = PixelTheme.button("", goals_pressed.emit)
+	_goals.name = "Goals"
+	_goals.icon = Sprites.texture("icon_star")
+	_goals.add_theme_constant_override("h_separation", 1)
+	row.add_child(_goals)
+	_clock = _stat(row, "icon_clock", 52)
 	_money = _stat(row, "icon_coin", 34)
-	_stars = _stat(row, "icon_star", 20)
+	_reputation = _stat(row, "icon_heart", 14)
 	_clean = _stat(row, "icon_linen_clean", 10)
 	_dirty = _stat(row, "icon_linen_dirty", 10)
 	_plates = _stat(row, "icon_plate", 10)
@@ -128,17 +135,23 @@ func _build_bottom() -> void:
 
 
 func setup(sim: HotelSim) -> void:
-	for card in _cards:
-		card.queue_free()
-	_cards.clear()
-	for s in sim.staff:
-		var card := StaffCard.new(s)
-		card.picked.connect(staff_picked.emit)
-		_cards_box.add_child(card)
-		_cards.append(card)
+	show_team(sim)
 	sim.message.connect(show_message)
 	_last_money = sim.money
 	_gain_left = 0.0
+
+
+## Une carte par employé, à refaire quand l'équipe change.
+func show_team(sim: HotelSim) -> void:
+	for card in _cards:
+		_cards_box.remove_child(card)
+		card.queue_free()
+	_cards.clear()
+	for s in sim.staff:
+		var card := StaffCard.new(s, sim.staff.size() > 3)
+		card.picked.connect(staff_picked.emit)
+		_cards_box.add_child(card)
+		_cards.append(card)
 
 
 ## 0 : pause. 1, 2, 3 : vitesses ×1, ×2, ×4.
@@ -177,7 +190,7 @@ func refresh(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovere
 	_toast_left -= delta
 	if _toast_left <= 0.0:
 		_toast.visible = false
-	_clock.text = "Jour %d/%d  %s" % [sim.day, sim.rules.days, HotelSim.clock(sim.minute)]
+	_clock.text = "Jour %d  %s" % [sim.day, HotelSim.clock(sim.minute)]
 	_money.text = "%d €" % sim.money
 	# L'argent passe au vert un instant quand un client paie.
 	if sim.money > _last_money:
@@ -185,7 +198,8 @@ func refresh(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovere
 	_last_money = sim.money
 	_gain_left -= delta
 	_money.add_theme_color_override("font_color", Pal.RED if sim.money < 0 else (Pal.GREEN if _gain_left > 0.0 else Pal.PAPER))
-	_stars.text = "%.1f" % sim.reputation
+	_reputation.text = "%.1f" % sim.reputation
+	_goals.text = str(sim.rating.stars)
 	_clean.text = str(sim.shelf)
 	_clean.add_theme_color_override("font_color", Pal.RED if sim.shelf == 0 else Pal.PAPER)
 	_dirty.text = str(sim.dirty_bin)
@@ -212,9 +226,9 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 	elif hovered is Guest:
 		_guest_info(hovered as Guest, hovered == selected_guest, selected_staff)
 	elif hovered is Staff:
-		_info_title.text = (hovered as Staff).name
-		_info_text.text = "Porte %d propre(s), %d sale(s), %d assiette(s).\nClique pour lui donner des ordres." % [
-			(hovered as Staff).clean_linen, (hovered as Staff).dirty_linen, (hovered as Staff).plates]
+		var who := hovered as Staff
+		_info_title.text = "%s · forme %d %%" % [who.name, roundi(who.energy)]
+		_info_text.text = "%s : %s\n%s" % [who.character.title, who.character.description, skills_text(who)]
 	elif hovered is Incident:
 		_info_title.text = (hovered as Incident).data.title
 		_info_text.text = "Elle fait peur aux clients du hall. Clique : %s l'attrape." % selected_staff.name
@@ -230,7 +244,7 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 
 func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 	_info_title.text = "%d %s · %d pl. · %s · %d €" % [
-		room.number, room.type.title, room.type.capacity, stars_text(room.standing()), room.price()]
+		room.number, room.type.title, room.type.capacity, stars_text(room.standing()), room.price() + GameState.sim.star_fee()]
 	if selected_guest != null:
 		_info_text.text = _fit_text(selected_guest, room)
 		return
@@ -355,6 +369,9 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 		&"pass":
 			_info_title.text = "Passe : assiettes prêtes"
 			_info_text.text = "Clique : %s en prend jusqu'à deux." % who.name
+		&"coffee":
+			_info_title.text = "Machine à café"
+			_info_text.text = "Clique : %s fait une pause de %d min (+%d de forme). Sous %d, on ralentit." % [who.name, GameState.sim.rules.break_minutes, GameState.sim.rules.break_energy, GameState.sim.rules.tired_below]
 		&"washer":
 			_info_title.text = "Lave-linge"
 			_info_text.text = "Clique : %s lance le linge du bac (4 parures), ou passe le linge lavé au sèche-linge." % who.name
@@ -384,6 +401,14 @@ func _arrivals_info(sim: HotelSim) -> void:
 	for g in expected.slice(0, 4):
 		parts.append("%s %s" % [HotelSim.clock(g.arrival_minute), g.type.title])
 	_info_text.text = " · ".join(parts) if not parts.is_empty() else "Plus personne aujourd'hui."
+
+
+static func skills_text(who: Staff) -> String:
+	var parts: Array[String] = []
+	for i in who.skills.size():
+		if who.skills[i] > 0:
+			parts.append("%s %d" % [Staff.SKILL_NAMES[i], who.skills[i]])
+	return "Sans formation." if parts.is_empty() else "Formation : %s." % ", ".join(parts)
 
 
 static func stars_text(count: int) -> String:

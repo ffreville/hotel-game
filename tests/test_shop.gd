@@ -43,9 +43,8 @@ func test_refused_without_money_or_during_the_day() -> void:
 	sim.money = 1000
 	sim.start_next_day()
 	check(sim.shop.buy(sim, linen) != "", "fermé en journée")
-	sim.day = sim.rules.days
 	sim._end_day()
-	check(not sim.shop.is_open(sim), "fermé le dernier soir")
+	check(sim.shop.is_open(sim), "ouvert tous les soirs")
 
 
 func test_bed_raises_standing_and_price() -> void:

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="GuestTypeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/guest_type_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"ambassadors"
+title = "Ambassadeurs"
+party_size = 2
+standing = 3
+budget = 220
+patience = 60.0
+noisy = false
+light_sleeper = true
+max_nights = 3
+spawn_weight = 1.2
+stars = 5

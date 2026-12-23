@@ -5,15 +5,18 @@ extends PanelContainer
 signal picked(who: Staff)
 
 var who: Staff
+var _compact: bool
 var _status: Label
 ## Parures propres, sales et assiettes portées : icône et nombre, cachés à zéro.
 var _carried: Array[Control] = []
 var _chips: Array[Button] = []
 
 
-func _init(p_who: Staff) -> void:
+## `compact` : à quatre, les cartes perdent leur portrait pour tenir en largeur.
+func _init(p_who: Staff, compact: bool = false) -> void:
 	who = p_who
-	custom_minimum_size = Vector2(92, 42)
+	_compact = compact
+	custom_minimum_size = Vector2(69 if compact else 92, 42)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
 	add_child(row)
@@ -21,6 +24,7 @@ func _init(p_who: Staff) -> void:
 	portrait.texture = Sprites.frame(String(who.id), 0, Sprites.PERSON_SIZE)
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait.visible = not compact
 	row.add_child(portrait)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -32,6 +36,7 @@ func _init(p_who: Staff) -> void:
 	column.add_child(header)
 	var title := PixelTheme.label(who.name, Pal.GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.clip_text = compact
 	header.add_child(title)
 	for icon: String in ["icon_linen_clean", "icon_linen_dirty", "icon_plate", "icon_wrench"]:
 		_carried.append(PixelTheme.icon(icon))
@@ -40,7 +45,7 @@ func _init(p_who: Staff) -> void:
 		header.add_child(part)
 	_status = PixelTheme.label()
 	_status.clip_text = true
-	_status.custom_minimum_size = Vector2(67, 0)
+	_status.custom_minimum_size = Vector2(61 if compact else 67, 0)
 	column.add_child(_status)
 	var chips := HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 1)
@@ -57,11 +62,15 @@ func _init(p_who: Staff) -> void:
 func refresh(selected: bool) -> void:
 	add_theme_stylebox_override("panel", PixelTheme.box(Pal.PANEL, Pal.GOLD if selected else Pal.INK, 3, 2))
 	_status.text = who.status
+	queue_redraw()
 	var counts: Array[int] = [who.clean_linen, who.dirty_linen, who.plates, 1 if who.has_tools else 0]
 	for i in counts.size():
 		_carried[i * 2].visible = counts[i] > 0
 		_carried[i * 2 + 1].visible = counts[i] > 0
 		(_carried[i * 2 + 1] as Label).text = str(counts[i])
+		# À quatre, la place manque : une icône seule veut dire « un ».
+		if _compact and counts[i] == 1:
+			_carried[i * 2 + 1].visible = false
 	for i in _chips.size():
 		# Trois ordres tiennent dans la carte ; les suivants restent en file.
 		_chips[i].visible = i < who.queue.size() and i < 3
@@ -83,7 +92,18 @@ static func _order_label(order: Dictionary) -> String:
 		Staff.Task.REPAIR: return "Rép"
 		Staff.Task.WASHER: return "Lav"
 		Staff.Task.DRYER: return "Séc"
+		Staff.Task.BREAK: return "Caf"
 	return "Acc"
+
+
+## Barre de forme, au bas de la carte.
+func _draw() -> void:
+	var rules := GameState.sim.rules
+	var color := Pal.GREEN
+	if who.tired(rules):
+		color = Pal.RED if who.energy < rules.tired_below / 2.0 else Pal.ORANGE
+	draw_rect(Rect2(3, size.y - 4, size.x - 6, 2), Pal.INK)
+	draw_rect(Rect2(3, size.y - 4, roundf((size.x - 6) * who.energy / Staff.ENERGY_MAX), 2), color)
 
 
 func _gui_input(event: InputEvent) -> void:

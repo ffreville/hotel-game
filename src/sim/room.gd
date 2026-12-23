@@ -25,6 +25,8 @@ var incident: Incident = null
 var upgrades: Array[UpgradeData] = []
 ## La dernière nuit a été gâchée par un voisin bruyant.
 var bad_night: bool = false
+## Bonus laissé par un ménage soigné, pour le prochain client.
+var care: float = 0.0
 
 
 func _init(p_index: int, p_type: RoomTypeData) -> void:

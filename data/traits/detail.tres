@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="TraitData" format=3]
+
+[ext_resource type="Script" path="res://src/data/trait_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Souci du détail"
+description = "Chambres impeccables, mais ménage plus long."
+clean_time = 1.1
+clean_bonus = 5.0

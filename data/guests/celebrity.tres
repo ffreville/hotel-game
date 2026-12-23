@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="GuestTypeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/guest_type_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"celebrity"
+title = "Vedette"
+party_size = 1
+standing = 3
+budget = 200
+patience = 60.0
+noisy = true
+light_sleeper = true
+max_nights = 2
+spawn_weight = 1.1
+stars = 4

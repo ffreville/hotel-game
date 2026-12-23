@@ -18,3 +18,5 @@ extends Resource
 @export var light_sleeper: bool = false
 @export var max_nights: int = 2
 @export var spawn_weight: float = 1.0
+## Étoiles que l'hôtel doit avoir pour que ces clients viennent.
+@export_range(1, 5) var stars: int = 1

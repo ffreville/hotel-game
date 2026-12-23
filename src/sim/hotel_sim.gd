@@ -26,7 +26,6 @@ var guests: Array[Guest] = []
 var day: int = 1
 var minute: float = DAY_START
 var day_over: bool = false
-var finished: bool = false
 
 var money: int
 var reputation: float
@@ -37,6 +36,8 @@ var dryer: Machine = Machine.new()
 var restaurant: Restaurant = Restaurant.new()
 var incidents: Incidents
 var shop: Shop
+var team: Team
+var rating: Rating
 ## Un critique de guide fait partie des arrivées du jour. Son avis pèse lourd.
 var critic_today: bool = false
 
@@ -45,9 +46,12 @@ var serving: Guest = null
 
 var today: Dictionary = {}
 var totals: Dictionary = {"reviews": 0, "stars": 0, "lost": 0, "refused": 0}
+## Semaine en cours et semaine précédente : {"income", "net", "reviews", "stars", "lost"}.
+var week: Dictionary = _empty_week()
+var last_week: Dictionary = {}
 
 
-func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: Array[GuestTypeData], seed_value: int, incident_types: Array[IncidentData] = [], upgrade_types: Array[UpgradeData] = []) -> void:
+func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: Array[GuestTypeData], seed_value: int, incident_types: Array[IncidentData] = [], upgrade_types: Array[UpgradeData] = [], crew: Array[StaffData] = [], candidates: Array[StaffData] = [], star_levels: Array[StarData] = []) -> void:
 	# Copie : les achats modifient les règles de cette partie seulement.
 	rules = p_rules.duplicate()
 	shop = Shop.new(upgrade_types, room_types)
@@ -65,6 +69,10 @@ func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: 
 		Staff.new(&"housekeeper", "Lou", HotelMap.REST_SPOT),
 		Staff.new(&"cook", "Noé", HotelMap.COOK_REST),
 	]
+	for i in crew.size():
+		staff[i] = Staff.from_data(crew[i], staff[i].home)
+	team = Team.new(candidates, seed_value)
+	rating = Rating.new(star_levels)
 	_reset_today()
 
 
@@ -153,6 +161,7 @@ func refuse(guest: Guest) -> void:
 	if guest.state != Guest.State.LOBBY or guest.checking_out:
 		return
 	totals["refused"] += 1
+	today["refused"] += 1
 	reputation = maxf(0.0, reputation - 0.05)
 	_send_away(guest)
 
@@ -163,6 +172,8 @@ func order(who: Staff, task: Staff.Task, target: RefCounted = null) -> String:
 	if who.queue.size() >= Staff.QUEUE_MAX:
 		return "%s a déjà %d ordres." % [who.name, Staff.QUEUE_MAX]
 	var refusal := _refusal(task, target)
+	if task == Staff.Task.BREAK and who.energy > Staff.ENERGY_MAX - 5.0:
+		refusal = "%s est en pleine forme." % who.name
 	if refusal != "":
 		return refusal
 	if target != null:
@@ -308,9 +319,14 @@ func _step(dt: float) -> void:
 
 func _step_staff(s: Staff, dt: float) -> void:
 	if s.moving():
-		s.advance(dt / rules.minutes_per_tile)
+		s.advance(dt * s.speed(rules) / (rules.minutes_per_tile * s.character.walk_time))
+		_tire(s, dt)
 		return
 	if s.work_left > 0.0:
+		if s.on_break():
+			s.energy = minf(Staff.ENERGY_MAX, s.energy + minf(dt, s.work_left) * rules.break_energy / rules.break_minutes)
+		else:
+			_tire(s, dt)
 		s.work_left = maxf(0.0, s.work_left - dt)
 		var room := s.queue[0]["target"] as Room
 		if room != null:
@@ -350,6 +366,24 @@ func _step_staff(s: Staff, dt: float) -> void:
 			_step_repair(s, s.queue[0]["target"])
 		Staff.Task.CLEAR:
 			_step_clear(s, s.queue[0]["target"])
+		Staff.Task.BREAK:
+			_step_break(s)
+
+
+func _tire(s: Staff, dt: float) -> void:
+	var before := s.energy
+	s.energy = maxf(0.0, s.energy - dt * rules.fatigue_per_minute * s.character.fatigue)
+	if before >= rules.tired_below and s.tired(rules):
+		message.emit("%s fatigue et ralentit : une pause café ?" % s.name, true)
+
+
+## Une personne à la fois devant la machine à café.
+func _step_break(s: Staff) -> void:
+	if staff.any(func(o: Staff) -> bool: return o != s and o.on_break()):
+		s.status = "attend le café"
+	elif _go(s, HotelMap.COFFEE_SPOT, "va au café"):
+		s.facing = Vector2.DOWN
+		_work(s, rules.break_minutes, "fait une pause")
 
 
 ## Envoie l'employé vers une case. Vrai s'il y est déjà.
@@ -363,8 +397,8 @@ func _go(s: Staff, cell: Vector2i, status: String) -> bool:
 
 func _work(s: Staff, minutes: float, status: String) -> void:
 	s.status = status
-	s.work_left = minutes
-	s.work_total = minutes
+	s.work_left = s.duration(minutes, s.queue[0]["task"], rules)
+	s.work_total = s.work_left
 
 
 func _fail(s: Staff, text: String) -> void:
@@ -576,7 +610,9 @@ func _finish_work(s: Staff) -> void:
 			cue.emit(&"clean")
 			if room.state == Room.State.DIRTY:
 				room.state = Room.State.READY
+				room.care = s.character.clean_bonus
 			else:
+				room.guest.satisfaction += s.character.clean_bonus
 				room.needs_refresh = false
 				room.guest.satisfaction += rules.refresh_bonus
 				room.guest.note("chambre refaite chaque jour")
@@ -594,6 +630,7 @@ func _finish_work(s: Staff) -> void:
 			shelf += dryer.load_count
 			dryer.load_count = 0
 		Staff.Task.SERVE:
+			(s.queue[0]["target"] as Guest).satisfaction += s.character.desk_bonus
 			_finish_service(s.queue[0]["target"])
 		Staff.Task.COOK:
 			restaurant.plates += rules.plates_per_batch
@@ -631,6 +668,10 @@ func _check_in(g: Guest) -> void:
 	else:
 		g.satisfaction += rules.standing_bonus
 		g.note("chambre bien choisie")
+	if g.room.care > 0.0:
+		g.satisfaction += g.room.care
+		g.note("chambre impeccable")
+		g.room.care = 0.0
 	for u in g.room.upgrades:
 		g.satisfaction += u.satisfaction
 		if u.guest_note != "":
@@ -700,7 +741,7 @@ func _wait(g: Guest, dt: float) -> void:
 	if g.waited > rules.free_wait:
 		g.satisfaction -= rules.wait_penalty * dt
 		g.note("trop d'attente")
-	if g.waited < g.type.patience:
+	if g.waited < g.patience:
 		return
 	if g.checking_out:
 		message.emit("%s : clés jetées sur le comptoir !" % g.type.title, true)
@@ -775,6 +816,8 @@ func _leave_review(g: Guest) -> void:
 	reputation = lerpf(reputation, float(g.stars), rules.critic_weight if g.critic else 0.15)
 	totals["reviews"] += 1
 	totals["stars"] += g.stars
+	if g.stars >= 4:
+		rating.happy += 1
 	today["reviews"].append({"title": "CRITIQUE" if g.critic else g.type.title, "stars": g.stars, "notes": g.notes.duplicate()})
 	message.emit("%s : +%d €, %d étoile(s)" % ["C'était le critique" if g.critic else g.type.title, paid, g.stars], g.critic)
 	cue.emit(&"coin")
@@ -783,7 +826,7 @@ func _leave_review(g: Guest) -> void:
 # --- Jours et nuits ---------------------------------------------------------------
 
 func _reset_today() -> void:
-	today = {"income": 0, "laundry": 0, "lost": 0, "noise": 0, "food": 0, "repairs": 0, "fixed": 0, "meals": 0, "meals_missed": 0, "reviews": []}
+	today = {"income": 0, "laundry": 0, "lost": 0, "refused": 0, "noise": 0, "food": 0, "repairs": 0, "fixed": 0, "meals": 0, "meals_missed": 0, "costs": 0, "promoted": false, "reviews": []}
 
 
 ## Installe directement un client dans une chambre.
@@ -823,7 +866,7 @@ func _plan_day() -> void:
 		if type == null:
 			break
 		var g := Guest.new(type)
-		g.satisfaction = rules.base_satisfaction
+		_expect_more(g)
 		g.nights = rng.randi_range(1, type.max_nights)
 		g.nights_left = g.nights
 		g.arrival_minute = rng.randf_range(11.0 * 60.0, 18.5 * 60.0)
@@ -837,13 +880,21 @@ func _plan_day() -> void:
 		message.emit("Un critique incognito arrive aujourd'hui...", true)
 
 
+## Plus l'hôtel a d'étoiles, plus le client paie, et plus il est exigeant.
+func _expect_more(g: Guest) -> void:
+	var extra := rating.stars - 1
+	g.satisfaction = rules.base_satisfaction - rules.star_demands * extra
+	g.patience = g.type.patience * (1.0 - rules.star_hurry * extra)
+	g.extra_fee = star_fee()
+
+
 ## Tire un type de client et retire de `free` la plus petite chambre qui lui
 ## va : on ne fait jamais venir un groupe impossible à loger.
 func _pick_type(free: Array[Room]) -> GuestTypeData:
 	var options: Array[GuestTypeData] = []
 	var weights := PackedFloat32Array()
 	for type in guest_types:
-		if free.any(func(r: Room) -> bool: return r.type.capacity >= type.party_size):
+		if rating.unlocked(type.stars) and free.any(func(r: Room) -> bool: return r.type.capacity >= type.party_size):
 			options.append(type)
 			weights.append(type.spawn_weight)
 	if options.is_empty():
@@ -873,12 +924,11 @@ func _end_day() -> void:
 			g.note("voisins bruyants")
 			today["noise"] += 1
 			g.room.bad_night = true
-	# Dernier soir : les séjours en cours sont réglés avant le résultat final.
-	if day >= rules.days:
-		for g in guests:
-			_pay(g)
 	incidents.night(self)
-	money -= rules.daily_costs
+	today["costs"] = daily_costs()
+	money -= today["costs"]
+	_close_week()
+	today["promoted"] = rating.close_day(self)
 	for s in staff:
 		s.queue.clear()
 		s.work_left = 0.0
@@ -890,11 +940,51 @@ func _end_day() -> void:
 		s.has_tools = false
 		s.teleport(s.home)
 		s.status = ""
+		s.energy = minf(Staff.ENERGY_MAX, s.energy + rules.night_energy)
+		s.trained_tonight = false
 	for room in rooms:
 		room.worker = null
 		room.progress = 0.0
+	team.new_offers(self)
 	cue.emit(&"evening")
 	day_ended.emit(report())
+
+
+## Salaires, chambres construites et train de vie d'un hôtel étoilé.
+func daily_costs() -> int:
+	return rules.daily_costs + rules.star_upkeep * (rating.stars - 1) * rooms.size()
+
+
+## Supplément par nuit que rapportent les étoiles, pour les nouveaux clients.
+func star_fee() -> int:
+	return rules.star_fee * (rating.stars - 1)
+
+
+static func _empty_week() -> Dictionary:
+	return {"income": 0, "net": 0, "reviews": 0, "stars": 0, "lost": 0}
+
+
+func week_number() -> int:
+	@warning_ignore("integer_division")
+	return (day - 1) / rules.week_days + 1
+
+
+func week_over() -> bool:
+	return day_over and day % rules.week_days == 0
+
+
+## Ajoute la journée au bilan de la semaine.
+func _close_week() -> void:
+	week["income"] += today["income"]
+	week["net"] += _net()
+	week["lost"] += today["lost"]
+	for review: Dictionary in today["reviews"]:
+		week["reviews"] += 1
+		week["stars"] += review["stars"]
+
+
+func _net() -> int:
+	return today["income"] - today["costs"] - today["laundry"] - today["food"] - today["repairs"]
 
 
 func _put_to_bed(g: Guest) -> void:
@@ -929,22 +1019,20 @@ func _noisy_neighbour(room: Room) -> bool:
 func report() -> Dictionary:
 	var r := today.duplicate(true)
 	r["day"] = day
-	r["costs"] = rules.daily_costs
-	r["net"] = r["income"] - r["costs"] - r["laundry"] - r["food"] - r["repairs"]
+	r["net"] = _net()
 	r["broken"] = incidents.active.size()
 	r["money"] = money
 	r["open_bills"] = open_bills()
 	r["reputation"] = reputation
-	r["last"] = day >= rules.days
 	return r
 
 
 func start_next_day() -> void:
-	if not day_over or finished:
+	if not day_over:
 		return
-	if day >= rules.days:
-		finished = true
-		return
+	if week_over():
+		last_week = week
+		week = _empty_week()
 	day += 1
 	minute = DAY_START
 	day_over = false

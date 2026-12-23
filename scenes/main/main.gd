@@ -12,6 +12,10 @@ var shop: ShopPanel
 var selected_staff: Staff
 var selected_guest: Guest
 var _hovered: Variant = null
+## Écrans du soir encore à montrer, entre le bilan et la boutique.
+var _screens: Array[Callable] = []
+## La partie était en pause avant l'écran des objectifs.
+var _was_paused: bool = false
 
 
 func _ready() -> void:
@@ -30,29 +34,50 @@ func _ready() -> void:
 	hud.refuse_pressed.connect(_refuse_selected)
 	hud.level_pressed.connect(switch_level)
 	hud.sound_pressed.connect(sounds.toggle)
+	hud.goals_pressed.connect(_show_goals)
 	overlay = Overlay.new()
 	overlay.confirmed.connect(_on_overlay_confirmed)
+	overlay.restart_pressed.connect(_new_game)
 	add_child(overlay)
 	shop = ShopPanel.new()
 	shop.closed.connect(_next_day)
+	shop.changed.connect(GameState.save)
 	add_child(shop)
-	_new_game()
+	if _seed() < 0 and GameState.resume():
+		_attach()
+		overlay.show_resume(GameState.sim)
+	else:
+		_new_game()
+
+
+## Graine demandée avec `-- --seed=12`, ou -1.
+func _seed() -> int:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			return arg.get_slice("=", 1).to_int()
+	return -1
 
 
 func _new_game() -> void:
-	var seed_value := -1
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--seed="):
-			seed_value = arg.get_slice("=", 1).to_int()
+	# Une partie de test ne remplace pas celle du joueur.
+	if _seed() >= 0:
+		GameState.save_path = ""
+	GameState.new_game(_seed())
+	_attach()
+	overlay.show_intro()
+
+
+## Branche l'écran sur la partie qui vient de commencer ou d'être relue.
+func _attach() -> void:
 	selected_guest = null
 	_hovered = null
+	_was_paused = false
+	_screens.clear()
 	show_level(0)
-	GameState.new_game(seed_value)
 	selected_staff = GameState.sim.housekeeper()
 	GameState.sim.day_ended.connect(_on_day_ended)
 	GameState.sim.cue.connect(sounds.play)
 	hud.setup(GameState.sim)
-	overlay.show_intro(GameState.sim.rules.days)
 
 
 func _process(delta: float) -> void:
@@ -118,6 +143,8 @@ func _key(key: Key) -> void:
 			hud.set_speed(key - KEY_0)
 		KEY_E:
 			switch_level()
+		KEY_O:
+			_show_goals()
 		KEY_M:
 			sounds.toggle()
 		KEY_ESCAPE:
@@ -163,7 +190,7 @@ func _click(target: Variant) -> void:
 	elif target is StringName:
 		var incident := Hud.zone_incident(target)
 		var tasks := {&"desk": Staff.Task.DESK, &"shelf": Staff.Task.TAKE, &"bin": Staff.Task.DROP, &"tools": Staff.Task.TOOLS,
-			&"stove": Staff.Task.COOK, &"pass": Staff.Task.PLATES, &"washer": Staff.Task.WASHER, &"dryer": Staff.Task.DRYER}
+			&"stove": Staff.Task.COOK, &"pass": Staff.Task.PLATES, &"washer": Staff.Task.WASHER, &"dryer": Staff.Task.DRYER, &"coffee": Staff.Task.BREAK}
 		if incident != null:
 			error = sim.order(selected_staff, Staff.Task.REPAIR, incident)
 		elif target == &"stairs":
@@ -200,27 +227,44 @@ func _refuse_selected() -> void:
 
 func _on_day_ended(report: Dictionary) -> void:
 	selected_guest = null
+	GameState.save()
+	var sim := GameState.sim
+	_screens.clear()
+	if report["promoted"]:
+		_screens.append(overlay.show_star.bind(sim))
+	if sim.week_over():
+		_screens.append(overlay.show_week.bind(sim))
 	overlay.show_report(report)
+
+
+func _show_goals() -> void:
+	if _panel_open():
+		return
+	_was_paused = GameState.paused
+	GameState.paused = true
+	overlay.show_goals(GameState.sim)
 
 
 func _on_overlay_confirmed() -> void:
 	var sim := GameState.sim
-	if sim.finished:
-		_new_game()
+	if not _screens.is_empty():
+		(_screens.pop_front() as Callable).call()
 		return
-	if sim.shop.is_open(sim):
-		overlay.visible = false
+	GameState.playing = true
+	overlay.visible = false
+	if sim.day_over:
 		shop.open(sim)
 		return
-	if sim.day_over:
-		sim.start_next_day()
-		overlay.show_final(sim)
-		return
-	overlay.visible = false
-	GameState.paused = false
+	GameState.paused = _was_paused
+	_was_paused = false
+	GameState.save()
 
 
 func _next_day() -> void:
 	shop.visible = false
 	GameState.sim.start_next_day()
+	hud.show_team(GameState.sim)
+	if not GameState.sim.staff.has(selected_staff):
+		selected_staff = GameState.sim.housekeeper()
 	GameState.paused = false
+	GameState.save()

@@ -133,16 +133,6 @@ func test_bill_is_paid_at_checkout() -> void:
 	check_eq(sim.today["income"], 120, "et compté dans le bilan du jour")
 
 
-func test_last_evening_settles_open_bills() -> void:
-	var sim := _sim()
-	sim.day = sim.rules.days
-	sim._settle(Guest.new(_type()), sim.rooms[0])
-	var before := sim.money
-	sim._end_day()
-	check_eq(sim.open_bills(), 0, "plus aucune note en cours")
-	check_eq(sim.money, before + 120 - sim.rules.daily_costs, "séjours réglés le dernier soir")
-
-
 func test_cancelled_service_sends_guest_back() -> void:
 	var sim := _sim()
 	var g := _arrive(sim, _type())
@@ -269,7 +259,7 @@ func test_random_games_keep_invariants() -> void:
 		var total := sim.linen_total()
 		var rng := RandomNumberGenerator.new()
 		rng.seed = seed_value
-		while not sim.finished:
+		while sim.day < 8:
 			var who := sim.staff[rng.randi_range(0, 2)]
 			if rng.randf() < 0.3:
 				var task := rng.randi_range(0, 5) as Staff.Task
@@ -312,5 +302,4 @@ func test_random_games_keep_invariants() -> void:
 				if sim.shop.build(sim, rng.randi_range(6, 11), sim.shop.buildable[rng.randi_range(0, 3)]) == "":
 					total += 1
 				sim.start_next_day()
-		check_eq(sim.day, sim.rules.days, "partie terminée")
 		sim.dispose()
