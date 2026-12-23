@@ -105,6 +105,40 @@ func test_checkout_needs_a_click() -> void:
 	check_eq(sim.totals["reviews"], 1, "avis laissé")
 
 
+func test_bill_is_paid_at_checkout() -> void:
+	var sim := _sim()
+	var g := _arrive(sim, _type())
+	g.nights_left = 2
+	sim.assign(g, sim.rooms[0])
+	sim.order(sim.receptionist(), Staff.Task.SERVE, null, g)
+	sim.tick(40.0)
+	var before := sim.money
+	sim._end_day()
+	check_eq(sim.money, before - sim.rules.daily_costs, "rien n'est encaissé le soir")
+	check_eq(g.bill, 60, "une nuit sur la note")
+	sim.start_next_day()
+	sim._end_day()
+	check_eq(g.bill, 120, "deux nuits sur la note")
+	sim.start_next_day()
+	while g.state != Guest.State.LOBBY:
+		sim.tick(1.0)
+	before = sim.money
+	sim.order(sim.receptionist(), Staff.Task.SERVE, null, g)
+	sim.tick(30.0)
+	check_eq(sim.money, before + 120, "tout est payé au départ")
+	check_eq(sim.today["income"], 120, "et compté dans le bilan du jour")
+
+
+func test_last_evening_settles_open_bills() -> void:
+	var sim := _sim()
+	sim.day = sim.rules.days
+	sim._settle(Guest.new(_type()), sim.rooms[0])
+	var before := sim.money
+	sim._end_day()
+	check_eq(sim.open_bills(), 0, "plus aucune note en cours")
+	check_eq(sim.money, before + 120 - sim.rules.daily_costs, "séjours réglés le dernier soir")
+
+
 func test_cancelled_service_sends_guest_back() -> void:
 	var sim := _sim()
 	var g := _arrive(sim, _type())

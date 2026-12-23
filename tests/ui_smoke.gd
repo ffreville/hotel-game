@@ -1,16 +1,10 @@
-extends Node
+extends UiDriver
 ## Test de fumée de l'écran de jeu : vrais clics sur la vraie scène, et on
 ## vérifie que les ordres arrivent jusqu'à la simulation. Avec
 ## `-- --shots=<dossier>` (sans --headless), enregistre aussi des captures.
 
-var _failures: int = 0
-var _shots: String = ""
-
 
 func _ready() -> void:
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--shots="):
-			_shots = arg.get_slice("=", 1)
 	var main: Control = load("res://scenes/main/main.tscn").instantiate()
 	get_parent().add_child.call_deferred(main)
 	await _frames(3)
@@ -67,6 +61,12 @@ func _ready() -> void:
 	await _click(_room_point(target))
 	_check(g.room == target and main.selected_guest == null, "clic sur une chambre : attribution")
 
+	if target.state == Room.State.DIRTY:
+		# Souvent une famille : seule la 103 lui va, et elle n'est pas encore faite.
+		await _click_guest(g)
+		_check(not sim.receptionist().has_order(Staff.Task.SERVE, null, g), "%s : pas de clé pour la %d, encore sale" % [g.type.title, target.number])
+		await _key(KEY_ESCAPE)
+		target.state = Room.State.READY
 	await _shot("4_reserve")
 	await _click(g.pos * 16.0 + Vector2(8, Hud.TOP + 6))
 	_check(sim.receptionist().has_order(Staff.Task.SERVE, null, g), "second clic sur le client : remettre la clé")
@@ -94,62 +94,3 @@ func _ready() -> void:
 	_check(_overflow(hud).is_empty(), "rien ne dépasse de l'écran : %s" % [_overflow(hud)])
 	print("ui_smoke : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
-
-
-func _room_point(room: Room) -> Vector2:
-	return Vector2(room.origin * 16) + Vector2(12, 24 + Hud.TOP)
-
-
-func _overflow(root: Control) -> Array[String]:
-	var out: Array[String] = []
-	for c: Control in root.find_children("*", "Control", true, false):
-		if c.is_visible_in_tree() and not Rect2(0, 0, 480, 270).encloses(c.get_global_rect()):
-			out.append("%s %s" % [c, c.get_global_rect()])
-	return out
-
-
-func _check(condition: bool, what: String) -> void:
-	print("  %s  %s" % ["ok  " if condition else "ÉCHEC", what])
-	if not condition:
-		_failures += 1
-
-
-func _frames(count: int) -> void:
-	for i in count:
-		await get_tree().process_frame
-
-
-func _press(root: Node) -> void:
-	await _frames(2)
-	var buttons := root.find_children("*", "Button", true, false)
-	await _click((buttons[0] as Button).get_global_rect().get_center())
-	await _frames(2)
-
-
-func _shot(shot_name: String) -> void:
-	if _shots == "":
-		return
-	await _frames(3)
-	await RenderingServer.frame_post_draw
-	var img := get_viewport().get_texture().get_image()
-	img.resize(img.get_width() * 3, img.get_height() * 3, Image.INTERPOLATE_NEAREST)
-	img.save_png(_shots.path_join(shot_name + ".png"))
-
-
-func _key(key: Key) -> void:
-	var e := InputEventKey.new()
-	e.keycode = key
-	e.pressed = true
-	get_viewport().push_input(e)
-	await _frames(1)
-
-
-func _click(pos: Vector2) -> void:
-	for pressed: bool in [true, false]:
-		var e := InputEventMouseButton.new()
-		e.button_index = MOUSE_BUTTON_LEFT
-		e.pressed = pressed
-		e.position = pos
-		e.global_position = pos
-		get_viewport().push_input(e, true)
-		await _frames(1)

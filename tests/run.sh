@@ -20,7 +20,9 @@ run() {
 
 "$GODOT" --headless --path . --import >/dev/null 2>&1
 run --script res://tests/run_tests.gd
-run res://tests/ui_smoke.tscn --quit-after 3000
-# Sans cette ligne, le test s'est interrompu avant la fin.
-grep -q "ui_smoke : OK" "$log" || status=1
+for screen in ui_smoke ui_clients ui_cleaning; do
+	run "res://tests/$screen.tscn" --quit-after 3000
+	# Sans cette ligne, le test s'est interrompu avant la fin.
+	grep -q "$screen : OK" "$log" || status=1
+done
 exit $status
