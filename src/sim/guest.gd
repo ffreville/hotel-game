@@ -10,9 +10,13 @@ enum State {
 	IN_ROOM,
 	GOING_OUT,
 	OUT,
+	TO_TABLE,
+	AT_TABLE,
 	LEAVING,
 	GONE,
 }
+
+enum Meal { NONE, PLANNED, WAITING, EATING }
 
 var type: GuestTypeData
 var state: State = State.EXPECTED
@@ -30,6 +34,14 @@ var spot: int = -1
 var out_minute: float = -1.0
 var back_minute: float = -1.0
 var checkout_minute: float = -1.0
+## Prochain repas de la journée, ou celui en cours.
+var meal: Meal = Meal.NONE
+var meal_is_dinner: bool = false
+var meal_in_room: bool = false
+var meal_minute: float = 0.0
+var meal_waited: float = 0.0
+var meal_left: float = 0.0
+var table: DiningTable = null
 var stars: int = 0
 ## Raisons qui ont marqué le séjour, pour l'avis.
 var notes: Array[String] = []

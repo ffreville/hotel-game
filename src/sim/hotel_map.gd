@@ -1,7 +1,7 @@
 class_name HotelMap
 extends RefCounted
 ## Plan fixe du prototype (30 × 13 cases) et recherche de chemin.
-## # mur   . hall   _ couloir   , chambre   : service
+## # mur   . hall   r restaurant   _ couloir   , chambre   : service
 ## - porte de chambre   + porte de service   = entrée
 
 const SIZE: Vector2i = Vector2i(30, 13)
@@ -14,10 +14,10 @@ const PLAN: Array[String] = [
 	"#.......______________#::::::#",
 	"=.......______________+::::::#",
 	"#.......______________#::::::#",
-	"#......#-####-####-####::::::#",
-	"#......#,,,,#,,,,#,,,,#::::::#",
-	"#......#,,,,#,,,,#,,,,#::::::#",
-	"#......#,,,,#,,,,#,,,,#::::::#",
+	"#rrrrrr#-####-####-####::::::#",
+	"#rrrrrr#,,,,#,,,,#,,,,#::::::#",
+	"#rrrrrr#,,,,#,,,,#,,,,#::::::#",
+	"#rrrrrr#,,,,#,,,,#,,,,#::::::#",
 	"##############################",
 ]
 
@@ -31,29 +31,34 @@ const DRYER_SPOT: Vector2i = Vector2i(28, 2)
 const BIN_SPOT: Vector2i = Vector2i(27, 10)
 const REST_SPOT: Vector2i = Vector2i(25, 7)
 const LOBBY_SPOTS: Array[Vector2i] = [
-	Vector2i(2, 8), Vector2i(4, 8), Vector2i(6, 8), Vector2i(2, 10),
-	Vector2i(4, 10), Vector2i(6, 10), Vector2i(1, 5), Vector2i(6, 5),
+	Vector2i(2, 7), Vector2i(4, 7), Vector2i(6, 7), Vector2i(2, 5),
+	Vector2i(6, 5), Vector2i(7, 6), Vector2i(4, 6), Vector2i(2, 3),
 ]
+const TABLES: Array[Vector2i] = [Vector2i(1, 9), Vector2i(4, 9), Vector2i(1, 11), Vector2i(4, 11)]
+const STOVE_SPOT: Vector2i = Vector2i(24, 10)
+const PASS_SPOT: Vector2i = Vector2i(25, 10)
+const COOK_REST: Vector2i = Vector2i(24, 9)
 
 ## Meubles hors chambres : sprite, case, taille en cases.
 const FURNITURE: Array[Dictionary] = [
 	{"sprite": "desk", "rect": Rect2i(3, 3, 3, 1)},
 	{"sprite": "plant", "rect": Rect2i(1, 1, 1, 1)},
 	{"sprite": "plant", "rect": Rect2i(6, 1, 1, 1)},
-	{"sprite": "plant", "rect": Rect2i(1, 11, 1, 1)},
-	{"sprite": "plant", "rect": Rect2i(6, 11, 1, 1)},
-	{"sprite": "sofa", "rect": Rect2i(3, 11, 2, 1)},
 	{"sprite": "shelf", "rect": Rect2i(23, 1, 2, 1)},
 	{"sprite": "washer", "rect": Rect2i(26, 1, 1, 1)},
 	{"sprite": "dryer", "rect": Rect2i(28, 1, 1, 1)},
 	{"sprite": "bin", "rect": Rect2i(27, 11, 1, 1)},
-	{"sprite": "table", "rect": Rect2i(23, 10, 2, 1)},
+	{"sprite": "fridge", "rect": Rect2i(23, 11, 1, 1)},
+	{"sprite": "stove", "rect": Rect2i(24, 11, 1, 1)},
+	{"sprite": "counter", "rect": Rect2i(25, 11, 1, 1)},
 ]
 
 ## Zones cliquables du service et de l'accueil.
 const CLICK_ZONES: Dictionary = {
 	&"desk": Rect2i(3, 2, 3, 2),
 	&"shelf": Rect2i(23, 0, 2, 2),
+	&"stove": Rect2i(24, 11, 1, 1),
+	&"pass": Rect2i(25, 11, 1, 1),
 	&"bin": Rect2i(27, 11, 1, 1),
 	&"washer": Rect2i(26, 0, 1, 2),
 	&"dryer": Rect2i(28, 0, 1, 2),
@@ -73,6 +78,8 @@ func _init(rooms: Array[Room]) -> void:
 				_astar.set_point_solid(Vector2i(x, y))
 	for item in FURNITURE:
 		_astar.fill_solid_region(item["rect"])
+	for cell in TABLES:
+		_astar.set_point_solid(cell)
 	for room in rooms:
 		for item in room.furniture():
 			_astar.fill_solid_region(item["rect"])

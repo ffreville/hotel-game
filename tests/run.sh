@@ -1,28 +1,35 @@
 #!/usr/bin/env bash
-# Lance les tests headless. Échoue aussi si Godot affiche une erreur de script,
-# car une erreur d'exécution GDScript ne fait pas échouer le test toute seule.
+# Lance les tests headless : la simulation et les parcours d'écran, en
+# parallèle. Échoue aussi si Godot affiche une erreur de script, car une
+# erreur d'exécution GDScript ne fait pas échouer le test toute seule.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
-status=0
-
-log="$(mktemp)"
-trap 'rm -f "$log"' EXIT
-
-run() {
-	"$GODOT" --headless --path . "$@" >"$log" 2>&1 || status=1
-	cat "$log"
-	if grep -qE "SCRIPT ERROR|Parse Error|Failed to load script" "$log"; then
-		echo "Erreurs de script détectées."
-		status=1
-	fi
-}
+logs="$(mktemp -d)"
+trap 'rm -rf "$logs"' EXIT
+screens="ui_smoke ui_clients ui_cleaning ui_meals"
 
 "$GODOT" --headless --path . --import >/dev/null 2>&1
-run --script res://tests/run_tests.gd
-for screen in ui_smoke ui_clients ui_cleaning; do
-	run "res://tests/$screen.tscn" --quit-after 3000
-	# Sans cette ligne, le test s'est interrompu avant la fin.
-	grep -q "$screen : OK" "$log" || status=1
+
+pids=()
+"$GODOT" --headless --path . --script res://tests/run_tests.gd >"$logs/sim" 2>&1 &
+pids+=($!)
+for screen in $screens; do
+	"$GODOT" --headless --path . "res://tests/$screen.tscn" --quit-after 3000 >"$logs/$screen" 2>&1 &
+	pids+=($!)
 done
+
+status=0
+for pid in "${pids[@]}"; do
+	wait "$pid" || status=1
+done
+cat "$logs"/*
+for screen in $screens; do
+	# Sans cette ligne, le test s'est interrompu avant la fin.
+	grep -q "$screen : OK" "$logs/$screen" || { echo "$screen : pas terminé ou en échec."; status=1; }
+done
+if grep -qE "SCRIPT ERROR|Parse Error|Failed to load script" "$logs"/*; then
+	echo "Erreurs de script détectées."
+	status=1
+fi
 exit $status

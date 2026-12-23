@@ -14,7 +14,7 @@ func _init() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(300, 0)
+	panel.custom_minimum_size = Vector2(330, 0)
 	center.add_child(panel)
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 3)
@@ -34,7 +34,7 @@ func _open(title: String) -> void:
 func _line(text: String, color_: Color = Pal.PAPER) -> void:
 	var l := PixelTheme.label(text, color_)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(284, 0)
+	l.custom_minimum_size = Vector2(314, 0)
 	_box.add_child(l)
 
 
@@ -46,11 +46,12 @@ func _confirm(text: String) -> void:
 
 func show_intro(days: int) -> void:
 	_open("Complet ce soir")
-	_line("Tiens l'hôtel %d jours. Rien ne se fait sans toi : choisis Camille ou Lou (Tab), puis clique." % days)
+	_line("Tiens l'hôtel %d jours. Rien ne se fait sans toi : choisis un employé (Tab), puis clique." % days)
 	_line("ARRIVÉE : clique le client, puis une chambre. Quand son numéro est doré, reclique le client pour lui remettre la clé.")
 	_line("DÉPART : clique le client à la pièce d'or pour l'encaisser.")
 	_line("MÉNAGE : clique l'étagère pour prendre des draps, la chambre à faire, puis le bac pour déposer le linge sale.")
 	_line("LINGE : clique le lave-linge pour laver, encore pour passer au sèche-linge, puis le sèche-linge pour ranger.")
+	_line("REPAS : clique le fourneau, puis le passe pour prendre les assiettes, puis le client à table ou sa chambre s'il a sonné. Clique une table sale pour la débarrasser.")
 	_line("Les ordres s'ajoutent à la file. Clique un ordre pour l'annuler.")
 	_line("Espace : pause. 1, 2, 3 : vitesse. Clic droit sur un client : changer sa chambre.", Pal.PAPER_DARK)
 	_confirm("Ouvrir l'hôtel")
@@ -58,7 +59,8 @@ func show_intro(days: int) -> void:
 
 func show_report(r: Dictionary) -> void:
 	_open("Bilan du jour %d" % r["day"])
-	_line("Séjours encaissés : %d €    Charges : -%d €    Lessive : -%d €" % [r["income"], r["costs"], r["laundry"]])
+	_line("Séjours encaissés : %d €    Charges : -%d €    Lessive : -%d €    Cuisine : -%d €" % [r["income"], r["costs"], r["laundry"], r["food"]])
+	_line("Repas servis : %d    Ratés : %d" % [r["meals"], r["meals_missed"]], Pal.ORANGE if r["meals_missed"] > 0 else Pal.PAPER)
 	_line("Résultat : %+d €    En caisse : %d €" % [r["net"], r["money"]], Pal.GREEN if r["net"] >= 0 else Pal.RED)
 	if r["open_bills"] > 0:
 		_line("À encaisser aux prochains départs : %d €" % r["open_bills"], Pal.PAPER_DARK)
@@ -67,7 +69,7 @@ func show_report(r: Dictionary) -> void:
 	if r["noise"] > 0:
 		_line("Nuits gâchées par le bruit : %d" % r["noise"], Pal.ORANGE)
 	var reviews: Array = r["reviews"]
-	for review: Dictionary in reviews.slice(0, 6):
+	for review: Dictionary in reviews.slice(0, 5):
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 0)
 		for i in 5:

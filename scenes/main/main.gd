@@ -93,7 +93,12 @@ func _click(target: Variant) -> void:
 	var error := ""
 	if target is Guest:
 		var g := target as Guest
-		if g.state != Guest.State.LOBBY:
+		if Restaurant.can_be_fed(g):
+			selected_guest = null
+			error = sim.order(selected_staff, Staff.Task.FEED, null, g)
+		elif g.state == Guest.State.AT_TABLE:
+			error = "Ce client est en train de manger."
+		elif g.state != Guest.State.LOBBY:
 			error = "Ce client est déjà au comptoir."
 		elif g != selected_guest and sim.can_be_served(g):
 			selected_guest = null
@@ -107,10 +112,15 @@ func _click(target: Variant) -> void:
 			error = sim.assign(selected_guest, target as Room)
 			if error == "":
 				selected_guest = null
+		elif (target as Room).guest != null and Restaurant.can_be_fed((target as Room).guest) and (target as Room).guest.meal_in_room:
+			error = sim.order(selected_staff, Staff.Task.FEED, null, (target as Room).guest)
 		else:
 			error = sim.order(selected_staff, Staff.Task.CLEAN, target as Room)
+	elif target is DiningTable:
+		error = sim.order(selected_staff, Staff.Task.CLEAR, null, null, target as DiningTable)
 	elif target is StringName:
-		var tasks := {&"desk": Staff.Task.DESK, &"shelf": Staff.Task.TAKE, &"bin": Staff.Task.DROP, &"washer": Staff.Task.WASHER, &"dryer": Staff.Task.DRYER}
+		var tasks := {&"desk": Staff.Task.DESK, &"shelf": Staff.Task.TAKE, &"bin": Staff.Task.DROP,
+			&"stove": Staff.Task.COOK, &"pass": Staff.Task.PLATES, &"washer": Staff.Task.WASHER, &"dryer": Staff.Task.DRYER}
 		error = sim.order(selected_staff, tasks[target])
 	else:
 		selected_guest = null

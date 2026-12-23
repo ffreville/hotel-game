@@ -6,14 +6,14 @@ signal picked(who: Staff)
 
 var who: Staff
 var _status: Label
-## Parures propres et sales portées : icône et nombre, cachés à zéro.
+## Parures propres, sales et assiettes portées : icône et nombre, cachés à zéro.
 var _carried: Array[Control] = []
 var _chips: Array[Button] = []
 
 
 func _init(p_who: Staff) -> void:
 	who = p_who
-	custom_minimum_size = Vector2(106, 42)
+	custom_minimum_size = Vector2(92, 42)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
 	add_child(row)
@@ -28,19 +28,19 @@ func _init(p_who: Staff) -> void:
 	row.add_child(column)
 	var header := HBoxContainer.new()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_theme_constant_override("separation", 2)
+	header.add_theme_constant_override("separation", 1)
 	column.add_child(header)
 	var title := PixelTheme.label(who.name, Pal.GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	for icon: String in ["icon_linen_clean", "icon_linen_dirty"]:
+	for icon: String in ["icon_linen_clean", "icon_linen_dirty", "icon_plate"]:
 		_carried.append(PixelTheme.icon(icon))
 		_carried.append(PixelTheme.label())
 	for part in _carried:
 		header.add_child(part)
 	_status = PixelTheme.label()
 	_status.clip_text = true
-	_status.custom_minimum_size = Vector2(80, 0)
+	_status.custom_minimum_size = Vector2(67, 0)
 	column.add_child(_status)
 	var chips := HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 1)
@@ -57,14 +57,14 @@ func _init(p_who: Staff) -> void:
 func refresh(selected: bool) -> void:
 	add_theme_stylebox_override("panel", PixelTheme.box(Pal.PANEL, Pal.GOLD if selected else Pal.INK, 3, 2))
 	_status.text = who.status
-	var counts: Array[int] = [who.clean_linen, who.dirty_linen]
+	var counts: Array[int] = [who.clean_linen, who.dirty_linen, who.plates]
 	for i in counts.size():
 		_carried[i * 2].visible = counts[i] > 0
 		_carried[i * 2 + 1].visible = counts[i] > 0
 		(_carried[i * 2 + 1] as Label).text = str(counts[i])
 	for i in _chips.size():
-		# Quatre ordres tiennent dans la carte ; les suivants restent en file.
-		_chips[i].visible = i < who.queue.size() and i < 4
+		# Trois ordres tiennent dans la carte ; les suivants restent en file.
+		_chips[i].visible = i < who.queue.size() and i < 3
 		if _chips[i].visible:
 			_chips[i].text = _order_label(who.queue[i])
 
@@ -75,6 +75,10 @@ static func _order_label(order: Dictionary) -> String:
 		Staff.Task.TAKE: return "Dra"
 		Staff.Task.DROP: return "Bac"
 		Staff.Task.SERVE: return "Cli"
+		Staff.Task.COOK: return "Cui"
+		Staff.Task.PLATES: return "Pla"
+		Staff.Task.FEED: return "Ser"
+		Staff.Task.CLEAR: return "Tab"
 		Staff.Task.WASHER: return "Lav"
 		Staff.Task.DRYER: return "Séc"
 	return "Acc"

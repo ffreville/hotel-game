@@ -17,14 +17,15 @@ func _initialize() -> void:
 		"passif": _bot_passive,
 		"sans lessive": _bot_no_laundry,
 		"chambres au hasard": _bot_random_rooms,
+		"sans cuisine": _bot_no_kitchen,
 		"soigneux": _bot_careful,
 		"soigneux à deux": _bot_team,
 	}
 	if args.size() > 1:
 		bots = {args[1]: bots[args[1]]}
-	print("%-20s %8s %8s %8s %8s %8s %8s" % ["bot", "argent", "étoiles", "réput.", "perdus", "avis", "bruit"])
+	print("%-20s %8s %8s %8s %8s %8s %8s %8s %8s" % ["bot", "argent", "étoiles", "réput.", "perdus", "avis", "bruit", "repas", "ratés"])
 	for bot_name: String in bots:
-		var sum := {"money": 0.0, "stars": 0.0, "rep": 0.0, "lost": 0.0, "reviews": 0.0, "noise": 0.0}
+		var sum := {"money": 0.0, "stars": 0.0, "rep": 0.0, "lost": 0.0, "reviews": 0.0, "noise": 0.0, "meals": 0.0, "missed": 0.0}
 		for seed_value in games:
 			var sim := Catalog.new_sim(seed_value + 1)
 			while not sim.finished:
@@ -32,6 +33,8 @@ func _initialize() -> void:
 				sim.tick(DECISION_STEP)
 				if sim.day_over:
 					sum["noise"] += sim.today["noise"]
+					sum["meals"] += sim.today["meals"]
+					sum["missed"] += sim.today["meals_missed"]
 					sim.start_next_day()
 			sum["money"] += sim.money
 			sum["stars"] += sim.average_stars()
@@ -40,9 +43,9 @@ func _initialize() -> void:
 			sum["reviews"] += sim.totals["reviews"]
 			sim.dispose()
 		var n := float(games)
-		print("%-20s %8.0f %8.2f %8.2f %8.1f %8.1f %8.1f" % [
+		print("%-20s %8.0f %8.2f %8.2f %8.1f %8.1f %8.1f %8.1f %8.1f" % [
 			bot_name, sum["money"] / n, sum["stars"] / n, sum["rep"] / n,
-			sum["lost"] / n, sum["reviews"] / n, sum["noise"] / n])
+			sum["lost"] / n, sum["reviews"] / n, sum["noise"] / n, sum["meals"] / n, sum["missed"] / n])
 	quit(0)
 
 
@@ -61,11 +64,17 @@ func _bot_no_laundry(sim: HotelSim) -> void:
 func _bot_random_rooms(sim: HotelSim) -> void:
 	_serve(sim)
 	_assign(sim, false)
+	_kitchen(sim, sim.cook())
 	_laundry(sim, sim.housekeeper())
 	_clean(sim, sim.housekeeper())
 
 
 func _bot_careful(sim: HotelSim) -> void:
+	_bot_no_kitchen(sim)
+	_kitchen(sim, sim.cook())
+
+
+func _bot_no_kitchen(sim: HotelSim) -> void:
 	_serve(sim)
 	_assign(sim, true)
 	_laundry(sim, sim.housekeeper())
@@ -85,6 +94,28 @@ func _serve(sim: HotelSim) -> void:
 	for g in sim.guests:
 		if sim.can_be_served(g):
 			sim.order(sim.receptionist(), Staff.Task.SERVE, null, g)
+
+
+## Noé cuisine un peu d'avance, sert, puis débarrasse.
+func _kitchen(sim: HotelSim, who: Staff) -> void:
+	if not who.queue.is_empty():
+		return
+	var hungry := sim.guests.filter(Restaurant.can_be_fed)
+	hungry.sort_custom(func(a: Guest, b: Guest) -> bool: return a.meal_waited > b.meal_waited)
+	if who.plates > 0 and not hungry.is_empty():
+		sim.order(who, Staff.Task.FEED, null, hungry[0])
+		return
+	var soon := sim.guests.filter(func(g: Guest) -> bool:
+		return g.meal == Guest.Meal.WAITING or (g.meal == Guest.Meal.PLANNED and g.meal_minute < sim.minute + 30.0)).size()
+	if who.plates == 0 and sim.restaurant.plates > 0 and not hungry.is_empty():
+		sim.order(who, Staff.Task.PLATES)
+	elif sim.restaurant.plates + who.plates < soon:
+		sim.order(who, Staff.Task.COOK)
+	else:
+		for table in sim.restaurant.tables:
+			if table.dirty:
+				sim.order(who, Staff.Task.CLEAR, null, null, table)
+				return
 
 
 func _assign(sim: HotelSim, careful: bool) -> void:

@@ -61,6 +61,9 @@ const ICONS: Dictionary = {
 	"icon_star_empty": ["....oo....", "...ommo...", "...ommo...", "ooommmmooo", "ommmmmmmmo", ".ommmmmmo.", "..ommmmo..", ".ommoommo.", ".omo..omo.", ".oo....oo."],
 	"icon_coin": ["...oooo...", "..oyyyyo..", ".oywyyyyo.", "oywyooyyyo", "oyyoyyyyyo", "oyyoyyyyyo", "oyyyooyyyo", ".oyyyyyyo.", "..oyyyyo..", "...oooo..."],
 	"icon_clock": ["...oooo...", "..owwwwo..", ".owwowwwo.", "owwwowwwwo", "owwwowwwwo", "owwwooowwo", "owwwwwwwwo", ".owwwwwwo.", "..owwwwo..", "...oooo..."],
+	"icon_plate": ["..........", "....oo....", "...oyyo...", "..oyyyyo..", ".oyywyyyo.", ".oyyyyyyo.", "oooooooooo", "owwwwwwwwo", ".oooooooo.", ".........."],
+	"icon_dishes": ["..........", "..........", "..oooooo..", ".owwnnwwo.", "..oooooo..", ".owwwwwwo.", "..oooooo..", ".owwwwwwo.", "..oooooo..", ".........."],
+	"icon_bell": ["....oo....", "...oyyo...", "..oyyyyo..", "..oyyyyo..", ".oywyyyyo.", ".oyyyyyyo.", "oyyyyyyyyo", "oooooooooo", "....oo....", ".........."],
 	"icon_question": ["..........", "...oooo...", "..orrrro..", "..oroorro.", "...o.orro.", "....orro..", "....oro...", "....ooo...", "....oro...", "....ooo..."],
 	"icon_noise": ["....oo...r", "...owo..r.", "oooowo.r..", "owwwwo....", "owwwwo.rrr", "owwwwo....", "oooowo.r..", "...owo..r.", "....oo...r", ".........."],
 	"icon_light_sleep": ["...ooo....", "..obbo....", ".obbo.....", "obbbo.....", "obbbo.....", "obbbbo..oo", ".obbbboobo", ".obbbbbbo.", "..obbbbo..", "...oooo..."],
@@ -185,11 +188,11 @@ func _tiles() -> void:
 	for y: int in [4, 7, 10]:
 		_rect(mat, 2, y, 12, 1, Color("7bab70"))
 	_save(mat, "entrance")
-	var rug := _new(80, 48, Color("a8434a"))
-	_rect(rug, 2, 2, 76, 44, Color("f2b84b"))
-	_rect(rug, 3, 3, 74, 42, Color("bd5b4d"))
-	_rect(rug, 30, 14, 20, 20, Color("c9714f"))
-	_save(rug, "rug")
+	# Restaurant : carreaux bordeaux et crème.
+	var dining := _new(16, 16, Color("efe0c0"))
+	_rect(dining, 0, 0, 8, 8, Color("b9656a"))
+	_rect(dining, 8, 8, 8, 8, Color("b9656a"))
+	_save(dining, "floor_restaurant")
 
 
 func _furniture() -> void:
@@ -214,12 +217,36 @@ func _furniture() -> void:
 	_box(plant, 4, 14, 8, 9, Color("c9714f"))
 	_save(plant, "plant")
 
-	var sofa := _new(32, 20)
-	_box(sofa, 0, 2, 32, 17, Color("4f7f8f"))
-	_rect(sofa, 4, 9, 24, 7, Color("6fa8b8"))
-	_rect(sofa, 15, 9, 1, 7, Color("4f7f8f"))
-	_rect(sofa, 1, 3, 30, 2, Color("6595a5"))
-	_save(sofa, "sofa")
+	# Table du restaurant : mise, puis à débarrasser.
+	var dining := _new(32, 20)
+	for i in 2:
+		_box(dining, i * 16, 2, 16, 13, Color("fff8e7"))
+		_rect(dining, i * 16 + 1, 12, 14, 2, Color("cdb592"))
+		_rect(dining, i * 16 + 7, 15, 2, 5, INK)
+	_box(dining, 6, 4, 4, 5, Color("6fb868"))
+	_box(dining, 18, 4, 7, 6, Color.WHITE, Color("9a8c98"))
+	_rect(dining, 20, 6, 3, 2, Color("a98f6a"))
+	_box(dining, 26, 5, 4, 5, Color("8ec3dd"))
+	_save(dining, "dining_table")
+
+	var fridge := _new(16, 26)
+	_box(fridge, 0, 0, 16, 26, Color("d3dde1"))
+	_rect(fridge, 1, 9, 14, 1, INK)
+	_rect(fridge, 12, 4, 1, 4, INK)
+	_rect(fridge, 12, 12, 1, 6, INK)
+	_save(fridge, "fridge")
+
+	var stove := _new(16, 20)
+	_box(stove, 0, 2, 16, 18, Color("5c7583"))
+	_rect(stove, 1, 3, 14, 6, Color("3b2c3f"))
+	_box(stove, 3, 0, 10, 7, Color("c3d1d6"))
+	_box(stove, 3, 11, 10, 7, Color("e8873a"))
+	_save(stove, "stove")
+
+	var counter := _new(16, 20)
+	_box(counter, 0, 4, 16, 16, Color("9db1ba"))
+	_rect(counter, 1, 5, 14, 5, Color("eef4f5"))
+	_save(counter, "counter")
 
 	var shelf := _new(32, 28)
 	_box(shelf, 0, 0, 32, 27, Color("d3dde1"))
@@ -243,13 +270,6 @@ func _furniture() -> void:
 	for x: int in [4, 8, 12]:
 		_rect(bin, x, 10, 1, 8, Color("5c7583"))
 	_save(bin, "bin")
-
-	var table := _new(32, 20)
-	_box(table, 0, 3, 32, 11, Color("d3dde1"))
-	_rect(table, 2, 14, 2, 5, INK)
-	_rect(table, 28, 14, 2, 5, INK)
-	_box(table, 7, 3, 6, 6, Color("d9484f"))
-	_save(table, "table")
 
 	var wardrobe := _new(16, 26)
 	_box(wardrobe, 0, 0, 16, 26, wood)
@@ -294,6 +314,7 @@ func _bed(sprite_name: String, w: int, blanket: Color, frame: Color) -> void:
 func _characters() -> void:
 	_person("receptionist", {"h": "5a3825", "t": "a8434a", "T": "83323b", "a": "f2b84b", "p": "3b2c3f"})
 	_person("housekeeper", {"h": "c9714f", "t": "4f7f8f", "T": "3c6473", "a": "fff8e7", "p": "4f7f8f"}, "fff8e7", true)
+	_person("cook", {"h": "3a2a22", "t": "fff8e7", "T": "d8ccb4", "a": "d9484f", "p": "5c7583"}, "fff8e7")
 	_person("salesman", {"h": "2f2a3a", "t": "6b7280", "T": "505664", "a": "d9484f", "p": "505664"})
 	_person("trucker", {"h": "7a4a2c", "t": "d9484f", "T": "a8343c", "a": "a8343c", "p": "4a5f8f"}, "e8873a")
 	_person("newlyweds_0", {"h": "e8c36a", "t": "fff8e7", "T": "d8ccb4", "a": "f5b6c0", "p": "fff8e7"}, "", true)

@@ -11,12 +11,12 @@ func _draw() -> void:
 			var at := Vector2(x, y) * TILE
 			for sprite_name in _sprites_for(Vector2i(x, y)):
 				draw_texture(Sprites.texture(sprite_name), at)
-	draw_texture(Sprites.texture("rug"), Vector2(1.5, 8) * TILE)
 
 
 func _sprites_for(cell: Vector2i) -> Array[String]:
 	match HotelMap.tile(cell):
 		".": return ["floor_lobby"]
+		"r": return ["floor_restaurant"]
 		"_": return ["floor_corridor"]
 		",": return ["floor_room"]
 		":": return ["floor_service"]

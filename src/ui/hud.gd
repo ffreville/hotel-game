@@ -13,6 +13,7 @@ var _money: Label
 var _stars: Label
 var _clean: Label
 var _dirty: Label
+var _plates: Label
 var _machines: Label
 var _speed_buttons: Array[Button] = []
 var _cards: Array[StaffCard] = []
@@ -53,8 +54,9 @@ func _build_top() -> void:
 	_clock = _stat(row, "icon_clock", 66)
 	_money = _stat(row, "icon_coin", 34)
 	_stars = _stat(row, "icon_star", 20)
-	_clean = _stat(row, "icon_linen_clean", 40)
-	_dirty = _stat(row, "icon_linen_dirty", 32)
+	_clean = _stat(row, "icon_linen_clean", 10)
+	_dirty = _stat(row, "icon_linen_dirty", 10)
+	_plates = _stat(row, "icon_plate", 10)
 	_machines = PixelTheme.label()
 	_machines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_machines.clip_text = true
@@ -90,23 +92,25 @@ func _build_bottom() -> void:
 	add_child(_cards_box)
 
 	var info := PanelContainer.new()
-	info.add_theme_stylebox_override("panel", PixelTheme.box(Pal.PANEL, Pal.INK, 5, 2))
-	info.position = Vector2(216, BOTTOM_Y + 1)
-	info.size = Vector2(263, 42)
+	info.add_theme_stylebox_override("panel", PixelTheme.box(Pal.PANEL, Pal.INK, 4, 2))
+	info.position = Vector2(280, BOTTOM_Y + 1)
+	info.size = Vector2(199, 42)
 	add_child(info)
-	var row := HBoxContainer.new()
-	info.add_child(row)
 	var column := VBoxContainer.new()
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 0)
-	row.add_child(column)
+	info.add_child(column)
 	_info_title = PixelTheme.label("", Pal.GOLD)
+	_info_title.clip_text = true
 	column.add_child(_info_title)
+	var row := HBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(row)
 	_info_text = PixelTheme.label()
 	_info_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info_text.max_lines_visible = 3
-	_info_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(_info_text)
+	_info_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_info_text.size_flags_vertical = Control.SIZE_FILL
+	row.add_child(_info_text)
 	_refuse = PixelTheme.button("Refuser", refuse_pressed.emit)
 	_refuse.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_refuse)
@@ -157,9 +161,10 @@ func refresh(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovere
 	_gain_left -= delta
 	_money.add_theme_color_override("font_color", Pal.RED if sim.money < 0 else (Pal.GREEN if _gain_left > 0.0 else Pal.PAPER))
 	_stars.text = "%.1f" % sim.reputation
-	_clean.text = "%d propres" % sim.shelf
+	_clean.text = str(sim.shelf)
 	_clean.add_theme_color_override("font_color", Pal.RED if sim.shelf == 0 else Pal.PAPER)
-	_dirty.text = "%d sales" % sim.dirty_bin
+	_dirty.text = str(sim.dirty_bin)
+	_plates.text = str(sim.restaurant.plates)
 	_machines.text = "Lave : %s  Sèche : %s" % [machine_text(sim.washer), machine_text(sim.dryer)]
 	var active := 0 if GameState.paused else [1.0, 2.0, 4.0].find(GameState.speed) + 1
 	for i in _speed_buttons.size():
@@ -183,8 +188,10 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 		_guest_info(hovered as Guest, hovered == selected_guest, selected_staff)
 	elif hovered is Staff:
 		_info_title.text = (hovered as Staff).name
-		_info_text.text = "Porte %d parure(s) propre(s) et %d sale(s).\nClique pour lui donner des ordres." % [
-			(hovered as Staff).clean_linen, (hovered as Staff).dirty_linen]
+		_info_text.text = "Porte %d propre(s), %d sale(s), %d assiette(s).\nClique pour lui donner des ordres." % [
+			(hovered as Staff).clean_linen, (hovered as Staff).dirty_linen, (hovered as Staff).plates]
+	elif hovered is DiningTable:
+		_table_info(hovered as DiningTable, selected_staff)
 	elif hovered is StringName:
 		_zone_info(hovered as StringName, selected_staff)
 	elif selected_guest != null:
@@ -194,10 +201,14 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 
 
 func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
-	_info_title.text = "%d · %s · %d place(s) · %s · %d €" % [
+	_info_title.text = "%d %s · %d pl. · %s · %d €" % [
 		room.number, room.type.title, room.type.capacity, stars_text(room.type.standing), room.type.price]
 	if selected_guest != null:
 		_info_text.text = _fit_text(selected_guest, room)
+		return
+	if room.guest != null and Restaurant.can_be_fed(room.guest) and room.guest.meal_in_room:
+		_info_text.text = "%s : room service ! Clique pour envoyer %s%s." % [
+			room.guest.type.title, who.name, "" if who.plates > 0 else " (sans assiette en main !)"]
 		return
 	var lines: Array[String] = []
 	if room.guest != null:
@@ -206,13 +217,13 @@ func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 		Room.State.READY:
 			lines.append("Prête à recevoir.")
 		Room.State.DIRTY:
-			lines.append("À faire. Clique pour envoyer %s%s." % [who.name, "" if who.clean_linen > 0 else " (sans draps en main !)"])
+			lines.append("À faire : envoie %s%s." % [who.name, "" if who.clean_linen > 0 else " (sans draps en main !)"])
 		Room.State.OCCUPIED:
 			if room.needs_refresh:
-				lines.append("Client sorti : clique pour la rafraîchir avant son retour.")
+				lines.append("Client sorti : clique pour rafraîchir.")
 			else:
-				lines.append("Note : %d €." % room.guest.bill)
-				lines.append("Encore %d nuit(s)." % room.guest.nights_left if room.guest.nights_left > 0 else "Part ce matin.")
+				lines.append("Note : %d €. %s" % [room.guest.bill,
+					"Encore %d nuit(s)." % room.guest.nights_left if room.guest.nights_left > 0 else "Part ce matin."])
 	_info_text.text = "\n".join(lines)
 
 
@@ -234,8 +245,15 @@ func _fit_text(g: Guest, room: Room) -> String:
 
 
 func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
-	_info_title.text = "%s · %d pers. · %s · %d nuit(s)" % [
+	_info_title.text = "%s · %d pers. · %s · %d n." % [
 		g.type.title, g.type.party_size, stars_text(g.type.standing), g.nights]
+	if g.state == Guest.State.AT_TABLE:
+		if g.meal == Guest.Meal.EATING:
+			_info_text.text = "Mange tranquillement."
+		else:
+			_info_text.text = "Attend son %s. Clique pour que %s le serve%s." % [
+				"dîner" if g.meal_is_dinner else "petit-déjeuner", who.name, "" if who.plates > 0 else " (sans assiette en main !)"]
+		return
 	if g.checking_out:
 		_info_text.text = "Veut régler %d € et partir. Clique pour que %s l'encaisse." % [g.bill, who.name]
 		return
@@ -244,12 +262,12 @@ func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 		traits.append("Bruyant.")
 	if g.type.light_sleeper:
 		traits.append("Sommeil léger.")
-	var hint := "Clique une chambre." if selected else "Clique pour lui choisir une chambre."
+	var hint := "Clique une chambre." if selected else "Clique pour choisir sa chambre."
 	if g.room != null:
 		if g.room.state == Room.State.READY:
-			hint = "La %d est prête : clique, %s lui remet la clé." % [g.room.number, who.name]
+			hint = "%d prête : clique, %s donne la clé." % [g.room.number, who.name]
 		else:
-			hint = "Attend la %d, pas encore faite. Clique pour changer." % g.room.number
+			hint = "Attend la %d, à faire. Clique : changer." % g.room.number
 	_info_text.text = "%s\n%s" % [" ".join(traits), hint]
 
 
@@ -264,6 +282,12 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 		&"bin":
 			_info_title.text = "Bac de linge sale"
 			_info_text.text = "Clique : %s y dépose le linge sale porté." % who.name
+		&"stove":
+			_info_title.text = "Fourneau"
+			_info_text.text = "Clique : %s prépare 2 assiettes. Une assiette nourrit un groupe." % who.name
+		&"pass":
+			_info_title.text = "Passe : assiettes prêtes"
+			_info_text.text = "Clique : %s en prend jusqu'à deux." % who.name
 		&"washer":
 			_info_title.text = "Lave-linge"
 			_info_text.text = "Clique : %s lance le linge du bac (4 parures), ou passe le linge lavé au sèche-linge." % who.name
@@ -272,11 +296,19 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 			_info_text.text = "Clique : %s range les draps secs sur l'étagère." % who.name
 
 
+func _table_info(table: DiningTable, who: Staff) -> void:
+	_info_title.text = "Table %d" % (table.index + 1)
+	if table.dirty:
+		_info_text.text = "À débarrasser : clique pour envoyer %s." % who.name
+	else:
+		_info_text.text = "Libre." if table.guest == null else "Occupée : %s." % table.guest.type.title
+
+
 func _arrivals_info(sim: HotelSim) -> void:
 	var expected := sim.expected_guests()
 	_info_title.text = "Arrivées prévues : %d" % expected.size()
 	var parts: Array[String] = []
-	for g in expected.slice(0, 5):
+	for g in expected.slice(0, 4):
 		parts.append("%s %s" % [HotelSim.clock(g.arrival_minute), g.type.title])
 	_info_text.text = " · ".join(parts) if not parts.is_empty() else "Plus personne aujourd'hui."
 

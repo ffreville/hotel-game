@@ -33,8 +33,12 @@ func test_every_spot_is_reachable() -> void:
 		check_eq(row.length(), HotelMap.SIZE.x, "largeur du plan")
 	var spots: Array[Vector2i] = [
 		HotelMap.DESK_STAFF[0], HotelMap.DESK_STAFF[1], HotelMap.DESK_GUEST, HotelMap.SHELF_SPOT, HotelMap.WASHER_SPOT,
-		HotelMap.DRYER_SPOT, HotelMap.BIN_SPOT, HotelMap.REST_SPOT]
+		HotelMap.DRYER_SPOT, HotelMap.BIN_SPOT, HotelMap.REST_SPOT,
+		HotelMap.STOVE_SPOT, HotelMap.PASS_SPOT, HotelMap.COOK_REST]
 	spots.append_array(HotelMap.LOBBY_SPOTS)
+	for table in sim.restaurant.tables:
+		spots.append(table.seat())
+		spots.append(table.serve_spot())
 	for room in sim.rooms:
 		spots.append(room.work_spot())
 		spots.append(room.stay_spot())
@@ -266,15 +270,24 @@ func test_random_games_keep_invariants() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = seed_value
 		while not sim.finished:
-			var who := sim.staff[rng.randi_range(0, 1)]
+			var who := sim.staff[rng.randi_range(0, 2)]
 			if rng.randf() < 0.3:
 				var task := rng.randi_range(0, 5) as Staff.Task
 				sim.order(who, task, sim.rooms[rng.randi_range(0, 5)] if task == Staff.Task.CLEAN else null)
 			for g in sim.guests:
+				if rng.randf() < 0.5 and Restaurant.can_be_fed(g):
+					sim.order(who, Staff.Task.FEED, null, g)
 				if rng.randf() < 0.5 and sim.can_be_served(g):
 					sim.order(who, Staff.Task.SERVE, null, g)
 			if rng.randf() < 0.1:
 				sim.cancel_order(who, rng.randi_range(0, 3))
+			if rng.randf() < 0.3:
+				sim.order(who, [Staff.Task.COOK, Staff.Task.PLATES][rng.randi_range(0, 1)])
+			for table in sim.restaurant.tables:
+				if table.dirty and rng.randf() < 0.3:
+					sim.order(who, Staff.Task.CLEAR, null, null, table)
+				if table.guest != null and table.guest.table != table:
+					check(false, "table et client désaccordés (graine %d)" % seed_value)
 			for g in sim.unassigned_guests():
 				sim.assign(g, sim.rooms[rng.randi_range(0, 5)])
 			sim.tick(5.0)

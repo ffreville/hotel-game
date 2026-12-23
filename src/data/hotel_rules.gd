@@ -27,6 +27,28 @@ extends Resource
 @export var dry_minutes: float = 60.0
 @export var wash_cost: int = 8
 
+@export_group("Repas")
+@export var cook_minutes: float = 14.0
+## Assiettes par fournée ; une assiette nourrit un groupe.
+@export var plates_per_batch: int = 2
+@export var pass_capacity: int = 6
+@export var carry_plates: int = 2
+@export var eat_minutes: float = 20.0
+@export var clear_minutes: float = 4.0
+## Attente maximum avant que le client renonce à son repas.
+@export var meal_patience: float = 50.0
+## Prix par personne.
+@export var breakfast_price: int = 8
+@export var dinner_price: int = 16
+@export var room_service_fee: int = 10
+## Ingrédients d'une assiette, perdus si elle n'est pas servie.
+@export var plate_cost: int = 6
+@export_range(0.0, 1.0) var breakfast_chance: float = 0.8
+@export_range(0.0, 1.0) var dinner_chance: float = 0.7
+@export_range(0.0, 1.0) var room_service_chance: float = 0.3
+@export var meal_bonus: float = 6.0
+@export var meal_penalty: float = 12.0
+
 @export_group("Satisfaction")
 @export var base_satisfaction: float = 78.0
 ## Attente gratuite avant que le client commence à s'agacer.

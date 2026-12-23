@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dbc7ixqartub3"
-path="res://.godot/imported/rug.png-9d5ffdb227dcc1a05ca2642fcfb298ad.ctex"
+uid="uid://d2x7bkdw4fmsw"
+path="res://.godot/imported/dining_table.png-9e2b207656c5e962131850b4a01d77f3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/rug.png"
-dest_files=["res://.godot/imported/rug.png-9d5ffdb227dcc1a05ca2642fcfb298ad.ctex"]
+source_file="res://assets/sprites/dining_table.png"
+dest_files=["res://.godot/imported/dining_table.png-9e2b207656c5e962131850b4a01d77f3.ctex"]
 
 [params]
 

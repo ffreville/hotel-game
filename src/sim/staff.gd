@@ -11,6 +11,10 @@ enum Task {
 	DRYER,  ## Ranger les draps secs.
 	DESK,  ## Se placer à l'accueil.
 	SERVE,  ## Remettre une clé ou encaisser un départ.
+	COOK,  ## Préparer une fournée d'assiettes.
+	PLATES,  ## Prendre des assiettes prêtes sur le passe.
+	FEED,  ## Servir une assiette, à table ou en chambre.
+	CLEAR,  ## Débarrasser une table.
 }
 
 const QUEUE_MAX: int = 6
@@ -18,10 +22,12 @@ const QUEUE_MAX: int = 6
 var id: StringName
 var name: String
 var home: Vector2i
-## File : {"task": Task, "room": Room ou null, "guest": Guest ou null}. La première entrée est en cours.
+## File : {"task": Task, "room": Room ou null, "guest": Guest ou null,
+## "table": DiningTable ou null}. La première entrée est en cours.
 var queue: Array[Dictionary] = []
 var clean_linen: int = 0
 var dirty_linen: int = 0
+var plates: int = 0
 ## Travail sur place en cours.
 var work_left: float = 0.0
 var work_total: float = 0.0
@@ -43,8 +49,8 @@ func at_desk() -> bool:
 	return HotelMap.DESK_STAFF.any(at)
 
 
-func has_order(task: Task, room: Room = null, guest: Guest = null) -> bool:
+func has_order(task: Task, room: Room = null, guest: Guest = null, table: DiningTable = null) -> bool:
 	for order in queue:
-		if order["task"] == task and order["room"] == room and order["guest"] == guest:
+		if order["task"] == task and order["room"] == room and order["guest"] == guest and order["table"] == table:
 			return true
 	return false

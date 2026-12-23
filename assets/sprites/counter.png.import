@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bs6kbbp6u0761"
-path="res://.godot/imported/table.png-0afb39c623f92c6645a8e7795ac9c73d.ctex"
+uid="uid://b5vy0j43kav43"
+path="res://.godot/imported/counter.png-0d282777919ed7107d017b0c87c29116.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/table.png"
-dest_files=["res://.godot/imported/table.png-0afb39c623f92c6645a8e7795ac9c73d.ctex"]
+source_file="res://assets/sprites/counter.png"
+dest_files=["res://.godot/imported/counter.png-0d282777919ed7107d017b0c87c29116.ctex"]
 
 [params]
 

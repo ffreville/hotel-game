@@ -1,8 +1,8 @@
 # Complet ce soir
 
 Prototype de jeu de gestion d'hôtel en 2D vue de dessus, avec **Godot 4.7** et GDScript.
-Six chambres, deux employés, sept jours : attribuer les chambres, faire le ménage
-et ne jamais manquer de draps propres.
+Six chambres, trois employés, sept jours : attribuer les chambres, faire le ménage,
+servir les repas et ne jamais manquer de draps propres.
 
 Le prototype doit répondre à une question : est-ce que jongler entre chambres,
 ménage et linge est déjà prenant ?
@@ -37,6 +37,11 @@ ordres s'ajoutent à la file de l'employé choisi.
 | Clic sur le bac | Dépose le linge sale porté |
 | Clic sur le lave-linge | Lance le linge du bac, ou passe le linge lavé au sèche-linge |
 | Clic sur le sèche-linge | Range les draps secs sur l'étagère |
+| Clic sur le fourneau | Prépare deux assiettes (une assiette nourrit un groupe) |
+| Clic sur le passe | Prend jusqu'à deux assiettes prêtes |
+| Clic sur un client à table | Lui sert une assiette |
+| Clic sur une chambre à la cloche | Room service |
+| Clic sur une table sale | La débarrasse |
 | Clic sur l'accueil | Place l'employé au comptoir |
 | Clic sur un ordre, dans la carte d'un employé | Annule cet ordre |
 | Tab, ou clic sur un employé | Change d'employé |
@@ -48,7 +53,7 @@ ordres s'ajoutent à la file de l'employé choisi.
 
 | Dossier | Contenu |
 |---|---|
-| `src/sim/` | Simulation pure, sans nœud (`HotelSim`, `Room`, `Guest`, `Staff`, `HotelMap`) |
+| `src/sim/` | Simulation pure, sans nœud (`HotelSim`, `Restaurant`, `Room`, `Guest`, `Staff`, `HotelMap`) |
 | `src/data/` | Classes `Resource` et catalogue |
 | `data/` | Clients, chambres et réglages (`rules.tres`), modifiables dans l'inspecteur |
 | `src/view/` | Affichage de l'hôtel |

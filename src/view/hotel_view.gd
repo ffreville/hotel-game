@@ -35,6 +35,8 @@ func _draw() -> void:
 		var messy := 1 if room.state == Room.State.DIRTY or room.needs_refresh else 0
 		for item in room.furniture():
 			items.append(_furniture_item(item, messy))
+	for table in sim.restaurant.tables:
+		items.append(_furniture_item({"sprite": "dining_table", "rect": Rect2i(table.cell, Vector2i.ONE)}, 1 if table.dirty else 0))
 	for s in sim.staff:
 		items.append({"y": s.pos.y * TILE + 16.0, "draw": _draw_staff.bind(s)})
 	for g in sim.guests:
@@ -45,6 +47,7 @@ func _draw() -> void:
 		(item["draw"] as Callable).call()
 
 	_draw_linen(sim)
+	_draw_plates(sim)
 	_draw_night(sim)
 	for room in sim.rooms:
 		_draw_room_signs(sim, room)
@@ -80,6 +83,16 @@ func _draw_linen(sim: HotelSim) -> void:
 	_draw_machine(sim.dryer, Vector2(28 * TILE, 0), Pal.ORANGE)
 
 
+## Assiettes prêtes sur le passe, et tables à débarrasser.
+func _draw_plates(sim: HotelSim) -> void:
+	for i in sim.restaurant.plates:
+		@warning_ignore("integer_division")
+		draw_texture(Sprites.texture("icon_plate"), Vector2(25 * TILE - 2 + (i % 2) * 9, 11 * TILE - 2 - (i / 2) * 6))
+	for table in sim.restaurant.tables:
+		if table.dirty:
+			_draw_pop(Vector2(table.cell * TILE) + Vector2(8, 0), "icon_dishes")
+
+
 func _draw_machine(machine: Machine, at: Vector2, color: Color) -> void:
 	if machine.empty():
 		return
@@ -103,6 +116,8 @@ func _draw_staff(s: Staff) -> void:
 		draw_texture(Sprites.texture("icon_linen_clean"), carried - Vector2(0, i * 4))
 	for i in s.dirty_linen:
 		draw_texture(Sprites.texture("icon_linen_dirty"), carried + Vector2(-16, -i * 4))
+	for i in s.plates:
+		draw_texture(Sprites.texture("icon_plate"), feet + Vector2(-5, -11 - i * 5))
 	if s.work_left > 0.0:
 		_draw_bar(feet + Vector2(-8, -29), 16, 1.0 - s.work_left / s.work_total, Pal.GREEN)
 
@@ -128,13 +143,28 @@ func _draw_person(sheet: String, feet: Vector2, who: Walker, busy: bool) -> void
 	draw_texture_rect_region(Sprites.texture(sheet), Rect2(feet - Vector2(8, 22), size), Rect2(Vector2(frame * 16, 0), size))
 
 
+## Repas : barre d'attente ou de progression, en salle comme en chambre.
+func _draw_meal(g: Guest) -> void:
+	var at := (g.pos * TILE + Vector2(8, -9)).round()
+	var rules := GameState.sim.rules
+	if Restaurant.can_be_fed(g):
+		_draw_bar(at + Vector2(-8, 0), 16, 1.0 - g.meal_waited / rules.meal_patience, _wait_color(1.0 - g.meal_waited / rules.meal_patience))
+		_draw_pop(at + Vector2(0, -1), "icon_bell" if g.meal_in_room else "icon_plate")
+	elif g.meal == Guest.Meal.EATING:
+		_draw_bar(at + Vector2(-8, 0), 16, 1.0 - g.meal_left / rules.eat_minutes, Pal.BLUE)
+
+
+static func _wait_color(left: float) -> Color:
+	return Pal.GREEN if left > 0.6 else (Pal.ORANGE if left > 0.3 else Pal.RED)
+
+
 func _draw_guest_bubble(g: Guest) -> void:
+	_draw_meal(g)
 	if g.state != Guest.State.LOBBY and g.state != Guest.State.AT_DESK:
 		return
 	var top := (g.pos * TILE + Vector2(8, -9)).round()
 	var left := g.patience_left()
-	var color := Pal.GREEN if left > 0.6 else (Pal.ORANGE if left > 0.3 else Pal.RED)
-	_draw_bar(top + Vector2(-8, 0), 16, left, color)
+	_draw_bar(top + Vector2(-8, 0), 16, left, _wait_color(left))
 	if g.checking_out:
 		_draw_pop(top + Vector2(0, -1), "icon_coin")
 	elif g.room == null:
@@ -232,18 +262,21 @@ func _text(at: Vector2, text: String, color: Color) -> void:
 
 # --- Souris -----------------------------------------------------------------------
 
-## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room,
+## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room, DiningTable,
 ## StringName d'une zone (HotelMap.CLICK_ZONES) ou null.
 func pick(point: Vector2) -> Variant:
 	var sim := GameState.sim
 	for g in sim.guests:
 		# Seulement dans le hall : en chemin, un client ne prend pas le clic d'une chambre.
-		if g.pos.x < 8.0 and (g.state == Guest.State.LOBBY or g.state == Guest.State.AT_DESK) and _person_rect(g).grow(3.0).has_point(point):
+		if g.pos.x < 8.0 and (g.state == Guest.State.AT_TABLE or g.state == Guest.State.LOBBY or g.state == Guest.State.AT_DESK) and _person_rect(g).grow(3.0).has_point(point):
 			return g
 	for s in sim.staff:
 		if _person_rect(s).has_point(point):
 			return s
 	var cell := Vector2i((point / TILE).floor())
+	for table in sim.restaurant.tables:
+		if table.cell == cell:
+			return table
 	for zone: StringName in HotelMap.CLICK_ZONES:
 		if (HotelMap.CLICK_ZONES[zone] as Rect2i).has_point(cell):
 			return zone
