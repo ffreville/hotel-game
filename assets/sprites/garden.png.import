@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cb6b1rfrcqrhd"
-path="res://.godot/imported/door_service.png-7352038b9a3836ba97c6bea8a4b88deb.ctex"
+uid="uid://dtcedgvam7gw5"
+path="res://.godot/imported/garden.png-429440490c0302b57cf8ff059bcbb734.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/door_service.png"
-dest_files=["res://.godot/imported/door_service.png-7352038b9a3836ba97c6bea8a4b88deb.ctex"]
+source_file="res://assets/sprites/garden.png"
+dest_files=["res://.godot/imported/garden.png-429440490c0302b57cf8ff059bcbb734.ctex"]
 
 [params]
 

@@ -18,8 +18,6 @@ func _ready() -> void:
 	await _frames(3)
 	sim = GameState.sim
 	lou = sim.housekeeper()
-	# Sans poste, Lou peut réparer.
-	sim.set_post(lou, Staff.Post.NONE)
 	sim.message.connect(func(text: String, _important: bool) -> void: said = text)
 	sim.incidents.planned.clear()
 	await _press(main.overlay)

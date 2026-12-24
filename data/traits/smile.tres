@@ -5,6 +5,5 @@
 [resource]
 script = ExtResource("1")
 title = "Grand sourire"
-description = "Clients plus contents, mais sert moins vite."
-desk_time = 1.25
+description = "Met les clients de bonne humeur."
 desk_bonus = 4.0

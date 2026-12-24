@@ -139,7 +139,7 @@ func test_built_room_opens_after_the_works() -> void:
 	check(sim.map.reachable(HotelMap.SHELF_SPOT, room.work_spot()), "accessible depuis le service")
 
 
-func test_everyone_can_use_the_stairs() -> void:
+func test_east_wing_can_be_cleaned() -> void:
 	var sim := _sim()
 	sim.shop.build(sim, 8, Catalog.SINGLE)
 	_finish(sim)
@@ -152,28 +152,30 @@ func test_everyone_can_use_the_stairs() -> void:
 	sim.order(lou, Staff.Task.CLEAN, room)
 	sim.order(lou, Staff.Task.DROP)
 	sim.tick(120.0)
-	check_eq(room.state, Room.State.READY, "chambre faite à l'étage")
-	check_eq(sim.dirty_bin, 1, "linge redescendu au bac")
+	check_eq(room.state, Room.State.READY, "chambre faite")
+	check_eq(sim.dirty_bin, 1, "linge au bac")
 
 
-func test_needs_are_counted_per_floor() -> void:
+func test_alerts_say_what_and_where() -> void:
 	var sim := _sim()
 	sim.shop.build(sim, 6, Catalog.SINGLE)
 	_finish(sim)
 	sim.start_next_day()
 	sim.guests.clear()
-	check_eq(sim.needs_on(0) + sim.needs_on(1), 0, "rien à faire")
+	check(Alerts.list(sim).is_empty(), "rien à faire")
 	sim.room_at(6).state = Room.State.DIRTY
-	check_eq(sim.needs_on(1), 1, "ménage à l'étage")
+	var first := Alerts.list(sim)
+	check_eq([first.size(), first[0]["kind"], first[0]["at"]], [1, &"clean", Vector2(sim.room_at(6).work_spot())], "ménage dans l'aile est")
 	var g := Guest.new(GuestTypeData.new())
 	g.arrival_minute = sim.minute
 	sim.guests.append(g)
 	sim.incidents.start(sim, load("res://data/incidents/washer.tres"))
 	sim.tick(10.0)
-	check_eq(sim.needs_on(0), 2, "un client dans le hall et une machine en panne")
+	check_eq(Alerts.list(sim).map(func(e: Dictionary) -> StringName: return e["kind"]), [&"incident", &"room", &"clean"], "panne, client, ménage")
+	check_eq(Alerts.list(sim)[2]["key"], first[0]["key"], "la même alerte garde son nom")
 
 
-func test_noise_stays_on_its_floor() -> void:
+func test_noise_stays_in_its_wing() -> void:
 	var sim := _sim()
 	sim.shop.build(sim, 6, Catalog.SINGLE)
 	sim.shop.build(sim, 7, Catalog.SINGLE)

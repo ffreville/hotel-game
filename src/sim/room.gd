@@ -3,8 +3,8 @@ extends RefCounted
 ## Une chambre. `guest` est le groupe qui l'occupe ou à qui elle est attribuée.
 
 const MAX_STANDING: int = 3
-## Six emplacements par étage : 101 à 106, puis 201 à 206.
-const PER_FLOOR: int = 6
+## Six emplacements par aile : 101 à 106 à l'ouest, puis 201 à 206 à l'est.
+const PER_WING: int = 6
 const LOTS: int = 12
 
 enum State { READY, OCCUPIED, DIRTY }
@@ -40,18 +40,18 @@ func _init(p_index: int, p_type: RoomTypeData) -> void:
 
 static func number_for(lot: int) -> int:
 	@warning_ignore("integer_division")
-	return 101 + 100 * (lot / PER_FLOOR) + lot % PER_FLOOR
+	return 101 + 100 * (lot / PER_WING) + lot % PER_WING
 
 
 static func origin_for(lot: int) -> Vector2i:
 	@warning_ignore("integer_division")
-	return Vector2i(8 + 5 * (lot % 3), (1 if lot % PER_FLOOR < 3 else 9) + HotelMap.FLOOR_ROWS * (lot / PER_FLOOR))
+	return Vector2i(8 + 5 * (lot % 3) + 22 * (lot / PER_WING), 1 if lot % PER_WING < 3 else 9)
 
 
-## 0 : rez-de-chaussée, 1 : étage.
-func level() -> int:
+## 0 : aile ouest, 1 : aile est.
+func wing() -> int:
 	@warning_ignore("integer_division")
-	return index / PER_FLOOR
+	return index / PER_WING
 
 
 func rect() -> Rect2i:
@@ -67,7 +67,7 @@ func stay_spot() -> Vector2i:
 
 
 func door() -> Vector2i:
-	return origin + Vector2i(0, 3 if index % PER_FLOOR < 3 else -1)
+	return origin + Vector2i(0, 3 if index % PER_WING < 3 else -1)
 
 
 ## Chambres mitoyennes : même rangée, juste à côté.
@@ -112,7 +112,7 @@ func can_be_cleaned() -> bool:
 
 
 func furniture() -> Array[Dictionary]:
-	var wardrobe := origin if index % PER_FLOOR < 3 else origin + Vector2i(0, 2)
+	var wardrobe := origin if index % PER_WING < 3 else origin + Vector2i(0, 2)
 	var items: Array[Dictionary] = [{"sprite": "wardrobe", "rect": Rect2i(wardrobe, Vector2i.ONE)}]
 	var plus := "_plus" if has(&"bed") else ""
 	if has(&"bath"):

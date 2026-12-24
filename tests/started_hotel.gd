@@ -1,5 +1,5 @@
 class_name StartedHotel
-## Hôtel déjà lancé, pour les tests : trois personnes à leur poste, trois
+## Hôtel déjà lancé, pour les tests : trois personnes, trois
 ## chambres prises, sept heures du matin. Une vraie partie commence seul et
 ## dans un hôtel vide (Catalog.new_sim).
 
@@ -9,7 +9,7 @@ static func crew() -> Array[StaffData]:
 	for data: StaffData in [Catalog.crew()[0], Catalog.candidates()[0], Catalog.candidates()[1]]:
 		var copy: StaffData = data.duplicate()
 		copy.wage = 0
-		copy.post = (out.size() + 1) as Staff.Post
+		copy.specialty = out.size()
 		out.append(copy)
 	return out
 

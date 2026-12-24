@@ -94,7 +94,7 @@ func _play(seed_value: int, alone: bool) -> void:
 			continue
 		await _follow(step)
 	_check(not sim.guided and sim.day == Guide.LAST_DAY + 1, "le guide va jusqu'au bout (jour %d, %d essais)" % [sim.day, tries])
-	var missing := Guide.STEPS.map(func(s: Dictionary) -> StringName: return s["id"]).filter(func(id: StringName) -> bool: return not seen.has(id) and not (alone and id == &"post"))
+	var missing := Guide.STEPS.map(func(s: Dictionary) -> StringName: return s["id"]).filter(func(id: StringName) -> bool: return not seen.has(id) and not (alone and id == &"team"))
 	_check(sim.staff.size() == (1 if alone else 3), "équipe de %d" % sim.staff.size())
 	_check(missing.is_empty(), "toutes les étapes ont été montrées, sauf : %s" % [missing])
 	_check(sim.today["reviews"].size() >= 0 and sim.totals["reviews"] >= 1, "des clients sont partis contents")
@@ -105,13 +105,9 @@ func _follow(step: Dictionary) -> void:
 	if not seen.has(id):
 		seen.append(id)
 		if id == &"cook" and main.guide.doer(sim, step, main.selected_staff) == main.selected_staff:
-			var shown: Rect2 = main.guide._target
-			await _key(KEY_E)
-			await _frames(1)
-			_check(main.guide._target == main.hud._level.get_global_rect(), "depuis l'étage, on montre le retour")
-			await _key(KEY_E)
-			await _frames(1)
-			_check(main.guide._target == shown, "puis de nouveau le fourneau")
+			main.move_camera(Vector2(999, 0))
+			await _frames(2)
+			_check(Rect2(0, Hud.TOP, 480, Hud.BOTTOM_Y - Hud.TOP).encloses(main.guide._target), "le guide ramène la carte au fourneau")
 		_check(GameState.paused, "%s : le temps attend" % id)
 		var box: Control = main.guide._panel
 		_check(box.size.y <= Guide.AREA.size.y and _overflow(main.guide).is_empty(), "le texte tient (%s)" % box.size)

@@ -1,5 +1,5 @@
 extends UiDriver
-## Postes, menu d'actions et poubelle avec de vrais clics.
+## Choix de la personne, menu d'actions et poubelle avec de vrais clics.
 
 const TRASH: Vector2 = Vector2(27.5 * 16, Hud.TOP + 11.5 * 16)
 const STOVE: Vector2 = Vector2(24.5 * 16, Hud.TOP + 11.5 * 16)
@@ -20,22 +20,16 @@ func _ready() -> void:
 	var lou := sim.housekeeper()
 	var noe := sim.cook()
 
-	print("Choisir un poste")
-	await _press_named(main.hud._cards[2], "Post")
-	_check(main.menu.visible and main.menu.target == noe and main.selected_staff == noe, "l'icône de la carte ouvre les postes de Noé")
-	await _shot("q1_postes")
-	_check(_overflow(main.menu).is_empty() and _inside(), "le menu tient à l'écran")
-	await _press_named(main.menu, "Act_post1")
-	_check(noe.post == Staff.Post.KITCHEN, "l'accueil est complet")
-	await _press_named(main.menu, "Act_post0")
-	_check(noe.post == Staff.Post.NONE and not main.menu.visible, "Noé n'a plus de poste")
-	await _click(main.hud._cards[2].get_global_rect().position + Vector2(40, 6))
-	_check(main.menu.visible, "second clic sur sa carte : le menu aussi")
-	await _press_named(main.menu, "Act_post3")
-	_check(noe.post == Staff.Post.KITCHEN, "retour en cuisine")
+	print("Choisir quelqu'un")
+	for i in 2:
+		await _click(main.hud._cards[2].get_global_rect().position + Vector2(40, 6))
+		_check(main.selected_staff == noe and not main.menu.visible, "un clic choisit Noé, sans menu")
+	await _shot("q1_cartes")
+	_check(_overflow(main.hud).is_empty(), "les cartes tiennent")
 
 	print("Menu d'actions")
-	_check(await _act(main, SHELF) == "poste Ménage", "les draps sont grisés pour la cuisine")
+	_check(await _act(main, SHELF) == "" and noe.has_order(Staff.Task.TAKE), "Noé peut prendre des draps")
+	sim.cancel_order(noe, 0)
 	await _click(SHELF)
 	await _shot("q2_grise")
 	await _key(KEY_TAB)
@@ -69,7 +63,7 @@ func _ready() -> void:
 	await _frames(1)
 	await _click_guest(g)
 	await _shot("q6_client")
-	_check(main.menu.entries[0]["reason"] == "poste Accueil", "Noé n'encaisse pas")
+	_check(main.menu.entries[0]["reason"] == "", "Noé peut encaisser")
 	sim.guests.erase(g)
 	g.state = Guest.State.GONE
 	await _frames(2)
@@ -81,23 +75,7 @@ func _ready() -> void:
 		sim.tick(30.0)
 	await _frames(2)
 	_check(not main.menu.visible and main.overlay.visible, "le menu se ferme pour le bilan")
-	print("Changer de poste depuis le menu")
-	main.overlay.visible = false
-	GameState.new_game(3)
-	main._attach()
-	GameState.paused = true
-	var sim2 := GameState.sim
-	sim2.incidents.planned.clear()
-	sim2.incidents.start(sim2, load("res://data/incidents/leak.tres"), sim2.rooms[3])
-	main.selected_staff = sim2.housekeeper()
-	await _click(_room_point(sim2.rooms[3]))
-	await _shot("p6_poste_manquant")
-	_check(_overflow(main.menu).is_empty() and _inside(), "le menu tient")
-	await _press_named(main.menu, "Act_post4")
-	_check(sim2.housekeeper().post == Staff.Post.REPAIR, "Lou passe à l'entretien")
-	_check(main.menu.visible and main.menu.entries[0]["reason"] == "prends d'abord les outils", "le menu revient et dit la suite (%s, %s)" % [main.menu.visible, main.menu.entries.map(func(e: Dictionary) -> String: return e["reason"])])
-	await _key(KEY_ESCAPE)
-	print("ui_posts : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
+	print("ui_actions : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
 
 

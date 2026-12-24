@@ -6,7 +6,6 @@ extends TestCase
 func test_alone_in_an_empty_hotel() -> void:
 	var sim := Catalog.new_sim(1)
 	check_eq(sim.staff.size(), 1, "une seule personne")
-	check_eq(sim.staff[0].post, Staff.Post.NONE, "qui peut tout faire")
 	check_eq(sim.minute, HotelSim.OPENING, "ouverture")
 	check(sim.rooms.all(func(r: Room) -> bool: return r.guest == null and r.state == Room.State.READY), "chambres vides et prêtes")
 	check_eq(sim.guests.size(), sim.rules.opening_guests, "quelques arrivées")
@@ -26,7 +25,7 @@ func test_hiring_from_the_first_minute() -> void:
 		wages += data.wage
 	check(sim.team.hire(sim, sim.team.offers[0]) != "", "pas de quatrième à une étoile")
 	sim.tick(sim.rules.hire_hours * 60.0 + 5.0)
-	check_eq(sim.staff.map(func(s: Staff) -> Staff.Post: return s.post), [Staff.Post.NONE, Staff.Post.CLEAN, Staff.Post.KITCHEN], "chacun à son poste")
+	check_eq(sim.staff.map(func(s: Staff) -> int: return s.specialty), [Staff.Skill.DESK, Staff.Skill.CLEAN, Staff.Skill.KITCHEN], "chacun sa spécialité")
 	check_eq(sim.daily_costs(), costs + wages, "salaires dans les charges")
 	check(sim.money > sim.daily_costs(), "on peut se le permettre dès le premier jour")
 	var homes := {}
@@ -35,13 +34,6 @@ func test_hiring_from_the_first_minute() -> void:
 	check_eq(homes.size(), 3, "chacun son coin")
 	sim.rating.stars = 2
 	check_eq(sim.team.hire(sim, sim.team.offers[0]), "", "une place de plus à deux étoiles")
-
-
-func test_taken_post_is_not_doubled() -> void:
-	var sim := Catalog.new_sim(1)
-	sim.set_post(sim.staff[0], Staff.Post.KITCHEN)
-	sim.team.welcome(sim, sim.team.offers[1])
-	check_eq(sim.staff[1].post, Staff.Post.NONE, "la cuisine est prise")
 
 
 func test_dismissing_before_dawn_does_not_save_the_wage() -> void:
@@ -62,7 +54,12 @@ func test_old_save_keeps_its_team_and_costs() -> void:
 	data["version"] = 1
 	# L'ancienne version n'écrivait pas ses propres valeurs par défaut.
 	data["rules"].erase(&"daily_costs")
+	for entry: Dictionary in data["objects"]:
+		if entry["class"] == &"Staff":
+			entry["fields"].erase(&"specialty")
+			entry["fields"][&"post"] = 0
 	var copy := SaveGame.decode(data)
 	check_eq(copy.staff.size(), 3, "équipe gardée")
 	check_eq(copy.daily_costs(), 240, "mêmes charges")
+	check_eq(copy.staff.map(func(s: Staff) -> int: return s.specialty), [0, 1, 2], "spécialités retrouvées")
 	check(SaveGame.READABLE.has(1), "encore lisible")

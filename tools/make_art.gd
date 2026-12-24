@@ -71,6 +71,8 @@ const ICONS: Dictionary = {
 	"icon_bolt": [".....ooo..", "....oyyo..", "...oyyo...", "..oyyo....", ".oyyyooo..", ".ooooyyo..", "....oyo...", "...oyo....", "..oyo.....", "..oo......"],
 	"icon_mouse": ["..........", ".oo....oo.", "omno..onmo", "onnoooonno", ".onnnnnno.", ".onownono.", ".onnnnnno.", "..onrrno..", "...onno...", "....oo...."],
 	"icon_question": ["..........", "...oooo...", "..orrrro..", "..oroorro.", "...o.orro.", "....orro..", "....oro...", "....ooo...", "....oro...", "....ooo..."],
+	"icon_drink": [".oo.oo....", "owwowwo...", "owwwwwoo..", "oywywyooo.", "oyyyyyo.o.", "oyyyyyo.o.", "oyyyyyooo.", "oyyyyyo...", "ooooooo...", ".........."],
+	"icon_games": ["..........", "....oo....", "...orro...", "...orro...", "....oo....", "....oo....", ".oooooooo.", "obbbbbbybo", "obbbbbbbbo", "oooooooooo"],
 	"icon_coffee": ["..o..o....", "...o..o...", "..o..o....", "..........", "oooooooo..", "owwwwwwoo.", "owwwwwwo.o", "owwwwwwoo.", ".owwwwo...", "..oooo...."],
 	"icon_anyone": ["...oooo...", "..owwwwo..", "..owwwwo..", "..owwwwo..", "...oooo...", "..owwwwo..", ".owwwwwwo.", ".owwwwwwo.", ".owwwwwwo.", ".oooooooo."],
 	"icon_noise": ["....oo...r", "...owo..r.", "oooowo.r..", "owwwwo....", "owwwwo.rrr", "owwwwo....", "oooowo.r..", "...owo..r.", "....oo...r", ".........."],
@@ -205,33 +207,53 @@ func _tiles() -> void:
 	_rect(door, 2, 4, 12, 3, Color("4a2f2a"))
 	_rect(door, 2, 14, 12, 2, Color("8a5a3c"))
 	_save(door, "door_room")
-	var staff_door := _new(16, 16, Color("7893a1"))
-	for i in 4:
-		_rect(staff_door, 0, i * 4, 16, 2, Color("f2b84b"))
-	_rect(staff_door, 3, 0, 10, 16, Color("93aab5"))
-	_save(staff_door, "door_service")
 	var mat := _new(16, 16, Color("5f8f5a"))
 	_rect(mat, 0, 0, 16, 2, Color("453347"))
 	_rect(mat, 0, 14, 16, 2, Color("453347"))
 	for y: int in [4, 7, 10]:
 		_rect(mat, 2, y, 12, 1, Color("7bab70"))
 	_save(mat, "entrance")
-	var stairs := _new(16, 16, Color("453347"))
-	for i in 4:
-		_rect(stairs, 1 + i, 12 - i * 4, 14 - i * 2, 3, Color("d9a05b"))
-		_rect(stairs, 1 + i, 12 - i * 4, 14 - i * 2, 1, Color("f1cf94"))
-	_save(stairs, "stairs")
-	var roof := _new(16, 16, Color("7a4650"))
-	for y: int in [0, 8]:
-		_rect(roof, 0, y + 7, 16, 1, Color("5a3340"))
-		for x: int in [0, 8]:
-			_rect(roof, (x + y / 2) % 16, y, 1, 7, Color("5a3340"))
-	_save(roof, "roof")
+	# Jardin autour de l'hôtel.
+	var garden := _new(16, 16, Color("4c7350"))
+	for p: Vector2i in [Vector2i(3, 4), Vector2i(11, 9), Vector2i(6, 13)]:
+		_rect(garden, p.x, p.y, 1, 2, Color("65915f"))
+		_rect(garden, p.x + 2, p.y, 1, 2, Color("65915f"))
+		_rect(garden, p.x + 1, p.y + 1, 1, 2, Color("65915f"))
+	_rect(garden, 13, 2, 1, 1, Color("f2b84b"))
+	_save(garden, "garden")
 	# Restaurant : carreaux bordeaux et crème.
 	var dining := _new(16, 16, Color("efe0c0"))
 	_rect(dining, 0, 0, 8, 8, Color("b9656a"))
 	_rect(dining, 8, 8, 8, 8, Color("b9656a"))
 	_save(dining, "floor_restaurant")
+	# Bar : lames sombres. Jeux : moquette étoilée.
+	var planks := _new(16, 16, Color("7a4d38"))
+	for y: int in [3, 7, 11, 15]:
+		_rect(planks, 0, y, 16, 1, Color("643c2e"))
+	for p: Vector2i in [Vector2i(3, 0), Vector2i(10, 4), Vector2i(6, 8), Vector2i(13, 12)]:
+		_rect(planks, p.x, p.y, 1, 3, Color("643c2e"))
+	_save(planks, "floor_bar")
+	var carpet := _new(16, 16, Color("463a78"))
+	for p: Vector2i in [Vector2i(3, 3), Vector2i(11, 10)]:
+		_rect(carpet, p.x, p.y - 1, 1, 3, Color("8a6fc0"))
+		_rect(carpet, p.x - 1, p.y, 3, 1, Color("8a6fc0"))
+	_rect(carpet, 12, 2, 1, 1, Color("f2b84b"))
+	_rect(carpet, 4, 12, 1, 1, Color("6fa8c9"))
+	_save(carpet, "floor_games")
+	var neon := _new(16, 16, Color("5b4a94"))
+	_rect(neon, 0, 0, 16, 4, Color("453347"))
+	_rect(neon, 0, 6, 16, 1, Color("e58fc0"))
+	_rect(neon, 0, 13, 16, 3, Color("352b5c"))
+	_save(neon, "wall_face_games")
+	# Porte ouverte dans un mur de côté : montants en haut et en bas.
+	var side := _new(16, 16)
+	_rect(side, 0, 0, 16, 2, Color("6b4530"))
+	_rect(side, 0, 14, 16, 2, Color("453347"))
+	_rect(side, 0, 13, 16, 1, Color("6b4530"))
+	_rect(side, 0, 2, 16, 11, Color("c98f5a"))
+	for y: int in [5, 9]:
+		_rect(side, 0, y, 16, 1, Color("b27a49"))
+	_save(side, "door_side")
 
 
 func _furniture() -> void:
@@ -302,6 +324,56 @@ func _furniture() -> void:
 		_rect(aquarium, x + 2 + 3 * i, 5, 1, 4, Color("e8873a"))
 		_rect(aquarium, x + 6 - 2 * i, 9, 2, 1, Color("f2b84b"))
 	_save(aquarium, "aquarium")
+
+	var counter_bar := _new(64, 22)
+	_box(counter_bar, 0, 3, 64, 19, Color("7a3f3a"))
+	_rect(counter_bar, 1, 4, 62, 5, wood_light)
+	_rect(counter_bar, 1, 9, 62, 1, INK)
+	for x: int in [4, 19, 34, 49]:
+		_box(counter_bar, x, 12, 11, 7, Color("93504a"), Color("5a2c2c"))
+	# Pompe à bière et verres.
+	_box(counter_bar, 41, 0, 5, 7, Color("f2b84b"))
+	_box(counter_bar, 26, 2, 4, 5, Color("b8dcea"))
+	_box(counter_bar, 30, 2, 4, 5, Color("b8dcea"))
+	_save(counter_bar, "bar_counter")
+	var bottles := _new(64, 14)
+	_rect(bottles, 0, 11, 64, 2, Color("6b4530"))
+	var colors: Array[Color] = [Color("6fb868"), Color("e8873a"), Color("8ec3dd"), Color("d9484f"), Color("f2b84b")]
+	for i in 10:
+		var x := 2 + i * 6
+		_box(bottles, x, 5, 4, 7, colors[i % 5])
+		_rect(bottles, x + 1, 3, 2, 2, INK)
+	_save(bottles, "bar_shelf")
+	var high_table := _new(16, 18)
+	_box(high_table, 1, 1, 14, 9, wood_light)
+	_rect(high_table, 2, 7, 12, 2, wood)
+	_rect(high_table, 7, 10, 2, 6, INK)
+	_rect(high_table, 4, 16, 8, 2, INK)
+	_box(high_table, 5, 2, 5, 4, Color("f2b84b"))
+	_save(high_table, "bar_table")
+	var arcade := _new(32, 26)
+	for i in 2:
+		var x := 16 * i
+		_box(arcade, x + 1, 0, 14, 26, Color("d9484f"))
+		_rect(arcade, x + 2, 1, 12, 3, Color("f2b84b"))
+		_box(arcade, x + 3, 5, 10, 9, Color("1b2350"))
+		_rect(arcade, x + (5 if i == 0 else 8), 7, 2, 2, Color("6fb868"))
+		_rect(arcade, x + (9 if i == 0 else 5), 11, 2, 1, Color("fff8e7"))
+		_box(arcade, x + 1, 14, 14, 5, Color("5a4560"))
+		_rect(arcade, x + 4, 15, 2, 2, Color("f2b84b"))
+		_rect(arcade, x + 9, 15, 2, 2, Color("8ec3dd"))
+		_rect(arcade, x + 6, 21, 4, 2, INK)
+	_save(arcade, "arcade")
+	var football := _new(32, 20)
+	_box(football, 1, 2, 30, 12, wood)
+	_rect(football, 4, 4, 24, 7, Color("5f9e5a"))
+	_rect(football, 16, 4, 1, 7, Color("fff8e7"))
+	for i in 4:
+		_rect(football, 7 + i * 6, 1, 1, 13, Color("c3d1d6"))
+		_rect(football, 6 + i * 6, 5 + (i % 2) * 3, 3, 2, Color("d9484f") if i % 2 == 0 else Color("6fa8c9"))
+	for x: int in [3, 27]:
+		_rect(football, x, 14, 2, 6, INK)
+	_save(football, "table_football")
 
 	var radio := _new(16, 24)
 	_box(radio, 1, 12, 14, 12, wood)

@@ -10,5 +10,5 @@ extends Resource
 @export var skills: Array[int] = [0, 0, 0, 0]
 ## Salaire par jour. Zéro : c'est la personne qui tient l'hôtel, elle reste.
 @export var wage: int = 0
-## Poste à l'arrivée, s'il est libre.
-@export var post: Staff.Post = Staff.Post.NONE
+## Travail fait plus vite que les autres (Staff.Skill), ou -1.
+@export var specialty: int = -1

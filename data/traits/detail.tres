@@ -5,6 +5,5 @@
 [resource]
 script = ExtResource("1")
 title = "Souci du détail"
-description = "Chambres impeccables, mais ménage plus long."
-clean_time = 1.1
+description = "Laisse des chambres impeccables."
 clean_bonus = 5.0

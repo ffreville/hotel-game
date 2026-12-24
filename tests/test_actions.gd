@@ -1,5 +1,5 @@
 extends TestCase
-## Postes, places limitées, poubelle et actions grisées du menu.
+## Spécialités, poubelle et actions grisées du menu.
 
 
 func _sim() -> HotelSim:
@@ -15,34 +15,24 @@ func _reason(sim: HotelSim, who: Staff, target: Variant, id: StringName) -> Stri
 	return "absente"
 
 
-func test_everyone_starts_at_a_post() -> void:
+func test_everyone_can_do_everything() -> void:
 	var sim := _sim()
-	check_eq(sim.staff.map(func(s: Staff) -> int: return s.post), [Staff.Post.DESK, Staff.Post.CLEAN, Staff.Post.KITCHEN], "postes du premier matin")
+	for who in sim.staff:
+		var room := sim.rooms[3 + sim.staff.find(who)]
+		room.state = Room.State.DIRTY
+		check_eq(sim.order(who, Staff.Task.CLEAN, room), "", "%s, ménage" % who.name)
+		for task: Staff.Task in [Staff.Task.DESK, Staff.Task.TAKE, Staff.Task.COOK, Staff.Task.TOOLS]:
+			check_eq(sim.order(who, task), "", "%s, ordre %d" % [who.name, task])
 
 
-func test_places_are_limited() -> void:
+func test_specialty_is_only_faster() -> void:
 	var sim := _sim()
-	check(sim.set_post(sim.cook(), Staff.Post.DESK) != "", "une seule personne à l'accueil")
-	check_eq(sim.cook().post, Staff.Post.KITCHEN, "Noé reste en cuisine")
-	check_eq(sim.set_post(sim.cook(), Staff.Post.CLEAN), "", "deux au ménage")
-	check(sim.set_post(sim.receptionist(), Staff.Post.CLEAN) != "", "pas trois")
-	for s in sim.staff:
-		check_eq(sim.set_post(s, Staff.Post.NONE), "", "tout le monde peut être sans poste")
-	check_eq(sim.set_post(sim.cook(), Staff.Post.DESK), "", "la place est libre")
-
-
-func test_post_limits_orders_and_speeds_work() -> void:
-	var sim := _sim()
-	var noe := sim.cook()
-	check(sim.order(noe, Staff.Task.TAKE) != "", "la cuisine ne prend pas de draps")
-	check_eq(sim.order(noe, Staff.Task.COOK), "", "mais cuisine")
-	var quick := noe.duration(10.0, Staff.Task.COOK, sim.rules)
-	sim.set_post(noe, Staff.Post.NONE)
-	check(noe.duration(10.0, Staff.Task.COOK, sim.rules) > quick, "sans poste : moins vite")
-	check(noe.has_order(Staff.Task.COOK), "l'ordre en cours reste permis")
-	check_eq(sim.order(noe, Staff.Task.TAKE), "", "et tout est possible")
-	sim.set_post(noe, Staff.Post.REPAIR)
-	check(noe.queue.is_empty(), "un nouveau poste annule les ordres interdits")
+	var tasks: Array[Staff.Task] = [Staff.Task.SERVE, Staff.Task.CLEAN, Staff.Task.COOK]
+	for i in tasks.size():
+		var times := sim.staff.map(func(s: Staff) -> float: return s.duration(10.0, tasks[i], sim.rules))
+		check_eq(times.min(), times[i], "la bonne personne est la plus rapide (%s)" % [times])
+		check(times[i] < 10.0 and times.max() <= 10.0, "les autres vont à vitesse normale")
+	check(Catalog.candidates().filter(func(d: StaffData) -> bool: return d.specialty < 0).size() == 1, "une seule personne sans spécialité")
 
 
 func test_anyone_can_put_things_back() -> void:
@@ -52,7 +42,7 @@ func test_anyone_can_put_things_back() -> void:
 	noe.has_tools = true
 	check_eq(sim.order(noe, Staff.Task.DROP), "", "déposer le linge")
 	check_eq(sim.order(noe, Staff.Task.TOOLS), "", "reposer les outils")
-	check_eq(sim.order(noe, Staff.Task.BREAK) != "" and noe.allowed(Staff.Task.BREAK), true, "la pause ne dépend pas du poste")
+	check_eq(sim.order(noe, Staff.Task.BREAK) != "" and noe.queue.size() == 2, true, "pas de pause en pleine forme")
 	sim.tick(40.0)
 	check_eq([noe.dirty_linen, noe.has_tools, sim.dirty_bin], [0, false, 2], "mains vides, linge au bac")
 
@@ -95,7 +85,7 @@ func test_menu_greys_out_with_a_reason() -> void:
 	var lou := sim.housekeeper()
 	var room := sim.rooms[3]
 	room.state = Room.State.DIRTY
-	check_eq(_reason(sim, sim.cook(), room, &"clean"), "poste Ménage", "mauvais poste")
+	check_eq(_reason(sim, sim.cook(), room, &"clean"), "prends d'abord des draps", "Noé aussi peut faire le ménage")
 	check_eq(_reason(sim, lou, room, &"clean"), "prends d'abord des draps", "sans draps")
 	sim.order(lou, Staff.Task.TAKE)
 	check_eq(_reason(sim, lou, room, &"clean"), "", "avec des draps en route")
@@ -104,7 +94,6 @@ func test_menu_greys_out_with_a_reason() -> void:
 	check_eq(_reason(sim, sim.cook(), &"stove", &"stove"), "", "fourneau")
 	check_eq(_reason(sim, sim.cook(), &"trash", &"trash"), "rien à jeter", "poubelle")
 	check(ActionList.for_target(sim, lou, sim.rooms[4]).is_empty(), "chambre prête : pas de menu")
-	check_eq(_reason(sim, lou, sim.cook(), &"post1"), "complet", "accueil complet")
 
 
 ## Une action proposée doit être acceptée par la simulation.
@@ -114,7 +103,7 @@ func test_offered_actions_are_accepted() -> void:
 	var sim := StartedHotel.make(4)
 	var tried := 0
 	while sim.day < 4:
-		var targets: Array = HotelMap.CLICK_ZONES.keys() + sim.rooms + sim.restaurant.tables + sim.guests + sim.incidents.active + sim.staff
+		var targets: Array = HotelMap.CLICK_ZONES.keys() + sim.rooms + sim.restaurant.tables + sim.guests + sim.incidents.active
 		var who := sim.staff[rng.randi_range(0, 2)]
 		var entries := ActionList.for_target(sim, who, targets[rng.randi_range(0, targets.size() - 1)])
 		for entry in entries:
@@ -123,8 +112,6 @@ func test_offered_actions_are_accepted() -> void:
 			var error := ""
 			if entry["task"] >= 0:
 				error = sim.order(who, entry["task"], entry["target"])
-			elif entry["target"] is Staff:
-				error = sim.set_post(entry["target"], String(entry["id"]).trim_prefix("post").to_int() as Staff.Post)
 			tried += 1
 			check_eq(error, "", "action %s" % entry["id"])
 			break
@@ -132,20 +119,7 @@ func test_offered_actions_are_accepted() -> void:
 			for room in sim.rooms:
 				if sim.assign(g, room) == "":
 					break
-		for post in range(1, 5):
-			check(sim.at_post(post as Staff.Post).size() <= sim.rules.post_places[post], "places respectées")
 		sim.tick(3.0)
 		if sim.day_over:
 			sim.start_next_day()
 	check(tried > 100, "assez d'actions essayées (%d)" % tried)
-
-
-func test_menu_offers_the_missing_post() -> void:
-	var sim := _sim()
-	var lou := sim.housekeeper()
-	check_eq(_reason(sim, lou, &"tools", &"post4"), "", "l'entretien est proposé à Lou")
-	check_eq(ActionList.wanted_post(sim, lou, &"tools"), Staff.Post.REPAIR, "et annoncé en bas")
-	check_eq(_reason(sim, lou, &"desk", &"post1"), "complet", "l'accueil est déjà pris")
-	sim.set_post(lou, Staff.Post.NONE)
-	check_eq(_reason(sim, lou, &"tools", &"post4"), "absente", "rien à changer sans poste")
-	check_eq(ActionList.wanted_post(sim, lou, &"tools"), Staff.Post.NONE, "aucun poste ne manque")

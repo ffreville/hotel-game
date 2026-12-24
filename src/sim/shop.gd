@@ -4,7 +4,7 @@ extends RefCounted
 ## n'importe quelle heure et prend du temps (voir Works).
 
 var types: Array[UpgradeData]
-## Types de chambres qu'on peut construire à l'étage.
+## Types de chambres qu'on peut construire dans l'aile est.
 var buildable: Array[RoomTypeData] = []
 ## Améliorations de l'hôtel déjà installées : id -> nombre.
 var owned: Dictionary = {}
@@ -84,6 +84,8 @@ func install(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> void:
 	sim.shelf += upgrade.linen
 	if upgrade.id == &"cat":
 		sim.adopt_cat()
+	if upgrade.wing:
+		sim.map.open_wing(upgrade.id)
 	# Ces règles sont la copie de cette partie, pas le fichier partagé.
 	sim.rules.plates_per_batch += upgrade.plates
 	sim.rules.wash_minutes *= upgrade.machine_time
@@ -95,7 +97,7 @@ func install(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> void:
 
 
 func build_refusal(sim: HotelSim, lot: int, type: RoomTypeData) -> String:
-	if lot < Room.PER_FLOOR or lot >= Room.LOTS or sim.room_at(lot) != null:
+	if lot < Room.PER_WING or lot >= Room.LOTS or sim.room_at(lot) != null:
 		return "Emplacement occupé."
 	if sim.works.on_lot(lot) != null:
 		return "En cours"

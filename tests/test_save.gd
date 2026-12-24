@@ -24,8 +24,6 @@ func _play(sim: HotelSim, seed_value: int, steps: int) -> void:
 				for incident in sim.incidents.active:
 					sim.order(who, task, incident)
 			_: sim.order(who, task)
-		if rng.randf() < 0.1:
-			sim.set_post(who, rng.randi_range(0, 4) as Staff.Post)
 		for g in sim.unassigned_guests():
 			sim.assign(g, room)
 		sim.tick(5.0)
@@ -100,3 +98,20 @@ func test_saving_is_quick() -> void:
 	DirAccess.remove_absolute(PATH)
 	print("        sauvegarde : %.1f ms" % ms)
 	check(ms < 30.0, "sans à-coup (%.1f ms)" % ms)
+
+
+## Parties écrites par la version en ligne, quand l'hôtel avait un étage : des
+## clients et des employés y étaient, ou étaient dans l'escalier.
+func test_saves_with_an_upper_floor_still_open() -> void:
+	const FOLDER := "res://tests/saves"
+	for file in DirAccess.get_files_at(FOLDER):
+		var sim := SaveGame.decode(SaveGame.read(FOLDER.path_join(file)))
+		check_eq(sim.rooms.size(), Room.LOTS, "%s : douze chambres" % file)
+		for g in sim.guests:
+			if not g.state in [Guest.State.EXPECTED, Guest.State.OUT, Guest.State.GONE]:
+				check(not sim.map.blocked(Vector2i(g.pos.round())), "%s : client en %s" % [file, g.pos])
+		for who in sim.staff:
+			check(not sim.map.blocked(Vector2i(who.pos.round())), "%s : %s en %s" % [file, who.name, who.pos])
+		_play(sim, 5, 300)
+		check(sim.record("served") > 0, "%s : la partie continue" % file)
+		sim.dispose()

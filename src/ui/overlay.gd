@@ -52,17 +52,18 @@ func show_intro(rules_only: bool = false) -> void:
 	_open("Règles du jeu" if rules_only else "Complet ce soir")
 	_line("Mène ton hôtel jusqu'à cinq étoiles. Clique un endroit, puis une action dans le menu.")
 	_line("ÉQUIPE : au départ, Camille est sans équipe. Boutique, Personnel : embauche qui tu veux. Tab change de personne.")
-	_line("POSTES : clique l'icône sur la carte d'un employé. À son poste il va plus vite ; sans poste il fait tout.")
+	_line("SPÉCIALITÉS : tout le monde peut tout faire. L'icône d'une carte montre ce que la personne fait plus vite.")
 	_line("ARRIVÉE : choisis la chambre du client. Quand son numéro est doré, remets-lui la clé.")
 	_line("ARGENT : encaisse les départs à la pièce d'or. Les charges tombent chaque matin à 7 h.")
 	_line("MÉNAGE : prends des draps à l'étagère, fais la chambre, puis dépose le linge sale au bac, juste à côté.")
 	_line("LINGE : lave, passe au sèche-linge, puis range les draps secs.")
 	_line("REPAS : cuisine, prends les assiettes sur le passe, sers à table ou en chambre, puis débarrasse.")
-	_line("PANNES : au poste Entretien ou sans poste, prends les outils, puis clique le problème.")
+	_line("PANNES : prends les outils, puis clique le problème.")
 	_line("FATIGUE : surveille la barre de chacun, le café la remonte.")
-	_line("BOUTIQUE : ouverte tout le temps. Les travaux prennent des heures.")
+	_line("BOUTIQUE : ouverte tout le temps, même pour bâtir un bar. « Former », sur une carte, rend plus rapide.")
 	_line("NUIT : le bouton ×20 l'accélère. Elle ralentit seule en cas de problème.")
-	_line("Espace : pause. 1, 2, 3 : vitesse. E : étage. B : boutique. O : objectifs. M : son. Échap : menu.", Pal.PAPER_DARK)
+	_line("CARTE : fais-la glisser, molette ou Z pour le zoom. Les icônes à gauche mènent à ce qui t'attend.")
+	_line("Espace : pause. 1, 2, 3 : vitesse. B : boutique. O : objectifs. M : son. Échap : menu.", Pal.PAPER_DARK)
 	_confirm("Retour au jeu" if rules_only else "Ouvrir l'hôtel")
 	closable = rules_only
 
@@ -73,6 +74,8 @@ func show_report(r: Dictionary) -> void:
 	_line("Repas servis : %d    Ratés : %d" % [r["meals"], r["meals_missed"]], Pal.ORANGE if r["meals_missed"] > 0 else Pal.PAPER)
 	_line("Résultat : %+d €%s" % [r["net"], "    Achats et formations : -%d €" % r["invested"] if r["invested"] > 0 else ""], Pal.GREEN if r["net"] >= 0 else Pal.RED)
 	_line("En caisse : %d €%s" % [r["money"], ". Tu peux continuer, mais plus rien acheter en boutique." if r["money"] < 0 else ""], Pal.GREEN if r["money"] >= 0 else Pal.RED)
+	if r.get("drinks", 0) > 0 or r.get("coins", 0) > 0:
+		_line("Verres servis au bar : %d    Pièces des jeux : %d €" % [r["drinks"], r["coins"]])
 	if r["fixed"] > 0 or r["broken"] > 0:
 		_line("Problèmes réglés : %d (-%d €)    Encore là : %d" % [r["fixed"], r["repairs"], r["broken"]], Pal.ORANGE if r["broken"] > 0 else Pal.PAPER)
 	if r["open_bills"] > 0:

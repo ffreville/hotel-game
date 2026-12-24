@@ -26,6 +26,8 @@ extends Resource
 @export var soundproof: bool = false
 
 @export_group("Hôtel")
+## Nouvelle pièce, qui porte cet id (voir HotelMap.WINGS).
+@export var wing: bool = false
 ## Livré sans chantier.
 @export var delivery: bool = false
 ## Objet visible dans l'hôtel, vendu dans l'onglet Objets (voir HotelView).

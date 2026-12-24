@@ -1,5 +1,5 @@
 extends UiDriver
-## Construit des chambres à l'étage et les fait vivre avec de vrais clics.
+## Construit des chambres dans l'aile est et les fait vivre avec de vrais clics.
 
 var main: Control
 var sim: HotelSim
@@ -34,20 +34,14 @@ func _finish(who: Staff, limit: float = 200.0) -> void:
 
 
 func _look_around() -> void:
-	print("Changer d'étage")
-	await _key(KEY_E)
-	_check(main.level == 1, "touche E : l'étage")
+	print("Aile est")
+	main.look_at_cell(Vector2(40, 6))
 	await _shot("e1_chantier")
-	await _click(Vector2(9 * 16, Hud.TOP + 2 * 16))
+	await _click(_map_point(Vector2(31 * 16, 2 * 16)))
 	_check(main.shop.visible and main.shop.lot == 6, "clic sur un emplacement vide : la boutique s'ouvre dessus")
 	await _key(KEY_ESCAPE)
 	_check(not main.shop.visible, "Échap la referme")
-	await _click(Vector2(7.5 * 16, Hud.TOP + 4.5 * 16))
-	_check(main.level == 0, "clic sur l'escalier : on redescend")
-	await _click(Vector2(22.5 * 16, Hud.TOP + 5.5 * 16))
-	_check(main.level == 1, "l'escalier de service aussi")
-	await _press_named(main.hud, "Level")
-	_check(main.level == 0, "bouton : rez-de-chaussée")
+	_west()
 
 
 func _build() -> void:
@@ -62,9 +56,9 @@ func _build() -> void:
 	_check(sim.works.on_lot(7) != null and sim.room_at(7) == null and sim.money == 200 - Catalog.DOUBLE.build_price, "chantier lancé en 202")
 	await _press_named(main.shop, "Done")
 	sim.tick(600.0)
-	await _key(KEY_E)
+	main.look_at_cell(Vector2(40, 6))
 	await _shot("e2b_travaux")
-	await _key(KEY_E)
+	_west()
 	await _finish_works()
 	_check(sim.room_at(7) != null, "double construite en 202")
 	sim.money = 500
@@ -88,7 +82,7 @@ func _build() -> void:
 
 
 func _check_in(room: Room) -> void:
-	print("Loger un client à l'étage")
+	print("Loger un client dans l'aile est")
 	for g in sim.guests.duplicate():
 		sim._release_room(g)
 	sim.guests.clear()
@@ -98,20 +92,20 @@ func _check_in(room: Room) -> void:
 	sim.tick(12.0)
 	await _frames(2)
 	await _act_guest(main, g, "choose")
-	await _key(KEY_E)
+	main.look_at_cell(Vector2(40, 6))
 	await _shot("e4_attribution")
 	await _click(_room_point(room))
-	_check(g.room == room, "sélection en bas, chambre en haut")
-	await _key(KEY_E)
+	_check(g.room == room, "sélection à l'ouest, chambre à l'est")
+	_west()
 	main.selected_staff = sim.receptionist()
 	await _act_guest(main, g, "serve")
 	await _finish(sim.receptionist())
 	sim.tick(40.0)
-	_check(g.state == Guest.State.IN_ROOM and HotelMap.floor_of(g.pos) == 1, "le client est monté")
+	_check(g.state == Guest.State.IN_ROOM and g.pos.x > 29.0, "le client est dans l'aile est")
 
 
 func _clean(room: Room) -> void:
-	print("Ménage à l'étage")
+	print("Ménage dans l'aile est")
 	var lou := sim.housekeeper()
 	main.selected_staff = lou
 	room.guest.meal = Guest.Meal.NONE
@@ -123,31 +117,43 @@ func _clean(room: Room) -> void:
 		if r != room:
 			r.state = Room.State.READY
 	await _frames(2)
-	_check(main.hud._level.text.contains("1 à faire"), "le bouton prévient : « %s »" % main.hud._level.text)
+	_check(main.hud._alerts[&"clean"]["row"].visible and main.hud._alerts[&"clean"]["label"].text.begins_with("202"), "une notification prévient")
 	await _shot("e5_prevenu")
 	await _act(main, Vector2(23.5 * 16, Hud.TOP + 12))
-	await _key(KEY_E)
+	await _press_named(main.hud, "Alert_clean")
+	_check(main.camera.x > 0.0, "et y emmène")
 	await _act(main, _room_point(room))
 	sim.tick(30.0)
 	await _shot("e6_menage")
 	await _finish(lou)
-	_check(room.state == Room.State.READY and HotelMap.floor_of(lou.pos) == 1, "Lou est montée la faire")
+	_check(room.state == Room.State.READY and lou.pos.x > 29.0, "Lou l'a faite")
 
 
 func _repair(room: Room) -> void:
-	print("Panne à l'étage")
+	print("Panne dans l'aile est")
 	sim.incidents.start(sim, load("res://data/incidents/leak.tres"), room)
 	var lou := sim.housekeeper()
 	lou.has_tools = true
-	sim.set_post(lou, Staff.Post.REPAIR)
 	await _frames(2)
 	await _act(main, _room_point(room))
 	await _finish(lou)
 	_check(room.incident == null, "fuite réparée en 202")
+	sim.incidents.start(sim, load("res://data/incidents/leak.tres"), sim.rooms[0])
+	sim.incidents.start(sim, load("res://data/incidents/leak.tres"), room)
+	await _frames(2)
+	var line: Dictionary = main.hud._alerts[&"incident"]
+	_check(line["label"].visible and line["label"].text.begins_with("202"), "la dernière fuite est annoncée")
+	sim.incidents.active.erase(room.incident)
+	room.incident = null
+	await _frames(2)
+	_check(line["row"].visible and not line["label"].visible, "réglée, elle ne l'est plus ; l'autre garde son icône")
+	sim.incidents.active.erase(sim.rooms[0].incident)
+	sim.rooms[0].incident = null
 
 
 func _full_floor() -> void:
-	print("Étage complet")
+	print("Hôtel complet")
+	_west()
 	await _morning_shop(main, 3000)
 	sim.rules.sites_max = 9
 	for pair: Array in [[201, "single"], [203, "family"], [204, "suite"], [205, "double"], [206, "suite"]]:
@@ -155,13 +161,11 @@ func _full_floor() -> void:
 		await _press_named(main.shop, "Build_%s" % pair[1])
 	await _shot("e6b_chantiers")
 	await _press_named(main.shop, "Done")
-	if main.level == 0:
-		await _key(KEY_E)
+	main.look_at_cell(Vector2(40, 6))
 	await _shot("e6c_chantiers")
 	await _finish_works()
 	_check(sim.rooms.size() == Room.LOTS, "douze chambres")
-	if main.level == 0:
-		await _key(KEY_E)
+	main.look_at_cell(Vector2(40, 6))
 	await _shot("e7_complet")
 	_check(sim.expected_guests().size() > 0, "%d arrivées prévues" % sim.expected_guests().size())
 	_check(_overflow(main.hud).is_empty(), "rien ne dépasse : %s" % [_overflow(main.hud)])

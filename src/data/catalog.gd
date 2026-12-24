@@ -44,6 +44,8 @@ static func upgrade_types() -> Array[UpgradeData]:
 		preload("res://data/upgrades/stove.tres"),
 		preload("res://data/upgrades/machines.tres"),
 		preload("res://data/upgrades/cat.tres"),
+		preload("res://data/upgrades/bar.tres"),
+		preload("res://data/upgrades/games.tres"),
 		preload("res://data/upgrades/tip_jar.tres"),
 		preload("res://data/upgrades/rug.tres"),
 		preload("res://data/upgrades/radio.tres"),

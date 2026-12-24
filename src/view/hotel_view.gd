@@ -24,9 +24,12 @@ func _draw() -> void:
 	var sim := GameState.sim
 	if sim == null:
 		return
-	for lot in range(Room.PER_FLOOR, Room.LOTS):
+	for lot in range(Room.PER_WING, Room.LOTS):
 		if sim.room_at(lot) == null:
 			_draw_lot(lot)
+	for id: StringName in HotelMap.WINGS:
+		if not sim.shop.has(id):
+			_draw_free_ground(id)
 	for room in sim.rooms:
 		_draw_room_floor(room)
 	_draw_flat_decor(sim)
@@ -39,6 +42,10 @@ func _draw() -> void:
 		var messy := 1 if room.state == Room.State.DIRTY or room.needs_refresh else 0
 		for item in room.furniture():
 			items.append(_furniture_item(item, messy))
+	for id: StringName in HotelMap.WINGS:
+		if sim.shop.has(id):
+			for item: Dictionary in HotelMap.WINGS[id]["furniture"]:
+				items.append(_furniture_item(item, 0 if GameState.paused or item["sprite"] != "arcade" else int(_time * 2.0 + item["rect"].position.x * 0.5) % 2))
 	for table in sim.restaurant.tables:
 		items.append(_furniture_item({"sprite": "dining_table", "rect": Rect2i(table.cell, Vector2i.ONE)}, 1 if table.dirty else 0))
 	for s in sim.staff:
@@ -68,6 +75,8 @@ func _draw() -> void:
 
 	_draw_linen(sim)
 	_draw_plates(sim)
+	if sim.leisure.coins > 0:
+		_draw_pop(Vector2(48 * TILE, 7 * TILE - 2 - (2 if sim.leisure.full(sim) and int(_time * 3.0) % 2 == 0 and not GameState.paused else 0)), "icon_coin")
 	_draw_night(sim)
 	for room in sim.rooms:
 		_draw_room_signs(sim, room)
@@ -89,6 +98,26 @@ func _draw_flat_decor(sim: HotelSim) -> void:
 		draw_texture(Sprites.texture("rug"), Vector2(2 * TILE, 5 * TILE + 4))
 	if sim.shop.has(&"painting"):
 		draw_texture(Sprites.texture("painting"), Vector2(3 * TILE + 12, 1))
+	if sim.shop.has(&"bar"):
+		draw_texture(Sprites.texture("bar_shelf"), Vector2(TILE, 12 * TILE + 1))
+	for id: StringName in HotelMap.WINGS:
+		if sim.shop.has(id):
+			# Enseigne sur le couloir, au-dessus de la porte.
+			var board := Rect2(Vector2((HotelMap.WINGS[id]["sign"] as Vector2i) * TILE) + Vector2(2, 3), Vector2(12, 12))
+			draw_rect(board, Pal.GOLD)
+			draw_rect(board.grow(-1.0), Pal.INK)
+			draw_texture(Sprites.texture("icon_drink" if id == &"bar" else "icon_games"), board.position + Vector2.ONE)
+
+
+## Terrain où une pièce peut être construite, et son chantier.
+func _draw_free_ground(id: StringName) -> void:
+	var inside: Rect2i = HotelMap.WINGS[id]["inside"]
+	var r := Rect2(Vector2(inside.position * TILE), Vector2(inside.size * TILE))
+	draw_rect(r, Color(Pal.NIGHT, 0.6))
+	draw_rect(r.grow(-3.0), Pal.GOLD, false, 1.0)
+	_draw_pop(r.get_center() + Vector2(0, 4), "icon_drink" if id == &"bar" else "icon_games")
+	var text := "Bar" if id == &"bar" else "Jeux"
+	_text(r.get_center() + Vector2(-8, 16), text, Pal.PAPER)
 
 
 ## Le même meuble dans sa version achetée à la boutique.
@@ -259,6 +288,12 @@ func _draw_meal(g: Guest) -> void:
 		_draw_pop(at + Vector2(0, -1), "icon_bell" if g.meal_in_room else "icon_plate")
 	elif g.meal == Guest.Meal.EATING:
 		_draw_bar(at + Vector2(-8, 0), 16, 1.0 - g.meal_left / rules.eat_minutes, Pal.BLUE)
+	elif Leisure.waits_for_drink(g):
+		var left := 1.0 - g.fun_waited / rules.drink_patience
+		_draw_bar(at + Vector2(-8, 0), 16, left, _wait_color(left))
+		_draw_pop(at + Vector2(0, -1), "icon_drink")
+	elif g.state == Guest.State.AT_FUN:
+		_draw_bar(at + Vector2(-8, 0), 16, 1.0 - g.fun_left / (rules.sip_minutes if g.fun_place == &"bar" else rules.play_minutes), Pal.BLUE)
 
 
 static func _wait_color(left: float) -> Color:
@@ -285,7 +320,7 @@ func _draw_guest_bubble(g: Guest) -> void:
 
 # --- Chambres ---------------------------------------------------------------------
 
-## Emplacement vide de l'étage : chantier avec son numéro.
+## Emplacement vide de l'aile est : chantier avec son numéro.
 func _draw_lot(lot: int) -> void:
 	var r := Rect2(Vector2(Room.origin_for(lot) * TILE), Vector2(64, 48))
 	draw_rect(r, Color(Pal.NIGHT, 0.75))
@@ -305,6 +340,11 @@ func _draw_works(sim: HotelSim) -> void:
 				draw_rect(r.grow(-1.0), Pal.GOLD, false, 1.0)
 				_draw_pop(r.position + Vector2(32, 26), "icon_wrench")
 			_draw_bar(r.position + Vector2(12, 40), 40, job.progress(), Pal.GOLD)
+		elif job.kind == Job.Kind.UPGRADE and job.upgrade.wing:
+			var inside: Rect2i = HotelMap.WINGS[job.upgrade.id]["inside"]
+			var center := Vector2(inside.position * TILE) + Vector2(inside.size * TILE) / 2.0
+			_draw_pop(center + Vector2(0, -14), "icon_wrench")
+			_draw_bar(center + Vector2(-20, 26), 40, job.progress(), Pal.GOLD)
 		elif job.kind == Job.Kind.UPGRADE:
 			for target: int in job.upgrade.closes:
 				var at := Vector2(24 * TILE, 11 * TILE - 10)
@@ -422,12 +462,14 @@ func _text(at: Vector2, text: String, color: Color) -> void:
 # --- Souris -----------------------------------------------------------------------
 
 ## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room, DiningTable, Incident (souris), HotelCat,
-## StringName d'une zone (HotelMap.CLICK_ZONES, &"stairs", &"lot") ou null.
+## StringName d'une zone (HotelMap.CLICK_ZONES, &"lot", une pièce : &"bar", ou &"no_bar" sans elle) ou null.
 func pick(point: Vector2) -> Variant:
 	var sim := GameState.sim
 	for g in sim.guests:
+		if g.state == Guest.State.AT_FUN and g.fun_place == &"bar" and _person_rect(g).grow(3.0).has_point(point):
+			return g
 		# Seulement dans le hall : en chemin, un client ne prend pas le clic d'une chambre.
-		if g.pos.x < 8.0 and (g.state == Guest.State.AT_TABLE or g.state == Guest.State.LOBBY or g.state == Guest.State.AT_DESK) and _person_rect(g).grow(3.0).has_point(point):
+		if g.pos.x < 8.0 and g.pos.y < 12.0 and (g.state == Guest.State.AT_TABLE or g.state == Guest.State.LOBBY or g.state == Guest.State.AT_DESK) and _person_rect(g).grow(3.0).has_point(point):
 			return g
 	for incident in sim.incidents.active:
 		if incident.data.target == IncidentData.Target.LOBBY and _person_rect(incident).grow(3.0).has_point(point):
@@ -447,9 +489,10 @@ func pick(point: Vector2) -> Variant:
 	for room in sim.rooms:
 		if room.rect().has_point(cell) or cell.y == room.door().y and cell.x >= room.origin.x and cell.x < room.origin.x + 4:
 			return room
-	if HotelMap.tile(cell) == "S":
-		return &"stairs"
-	return &"lot" if HotelMap.floor_of(cell) == 1 and HotelMap.tile(cell) == "," else null
+	var wing := HotelMap.wing_at(cell)
+	if wing != &"":
+		return wing if sim.shop.has(wing) else StringName("no_%s" % wing)
+	return &"lot" if HotelMap.tile(cell) == "," else null
 
 
 ## Emplacement de chambre sous un point, ou -1.

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"bar"
+title = "Bar"
+description = "Des verres à servir, de 17 h à 21 h."
+icon = "icon_drink"
+price = 350
+hours = 12.0
+stars = 2
+wing = true

@@ -112,8 +112,6 @@ func hire(sim: HotelSim, data: StaffData) -> String:
 
 func welcome(sim: HotelSim, data: StaffData) -> void:
 	var who := Staff.from_data(data, _free_rest(sim, data))
-	if sim.at_post(who.post).size() >= sim.rules.post_places[who.post]:
-		who.post = Staff.Post.NONE
 	sim.staff.append(who)
 	sim.records["crew"] = maxi(sim.record("crew"), sim.staff.size())
 	sim.rules.daily_costs += data.wage
@@ -123,7 +121,7 @@ func welcome(sim: HotelSim, data: StaffData) -> void:
 ## Coin de repos libre. La cuisine attend près du fourneau.
 func _free_rest(sim: HotelSim, data: StaffData) -> Vector2i:
 	var spots: Array[Vector2i] = [HotelMap.REST_SPOT, HotelMap.EXTRA_REST, HotelMap.COOK_REST]
-	if data.post == Staff.Post.KITCHEN:
+	if data.specialty == Staff.Skill.KITCHEN:
 		spots.reverse()
 	for spot in spots:
 		if not sim.staff.any(func(s: Staff) -> bool: return s.home == spot):

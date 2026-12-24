@@ -15,7 +15,7 @@ const LIST: Array[Dictionary] = [
 	{"id": &"mouse", "title": "Attrapée !", "text": "Attrape la souris."},
 	{"id": &"critic", "title": "Bonne plume", "text": "4 étoiles ou plus du critique."},
 	{"id": &"handy", "title": "Mains en or", "text": "Règle 40 problèmes.", "goal": 40},
-	{"id": &"wing", "title": "Nouvelle aile", "text": "Ouvre une chambre à l'étage."},
+	{"id": &"wing", "title": "Nouvelle aile", "text": "Ouvre une chambre dans l'aile est."},
 	{"id": &"comfort", "title": "Tout confort", "text": "3 améliorations dans une chambre.", "goal": 3},
 	{"id": &"expert", "title": "Major de promo", "text": "Forme quelqu'un au maximum."},
 	{"id": &"back", "title": "Retour de loin", "text": "D'une caisse négative à 500 €.", "goal": 500},
@@ -103,7 +103,7 @@ static func reached(sim: HotelSim, id: StringName) -> bool:
 		&"snack": return sim.record("night_meals") > 0
 		&"mouse": return sim.record("mice") > 0
 		&"critic": return sim.record("critic") >= 4
-		&"wing": return sim.rooms.any(func(r: Room) -> bool: return r.level() > 0)
+		&"wing": return sim.rooms.any(func(r: Room) -> bool: return r.wing() > 0)
 		&"home": return sim.record("welcomed") > 0
 		&"expert": return sim.staff.any(func(s: Staff) -> bool: return s.skills.max() >= sim.rules.training_max)
 	return false

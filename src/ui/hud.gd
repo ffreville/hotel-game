@@ -3,9 +3,11 @@ extends Control
 ## Barre du haut, cartes du personnel, fiche d'information et messages.
 
 signal staff_picked(who: Staff)
-signal post_pressed(who: Staff)
+signal train_pressed(who: Staff)
 signal refuse_pressed
-signal level_pressed
+signal zoom_pressed
+## Notification cliquée : la case à montrer.
+signal look_pressed(cell: Vector2)
 signal menu_pressed
 signal goals_pressed
 signal shop_pressed
@@ -30,7 +32,11 @@ var _cards_box: HBoxContainer
 var _info_title: Label
 var _info_text: Label
 var _refuse: Button
-var _level: Button
+var _zoom: Button
+## Une ligne par sorte d'alerte : kind -> {row, button, label, key, left, next, entries}.
+var _alerts: Dictionary = {}
+var _alerts_box: VBoxContainer
+var _seen: Dictionary = {}
 var _shop: Button
 var _toast: Label
 var _toast_left: float = 0.0
@@ -51,9 +57,14 @@ func _ready() -> void:
 	_toast.add_theme_stylebox_override("normal", PixelTheme.box(Pal.INK, Pal.INK, 5, 1))
 	_toast.visible = false
 	add_child(_toast)
-	_level = PixelTheme.button("", level_pressed.emit)
-	_level.name = "Level"
-	add_child(_level)
+	_zoom = PixelTheme.button("", zoom_pressed.emit)
+	_zoom.name = "Zoom"
+	add_child(_zoom)
+	_alerts_box = VBoxContainer.new()
+	_alerts_box.position = Vector2(1, TOP + 14)
+	_alerts_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_alerts_box.add_theme_constant_override("separation", 1)
+	add_child(_alerts_box)
 	_shop = PixelTheme.button("", shop_pressed.emit)
 	_shop.name = "Shop"
 	add_child(_shop)
@@ -146,6 +157,9 @@ func setup(sim: HotelSim) -> void:
 	sim.message.connect(show_message)
 	_last_money = sim.money
 	_gain_left = 0.0
+	_seen.clear()
+	for entry: Dictionary in Alerts.list(sim):
+		_seen[entry["key"]] = true
 
 
 ## Une carte par employé, à refaire quand l'équipe change.
@@ -157,7 +171,7 @@ func show_team(sim: HotelSim) -> void:
 	for s in sim.staff:
 		var card := StaffCard.new(s, sim.staff.size() > 3)
 		card.picked.connect(staff_picked.emit)
-		card.post_pressed.connect(post_pressed.emit)
+		card.train_pressed.connect(train_pressed.emit)
 		_cards_box.add_child(card)
 		_cards.append(card)
 
@@ -180,13 +194,76 @@ func show_message(text: String, important: bool) -> void:
 	_toast_left = 4.0
 
 
-## Bouton d'étage, avec le nombre de choses à faire à l'autre niveau.
-func show_level(sim: HotelSim, level: int) -> void:
-	var needs := sim.needs_on(1 - level)
-	_level.text = ("Étage (E)" if level == 0 else "Rez-de-chaussée (E)") + (" : %d à faire" % needs if needs > 0 else "")
-	_level.add_theme_color_override("font_color", Pal.ORANGE if needs > 0 else Pal.PAPER)
-	_level.size = Vector2.ZERO
-	_level.position = Vector2(464 - _level.get_combined_minimum_size().x, BOTTOM_Y - 14)
+func show_zoom(small: bool) -> void:
+	_zoom.text = "Agrandir (Z)" if small else "Dézoomer (Z)"
+	_zoom.size = Vector2.ZERO
+	_zoom.position = Vector2(464 - _zoom.get_combined_minimum_size().x, BOTTOM_Y - 14)
+
+
+## Notifications : une icône par sorte de chose à faire, avec leur nombre. Une
+## nouvelle s'annonce en toutes lettres quelques secondes.
+func show_alerts(sim: HotelSim, delta: float) -> void:
+	var groups := {}
+	var keys := {}
+	for entry in Alerts.list(sim):
+		groups.get_or_add(entry["kind"], []).append(entry)
+		keys[entry["key"]] = true
+	for kind: StringName in _alerts:
+		if not groups.has(kind):
+			_alerts[kind]["row"].visible = false
+			_alerts[kind]["left"] = 0.0
+	for kind: StringName in groups:
+		if not _alerts.has(kind):
+			_alerts[kind] = _alert_row(kind)
+		var line: Dictionary = _alerts[kind]
+		var entries: Array = groups[kind]
+		line["entries"] = entries
+		line["left"] -= delta
+		for entry: Dictionary in entries:
+			if not _seen.has(entry["key"]):
+				line["left"] = 5.0
+				line["key"] = entry["key"]
+				line["label"].text = entry["text"]
+				line["label"].reset_size()
+		if not keys.has(line["key"]):
+			# Ce qui était annoncé est réglé.
+			line["left"] = 0.0
+		var b: Button = line["button"]
+		b.icon = Sprites.texture(entries[0]["icon"])
+		b.text = str(entries.size()) if entries.size() > 1 else ""
+		b.tooltip_text = "\n".join(entries.map(func(e: Dictionary) -> String: return e["text"]))
+		line["label"].visible = line["left"] > 0.0
+		line["row"].visible = true
+	_seen = keys
+
+
+func _alert_row(kind: StringName) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 1)
+	var b := PixelTheme.button("", _look.bind(kind))
+	b.name = "Alert_%s" % kind
+	b.add_theme_stylebox_override("normal", PixelTheme.box(Pal.PAPER, Pal.INK, 2, 1))
+	b.add_theme_stylebox_override("hover", PixelTheme.box(Pal.PAPER, Pal.GOLD, 2, 1))
+	b.add_theme_stylebox_override("pressed", PixelTheme.box(Pal.GOLD, Pal.INK, 2, 1))
+	for color: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(color, Pal.INK)
+	b.add_theme_constant_override("h_separation", 1)
+	row.add_child(b)
+	var l := PixelTheme.label("", Pal.GOLD)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_stylebox_override("normal", PixelTheme.box(Pal.INK, Pal.INK, 3, 1))
+	row.add_child(l)
+	_alerts_box.add_child(row)
+	return {"row": row, "button": b, "label": l, "key": "", "left": 0.0, "next": 0, "entries": []}
+
+
+## D'un clic à l'autre, montre chaque endroit à son tour.
+func _look(kind: StringName) -> void:
+	var line: Dictionary = _alerts[kind]
+	var entries: Array = line["entries"]
+	line["next"] = (line["next"] + 1) % entries.size()
+	look_pressed.emit(entries[line["next"] - 1]["at"])
 
 
 ## Bouton de la boutique, avec ce qui est en cours et le prochain délai.
@@ -243,7 +320,7 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 		_guest_info(hovered as Guest, hovered == selected_guest, selected_staff)
 	elif hovered is Staff:
 		var who := hovered as Staff
-		_info_title.text = "%s · %s · forme %d %%" % [who.name, Staff.POST_NAMES[who.post], roundi(who.energy)]
+		_info_title.text = "%s · %s · forme %d %%" % [who.name, Staff.specialty_name(who.specialty), roundi(who.energy)]
 		if who.absent:
 			_info_text.text = "En formation, retour dans %s." % GameState.sim.works.training(who).time_left()
 			return
@@ -257,9 +334,6 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 		_table_info(hovered as DiningTable, selected_staff)
 	elif hovered is StringName:
 		_zone_info(hovered as StringName, selected_staff)
-		var post := ActionList.wanted_post(GameState.sim, selected_staff, hovered)
-		if post != Staff.Post.NONE:
-			_info_text.text = "Il faut le poste %s : %s ne peut pas s'en occuper." % [Staff.POST_NAMES[post], selected_staff.name]
 	elif selected_guest != null:
 		_guest_info(selected_guest, true, selected_staff)
 	else:
@@ -344,6 +418,9 @@ func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 			_info_text.text = "Attend son %s. Clique pour que %s le serve%s." % [
 				"dîner" if g.meal_is_dinner else "petit-déjeuner", who.name, "" if who.plates > 0 or who.has_order(Staff.Task.PLATES) else " (sans assiette en main !)"]
 		return
+	if g.state == Guest.State.AT_FUN:
+		_info_text.text = "Attend un verre. Clique : %s va le servir au comptoir." % who.name if Leisure.waits_for_drink(g) else "Savoure son verre."
+		return
 	if g.state == Guest.State.IN_ROOM:
 		_info_text.text = "%s ! Clique une chambre prête pour le reloger." % g.room.incident.data.title if GameState.sim.can_be_relocated(g) else "Dans sa chambre."
 		return
@@ -417,9 +494,17 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 		&"tools":
 			_info_title.text = "Caisse à outils"
 			_info_text.text = "Il n'y en a qu'une. Clique : %s la %s." % [who.name, "repose" if who.has_tools else "prend"]
-		&"stairs":
-			_info_title.text = "Escalier"
-			_info_text.text = "Clique, ou touche E : voir l'autre niveau."
+		&"bar":
+			var thirsty := GameState.sim.leisure.waiting(GameState.sim).size()
+			_info_title.text = "Bar"
+			_info_text.text = "%d à servir. Clique : %s s'en occupe." % [thirsty, who.name] if thirsty > 0 else "Les clients y viennent de 17 h à 21 h. Il faut les servir."
+		&"games":
+			var leisure := GameState.sim.leisure
+			_info_title.text = "Salle de jeux · %d € sur %d" % [leisure.coins, GameState.sim.rules.coins_max]
+			_info_text.text = "Caisse pleine, plus personne ne joue ! Clique : %s la vide." % who.name if leisure.full(GameState.sim) else "Clique : %s relève les pièces." % who.name
+		&"no_bar", &"no_games":
+			_info_title.text = "Terrain libre"
+			_info_text.text = "Place pour %s. Clique pour voir la boutique." % ("un bar" if zone == &"no_bar" else "une salle de jeux")
 		&"lot":
 			_info_title.text = "Emplacement libre"
 			_info_text.text = "Clique pour y construire une chambre."

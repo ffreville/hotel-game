@@ -3,9 +3,10 @@ extends PanelContainer
 ## Carte d'un employé : ce qu'il fait et sa file d'ordres.
 
 signal picked(who: Staff)
-signal post_pressed(who: Staff)
+signal train_pressed(who: Staff)
 
-const POST_ICONS: Array[String] = ["icon_anyone", "icon_bell", "icon_broom", "icon_plate", "icon_wrench"]
+## Par Staff.Skill.
+const SKILL_ICONS: Array[String] = ["icon_bell", "icon_broom", "icon_plate", "icon_wrench"]
 
 var who: Staff
 var _compact: bool
@@ -13,7 +14,8 @@ var _status: Label
 ## Parures propres, sales et assiettes portées : icône et nombre, cachés à zéro.
 var _carried: Array[Control] = []
 var _chips: Array[Button] = []
-var _post: Button
+var _specialty: TextureRect
+var _train: Button
 
 
 ## `compact` : à quatre, les cartes perdent leur portrait pour tenir en largeur.
@@ -54,13 +56,13 @@ func _init(p_who: Staff, compact: bool = false) -> void:
 	var chips := HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 1)
 	column.add_child(chips)
-	_post = PixelTheme.button("", func() -> void: post_pressed.emit(who))
-	_post.name = "Post"
-	_post.tooltip_text = "Changer de poste"
-	_post.add_theme_stylebox_override("normal", PixelTheme.box(Pal.PANEL_LIGHT, Pal.GOLD, 1, 0))
-	_post.add_theme_stylebox_override("hover", PixelTheme.box(Pal.INK, Pal.GOLD, 1, 0))
-	_post.add_theme_stylebox_override("pressed", PixelTheme.box(Pal.INK, Pal.GOLD, 1, 0))
-	chips.add_child(_post)
+	_specialty = PixelTheme.icon(specialty_icon(who.specialty))
+	chips.add_child(_specialty)
+	_train = PixelTheme.button("Former", func() -> void: train_pressed.emit(who))
+	_train.name = "Train"
+	_train.add_theme_stylebox_override("normal", PixelTheme.box(Pal.PANEL_LIGHT, Pal.INK, 2, 0))
+	_train.add_theme_stylebox_override("hover", PixelTheme.box(Pal.INK, Pal.GOLD, 2, 0))
+	chips.add_child(_train)
 	for i in Staff.QUEUE_MAX:
 		var chip := PixelTheme.button("", func() -> void: GameState.sim.cancel_order(who, i))
 		chip.tooltip_text = "Annuler cet ordre"
@@ -72,14 +74,14 @@ func _init(p_who: Staff, compact: bool = false) -> void:
 
 func refresh(selected: bool) -> void:
 	add_theme_stylebox_override("panel", PixelTheme.box(Pal.PANEL, Pal.GOLD if selected else Pal.INK, 3, 2))
-	# Sans ordre, la carte rappelle le poste.
+	# Sans ordre, la carte rappelle la spécialité.
 	if who.absent:
 		_status.text = "Formation %s" % GameState.sim.works.training(who).time_left()
 	elif who.queue.is_empty():
-		_status.text = "Se repose" if GameState.sim.night else Staff.POST_NAMES[who.post]
+		_status.text = "Se repose" if GameState.sim.night else Staff.specialty_name(who.specialty)
 	else:
 		_status.text = who.status
-	_post.icon = Sprites.texture(POST_ICONS[who.post])
+	_train.visible = who.queue.is_empty() and not who.absent
 	queue_redraw()
 	var counts: Array[int] = [who.clean_linen, who.dirty_linen, who.plates, 1 if who.has_tools else 0]
 	for i in counts.size():
@@ -116,12 +118,18 @@ static func _order_label(order: Dictionary) -> String:
 		Staff.Task.WAKE: return "Rév"
 		Staff.Task.TAXI: return "Tax"
 		Staff.Task.CAT: return "Cha"
+		Staff.Task.DRINK: return "Bar"
+		Staff.Task.COINS: return "Piè"
 	return "Acc"
 
 
-## Bouton du poste, à l'écran.
-func post_rect() -> Rect2:
-	return _post.get_global_rect()
+static func specialty_icon(skill: int) -> String:
+	return SKILL_ICONS[skill] if skill >= 0 else "icon_anyone"
+
+
+## Icône de la spécialité, à l'écran.
+func specialty_rect() -> Rect2:
+	return _specialty.get_global_rect().grow(1.0)
 
 
 ## Barre de forme, au bas de la carte.

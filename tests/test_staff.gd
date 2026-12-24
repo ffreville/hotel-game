@@ -73,8 +73,7 @@ func test_night_restores_part_of_the_energy() -> void:
 func test_characters_change_the_work() -> void:
 	var sim := _sim(true)
 	check(sim.cook().duration(10.0, Staff.Task.COOK, sim.rules) < 10.0, "Noé cuisine vite")
-	sim.set_post(sim.housekeeper(), Staff.Post.NONE)
-	check(sim.housekeeper().duration(10.0, Staff.Task.CLEAN, sim.rules) > 10.0, "Lou prend son temps")
+	check(sim.housekeeper().duration(10.0, Staff.Task.CLEAN, sim.rules) < 10.0, "Lou fait vite le ménage")
 	var room := sim.rooms[0]
 	room.state = Room.State.DIRTY
 	sim.order(sim.housekeeper(), Staff.Task.TAKE)

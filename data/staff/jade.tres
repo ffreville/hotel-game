@@ -10,3 +10,4 @@ name = "Jade"
 character = ExtResource("2")
 skills = Array[int]([0, 0, 1, 0])
 wage = 55
+specialty = 2

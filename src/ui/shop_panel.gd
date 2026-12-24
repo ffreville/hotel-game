@@ -11,6 +11,8 @@ enum Page { HOTEL, STAFF, WORKS, STARS, REGULARS, DECOR }
 ## Emplacement choisi (0 à 11) et sa chambre, null si elle reste à construire.
 var lot: int = 0
 var room: Room
+## Pièce choisie (HotelMap.WINGS) plutôt qu'une chambre, ou "".
+var wing: StringName = &""
 var page: Page = Page.HOTEL
 var _sim: HotelSim
 var _box: VBoxContainer
@@ -34,10 +36,11 @@ func _init() -> void:
 	panel.add_child(_box)
 
 
-## `at_lot` : emplacement montré d'abord, ou -1.
-func open(sim: HotelSim, at_lot: int = -1) -> void:
+## `at_lot` : emplacement montré d'abord, ou -1. `at_wing` : pièce montrée.
+func open(sim: HotelSim, at_lot: int = -1, at_wing: StringName = &"") -> void:
 	_sim = sim
 	lot = 0
+	wing = at_wing
 	page = Page.HOTEL
 	# On montre d'abord une chambre où le bruit a gâché la nuit.
 	for r in sim.rooms:
@@ -96,11 +99,14 @@ func _show_page(p: Page) -> void:
 
 func _add_hotel() -> void:
 	for upgrade in _sim.shop.types:
-		if not upgrade.per_room and not upgrade.decor:
+		if not upgrade.per_room and not upgrade.decor and not upgrade.wing:
 			_box.add_child(_row(upgrade, null))
-	_box.add_child(_tabs("Rez-de-ch.", 0))
-	_box.add_child(_tabs("Étage", 1))
-	if room == null:
+	_box.add_child(_tabs("Aile ouest", 0))
+	_box.add_child(_tabs("Aile est", 1))
+	_box.add_child(_wing_tabs())
+	if wing != &"":
+		_add_wing()
+	elif room == null:
 		_add_building()
 	else:
 		_add_upgrades()
@@ -151,7 +157,7 @@ func _add_staff() -> void:
 
 func _add_training(who: Staff) -> void:
 	var title := HBoxContainer.new()
-	var l := PixelTheme.label("%s · %s · %s" % [who.name, "en formation, encore %s" % _sim.works.training(who).time_left() if who.absent else "forme %d %%" % roundi(who.energy), who.character.title],
+	var l := PixelTheme.label("%s · %s · %s · %s" % [who.name, Staff.specialty_name(who.specialty), "en formation, encore %s" % _sim.works.training(who).time_left() if who.absent else "forme %d %%" % roundi(who.energy), who.character.title],
 		Pal.ORANGE if who.tired(_sim.rules) else Pal.PAPER)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_child(l)
@@ -178,12 +184,16 @@ func _offer_row(data: StaffData) -> Control:
 	var skill := ""
 	for i in data.skills.size():
 		if data.skills[i] > 0:
-			skill = " %s %d." % [Staff.SKILL_NAMES[i], data.skills[i]]
+			skill = " Niveau %d." % data.skills[i]
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	var name_label := PixelTheme.label(data.name, Pal.GOLD)
 	name_label.custom_minimum_size = Vector2(28, 0)
 	row.add_child(name_label)
+	row.add_child(PixelTheme.icon(StaffCard.specialty_icon(data.specialty)))
+	var job := PixelTheme.label(Staff.specialty_name(data.specialty) if data.specialty >= 0 else "-")
+	job.custom_minimum_size = Vector2(34, 0)
+	row.add_child(job)
 	var text := PixelTheme.label(data.character.description + skill, Pal.PAPER_DARK)
 	text.clip_text = true
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -233,24 +243,54 @@ func _add_building() -> void:
 		_box.add_child(_build_row(type))
 
 
-func _tabs(title: String, level: int) -> Control:
+func _tabs(title: String, side: int) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
 	var l := PixelTheme.label(title, Pal.GOLD)
 	l.custom_minimum_size = Vector2(44, 0)
 	row.add_child(l)
-	for i in range(level * Room.PER_FLOOR, (level + 1) * Room.PER_FLOOR):
+	for i in range(side * Room.PER_WING, (side + 1) * Room.PER_WING):
 		var number := Room.number_for(i)
 		var b := PixelTheme.button(str(number) if _sim.room_at(i) != null else "+ %d" % number, _show_lot.bind(i))
 		b.name = "Room%d" % number
 		b.toggle_mode = true
-		b.set_pressed_no_signal(i == lot)
+		b.set_pressed_no_signal(i == lot and wing == &"")
 		row.add_child(b)
 	return row
 
 
+## Bar et salle de jeux, sur la même page que les chambres à construire.
+func _wing_tabs() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	var l := PixelTheme.label("Pièces", Pal.GOLD)
+	l.custom_minimum_size = Vector2(44, 0)
+	row.add_child(l)
+	for upgrade in _sim.shop.types:
+		if upgrade.wing:
+			var b := PixelTheme.button(upgrade.title if _sim.shop.has(upgrade.id) else "+ " + upgrade.title, _show_wing.bind(upgrade.id))
+			b.name = "Wing_%s" % upgrade.id
+			b.toggle_mode = true
+			b.set_pressed_no_signal(upgrade.id == wing)
+			row.add_child(b)
+	return row
+
+
+func _show_wing(id: StringName) -> void:
+	wing = id
+	_rebuild()
+
+
+func _add_wing() -> void:
+	_box.add_child(PixelTheme.label("Sa porte donnera dans le restaurant." if wing == &"bar" else "Sa porte sera au bout du couloir, à droite.", Pal.PAPER_DARK))
+	for upgrade in _sim.shop.types:
+		if upgrade.id == wing:
+			_box.add_child(_row(upgrade, null))
+
+
 func _show_lot(index: int) -> void:
 	lot = index
+	wing = &""
 	_rebuild()
 
 

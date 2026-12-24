@@ -47,13 +47,9 @@ extends Resource
 @export var break_energy: float = 45.0
 @export var night_energy: float = 65.0
 
-@export_group("Postes")
-## Places par poste : sans poste (illimité), accueil, ménage, cuisine, entretien.
-@export var post_places: Array[int] = [99, 1, 2, 1, 1]
-## Durée du travail quand on fait celui de son poste.
-@export_range(0.1, 1.0) var post_time: float = 0.75
-
 @export_group("Équipe")
+## Durée du travail quand c'est la spécialité de la personne.
+@export_range(0.1, 1.0) var specialty_time: float = 0.7
 @export var team_max: int = 4
 @export var small_team: int = 3
 @export var training_price: int = 50
@@ -100,6 +96,22 @@ extends Resource
 @export_range(0.0, 1.0) var room_service_chance: float = 0.3
 @export var meal_bonus: float = 6.0
 @export var meal_penalty: float = 12.0
+
+@export_group("Bar et jeux")
+## Prix et coût par personne.
+@export var drink_price: int = 9
+@export var drink_cost: int = 2
+@export var drink_minutes: float = 4.0
+@export var sip_minutes: float = 25.0
+@export var drink_patience: float = 45.0
+@export var drink_joy: float = 4.0
+@export var drink_penalty: float = 5.0
+@export var play_price: int = 5
+@export var play_minutes: float = 30.0
+@export var play_joy: float = 4.0
+## Les machines s'arrêtent quand la caisse est pleine.
+@export var coins_max: int = 50
+@export var coins_minutes: float = 4.0
 
 @export_group("Satisfaction")
 @export var base_satisfaction: float = 78.0

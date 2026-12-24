@@ -4,8 +4,11 @@ extends UiDriver
 ## `-- --shots=<dossier>` (sans --headless), enregistre aussi des captures.
 
 
+var main: Control
+
+
 func _ready() -> void:
-	var main: Control = load("res://scenes/main/main.tscn").instantiate()
+	main = load("res://scenes/main/main.tscn").instantiate()
 	get_parent().add_child.call_deferred(main)
 	await _frames(3)
 	var hud: Hud = main.hud
@@ -46,11 +49,9 @@ func _ready() -> void:
 	await _key(KEY_TAB)
 	await _key(KEY_TAB)
 	_check(main.selected_staff == sim.receptionist(), "Tab fait le tour des trois employés")
-	_check(await _act(main, _room_point(sim.rooms[1])) == "poste Ménage", "à l'accueil, Camille ne fait pas le ménage")
 	sim.receptionist().clean_linen = 1
-	sim.set_post(sim.receptionist(), Staff.Post.NONE)
 	await _act(main, _room_point(sim.rooms[1]))
-	_check(sim.receptionist().has_order(Staff.Task.CLEAN, sim.rooms[1]), "sans poste, elle peut aider")
+	_check(sim.receptionist().has_order(Staff.Task.CLEAN, sim.rooms[1]), "Camille aussi fait le ménage")
 	sim.tick(32.0)
 	await _shot("2_menage")
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bfdg0pwds3tbr"
-path="res://.godot/imported/roof.png-3348778179140692de722192fec83b27.ctex"
+uid="uid://dv37hlykl58nb"
+path="res://.godot/imported/bar_counter.png-d0e5ac2cdd5c4578638980ee4780db2e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/roof.png"
-dest_files=["res://.godot/imported/roof.png-3348778179140692de722192fec83b27.ctex"]
+source_file="res://assets/sprites/bar_counter.png"
+dest_files=["res://.godot/imported/bar_counter.png-d0e5ac2cdd5c4578638980ee4780db2e.ctex"]
 
 [params]
 

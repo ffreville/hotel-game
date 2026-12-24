@@ -2,8 +2,22 @@ extends Control
 ## Écran de jeu : relie la simulation, l'affichage et l'interface.
 
 var view: HotelView
-## Niveau affiché. 0 : rez-de-chaussée, 1 : étage.
-var level: int = 0
+## Deux tailles d'affichage. Dans une fenêtre 1440 × 810, un pixel du dessin
+## en fait 3 ou 2 : il reste net.
+const ZOOMS: Array[float] = [2.0 / 3.0, 1.0]
+## Glisser de plus que ça déplace la carte ; moins, c'est un clic.
+const DRAG_FROM: float = 4.0
+const ARROW_SPEED: float = 260.0
+
+## Zoom au lancement. Les tests d'écran partent de la grande taille.
+static var start_zoom: float = ZOOMS[0]
+
+var zoom: float = start_zoom
+## Point de la carte, en pixels, dans le coin haut gauche de l'écran.
+var camera: Vector2 = Vector2.ZERO
+## Bouton de souris enfoncé sur la carte : où, et si la carte a déjà glissé.
+var _press: Vector2 = Vector2.INF
+var _dragged: bool = false
 var sounds: SoundBox
 var _world: Node2D
 var hud: Hud
@@ -36,11 +50,10 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.staff_picked.connect(_pick_staff)
-	hud.post_pressed.connect(func(who: Staff) -> void:
-		selected_staff = who
-		_show_posts(who))
+	hud.train_pressed.connect(_show_training)
 	hud.refuse_pressed.connect(_refuse_selected)
-	hud.level_pressed.connect(switch_level)
+	hud.zoom_pressed.connect(switch_zoom)
+	hud.look_pressed.connect(look_at_cell)
 	hud.menu_pressed.connect(_open_pause)
 	hud.goals_pressed.connect(_show_goals)
 	hud.shop_pressed.connect(_open_shop)
@@ -178,7 +191,8 @@ func _attach() -> void:
 	_was_paused = false
 	_screens.clear()
 	guide.reset()
-	show_level(0)
+	zoom = start_zoom
+	move_camera(Vector2.ZERO)
 	selected_staff = GameState.sim.housekeeper()
 	GameState.sim.day_ended.connect(_on_day_ended)
 	GameState.sim.night_started.connect(_on_night_started)
@@ -196,11 +210,17 @@ func _process(delta: float) -> void:
 	_hovered = null
 	var mouse := get_viewport().get_mouse_position()
 	if not _panel_open() and _over_map(mouse):
-		_hovered = view.pick(mouse - _world.position)
+		_hovered = view.pick(to_map(mouse))
+	if not _panel_open():
+		var arrows := Vector2(Input.get_axis(&"ui_left", &"ui_right"), Input.get_axis(&"ui_up", &"ui_down"))
+		if arrows != Vector2.ZERO:
+			menu.close()
+			move_camera(camera + arrows * ARROW_SPEED * delta / zoom)
 	view.selected_staff = selected_staff
 	view.selected_guest = selected_guest
 	view.hovered_room = _hovered as Room if _hovered is Room else null
-	hud.show_level(sim, level)
+	hud.show_zoom(zoom < 1.0)
+	hud.show_alerts(sim, delta)
 	if menu.visible:
 		if _panel_open():
 			menu.close()
@@ -236,14 +256,75 @@ func _panel_open() -> bool:
 	return overlay.visible or shop.visible or title.visible
 
 
-func show_level(value: int) -> void:
+# --- Carte ------------------------------------------------------------------------
+
+func to_map(point: Vector2) -> Vector2:
+	return (point - _world.position) / zoom
+
+
+func to_screen(rect: Rect2) -> Rect2:
+	return Rect2(rect.position * zoom + _world.position, rect.size * zoom)
+
+
+## La carte ne sort jamais de l'écran ; plus petite que lui, elle est centrée.
+func move_camera(to: Vector2) -> void:
+	var seen := Vector2(480, Hud.BOTTOM_Y - Hud.TOP) / zoom
+	var room := Vector2(HotelMap.SIZE * HotelView.TILE) - seen
+	camera = Vector2(
+		clampf(to.x, 0.0, room.x) if room.x > 0.0 else room.x / 2.0,
+		clampf(to.y, 0.0, room.y) if room.y > 0.0 else room.y / 2.0)
+	_world.scale = Vector2(zoom, zoom)
+	_world.position = Vector2(0, Hud.TOP) - (camera * zoom * 6.0).round() / 6.0
+
+
+## Montre cette case au milieu de l'écran.
+func look_at_cell(cell: Vector2) -> void:
 	menu.close()
-	level = value
-	_world.position = Vector2(0, Hud.TOP - level * HotelMap.FLOOR_ROWS * HotelView.TILE)
+	move_camera(cell * HotelView.TILE + Vector2(8, 8) - Vector2(480, Hud.BOTTOM_Y - Hud.TOP) / zoom / 2.0)
 
 
-func switch_level() -> void:
-	show_level(1 - level)
+## Change de taille en gardant ce qui est sous `point` à sa place.
+func set_zoom(value: float, point: Vector2) -> void:
+	if value == zoom:
+		return
+	menu.close()
+	var under := to_map(point)
+	zoom = value
+	move_camera(under - (point - Vector2(0, Hud.TOP)) / zoom)
+
+
+func switch_zoom() -> void:
+	set_zoom(ZOOMS[1] if zoom == ZOOMS[0] else ZOOMS[0], Vector2(240, 122))
+
+
+## Glisser, molette et gestes du pavé tactile. Vrai si l'événement est traité.
+func _moves_map(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion and _press != Vector2.INF:
+		if not _dragged and _press.distance_to(event.position) > DRAG_FROM:
+			_dragged = true
+		if _dragged:
+			move_camera(camera - event.relative / zoom)
+		return true
+	if event is InputEventPanGesture:
+		menu.close()
+		move_camera(camera + event.delta * 12.0 / zoom)
+		return true
+	if event is InputEventMagnifyGesture:
+		if absf(event.factor - 1.0) > 0.02:
+			set_zoom(ZOOMS[1] if event.factor > 1.0 else ZOOMS[0], event.position)
+		return true
+	if not event is InputEventMouseButton:
+		return false
+	if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if event.pressed and _over_map(event.position):
+			set_zoom(ZOOMS[1] if event.button_index == MOUSE_BUTTON_WHEEL_UP else ZOOMS[0], event.position)
+		return true
+	if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		if _press != Vector2.INF and not _dragged:
+			_click(view.pick(to_map(_press)), _press)
+		_press = Vector2.INF
+		return true
+	return false
 
 
 func _over_map(point: Vector2) -> bool:
@@ -259,17 +340,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif overlay.visible and overlay.closable and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_O, KEY_ESCAPE]:
 			_on_overlay_confirmed()
 		return
+	if _moves_map(event):
+		return
 	if event is InputEventMouseButton and event.pressed:
 		menu.close()
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			selected_guest = null
-			var target: Variant = view.pick(event.position - _world.position) if _over_map(event.position) else null
+			var target: Variant = view.pick(to_map(event.position)) if _over_map(event.position) else null
 			if target is Room:
 				target = (target as Room).guest
 			if target is Guest and _can_be_placed(target as Guest):
 				selected_guest = target
 		elif event.button_index == MOUSE_BUTTON_LEFT and _over_map(event.position):
-			_click(view.pick(event.position - _world.position), event.position)
+			_press = event.position
+			_dragged = false
 	elif event is InputEventKey and event.pressed and not event.echo:
 		_key(event.keycode)
 
@@ -280,8 +364,8 @@ func _key(key: Key) -> void:
 			GameState.paused = not GameState.paused
 		KEY_1, KEY_2, KEY_3:
 			hud.set_speed(key - KEY_0)
-		KEY_E:
-			switch_level()
+		KEY_Z:
+			switch_zoom()
 		KEY_B:
 			_open_shop()
 		KEY_O:
@@ -314,10 +398,10 @@ func _click(target: Variant, at: Vector2) -> void:
 			error = sim.assign(selected_guest, target as Room)
 		if error == "":
 			selected_guest = null
-	elif target is StringName and target == &"stairs":
-		switch_level()
 	elif target is StringName and target == &"lot":
-		_open_shop(view.lot_at(at - _world.position))
+		_open_shop(view.lot_at(to_map(at)))
+	elif target is StringName and String(target).begins_with("no_"):
+		_open_shop(-1, StringName(String(target).trim_prefix("no_")))
 	else:
 		selected_guest = null
 		if target == null:
@@ -336,14 +420,12 @@ func _answer(error: String) -> void:
 		hud.show_message(error, true)
 
 
-## Un premier clic choisit l'employé, un second ouvre le choix du poste.
 func _pick_staff(who: Staff) -> void:
-	if who == selected_staff:
-		_show_posts(who)
 	selected_staff = who
 
 
-func _show_posts(who: Staff) -> void:
+func _show_training(who: Staff) -> void:
+	selected_staff = who
 	menu.open(get_viewport().get_mouse_position(), who, ActionList.title(who, who), ActionList.for_target(GameState.sim, who, who))
 
 
@@ -351,7 +433,6 @@ func _on_action(entry: Dictionary) -> void:
 	var sim := GameState.sim
 	var target: RefCounted = entry["target"]
 	var error := ""
-	var place: Variant = menu.target
 	menu.close()
 	if entry["task"] >= 0:
 		error = sim.order(selected_staff, entry["task"], target)
@@ -363,16 +444,8 @@ func _on_action(entry: Dictionary) -> void:
 	elif entry["id"] == &"refuse":
 		sim.refuse(target as Guest)
 	elif target is Staff:
-		error = sim.set_post(target as Staff, String(entry["id"]).trim_prefix("post").to_int() as Staff.Post)
-		if error == "" and not place is Staff:
-			# Poste changé pour agir ici : l'action est de nouveau proposée.
-			# Après le clic en cours, qui le refermerait.
-			_reopen_menu.call_deferred(menu.at, place)
+		error = sim.team.train(sim, target as Staff, String(entry["id"]).trim_prefix("train").to_int() as Staff.Skill)
 	_answer(error)
-
-
-func _reopen_menu(at: Vector2, place: Variant) -> void:
-	menu.open(at, place, ActionList.title(selected_staff, place), ActionList.for_target(GameState.sim, selected_staff, place))
 
 
 func _refuse_selected() -> void:
@@ -423,13 +496,14 @@ func _next_day() -> void:
 	GameState.save()
 
 
-## Le jeu attend pendant les achats. `lot` : emplacement à montrer, ou -1.
-func _open_shop(lot: int = -1) -> void:
+## Le jeu attend pendant les achats. `lot` : emplacement à montrer, ou -1 ;
+## `wing` : pièce à montrer.
+func _open_shop(lot: int = -1, wing: StringName = &"") -> void:
 	if _panel_open():
 		return
 	_was_paused = GameState.paused
 	GameState.paused = true
-	shop.open(GameState.sim, lot)
+	shop.open(GameState.sim, lot, wing)
 
 
 func _close_shop() -> void:

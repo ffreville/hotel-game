@@ -5,13 +5,13 @@ extends Control
 ## L'avancement est dans la partie (HotelSim.guided, guide_done).
 
 ## Dans l'ordre où on les montre, dès qu'elles ont un sens. `task` : la carte de
-## quelqu'un qui peut le faire est montrée d'abord. `info` : rien à faire, un
+## la personne qui peut le faire est montrée d'abord. `info` : rien à faire, un
 ## bouton Suivant.
 const STEPS: Array[Dictionary] = [
 	{"id": &"welcome", "info": true, "text": "Bienvenue ! L'hôtel est vide, et Camille est sans équipe. Rien ne se fait sans toi : clique un endroit, puis une action."},
 	{"id": &"costs", "info": true, "text": "Tu as %d €. Les clients paient en partant. Chaque matin à 7 h, %d € de charges sont pris : gardes-en assez !"},
 	{"id": &"hire", "info": true, "text": "Besoin d'aide ? Boutique (B), puis Personnel. Lou et Noé arrivent 2 h après l'embauche. Chaque salaire s'ajoute aux charges."},
-	{"id": &"post", "info": true, "text": "Du renfort ! L'icône d'une carte change le poste. À son poste, on va plus vite, mais on ne fait que ça."},
+	{"id": &"team", "info": true, "text": "Du renfort ! Clique une carte pour choisir qui agit. Tout le monde peut tout faire ; l'icône montre ce qui va plus vite."},
 	{"id": &"room", "text": "Un nouveau client ! Clique-le, « Choisir sa chambre », puis une chambre verte, sans balai. Orange : il se plaindra."},
 	{"id": &"key", "task": Staff.Task.SERVE, "text": "Numéro doré : sa chambre est prête. Clique le client et remets la clé."},
 	{"id": &"shop", "info": true, "text": "La boutique (B) est toujours ouverte. Les travaux durent des heures : « arrêt » veut dire inutilisable."},
@@ -26,7 +26,7 @@ const STEPS: Array[Dictionary] = [
 	{"id": &"wash", "task": Staff.Task.WASHER, "text": "Clique le lave-linge et lance une lessive. Les ordres s'ajoutent, pas besoin d'attendre."},
 	{"id": &"dry", "task": Staff.Task.WASHER, "text": "Lavage fini. Reclique le lave-linge pour tout passer au sèche-linge."},
 	{"id": &"fold", "task": Staff.Task.DRYER, "text": "C'est sec ! Clique le sèche-linge pour ranger les draps."},
-	{"id": &"tools", "task": Staff.Task.TOOLS, "text": "Une panne ! Fais prendre la caisse à outils, en bas à droite. Il faut être sans poste, ou à l'entretien."},
+	{"id": &"tools", "task": Staff.Task.TOOLS, "text": "Une panne ! Fais prendre la caisse à outils, en bas à droite."},
 	{"id": &"repair", "task": Staff.Task.REPAIR, "text": "Clique maintenant le problème pour le régler."},
 	{"id": &"putback", "task": Staff.Task.TOOLS, "text": "Réglé ! Fais reposer les outils à leur place, en bas à droite."},
 	{"id": &"end", "info": true, "text": "Tu connais l'essentiel. L'étoile en haut montre les objectifs. À toi de jouer !"},
@@ -37,6 +37,7 @@ const AREA: Rect2 = Rect2(128, 98, 224, 48)
 
 var step: Dictionary = {}
 var _target: Rect2 = Rect2()
+var _on_map: bool = false
 var _panel: PanelContainer
 var _text: Label
 var _next: Button
@@ -75,6 +76,14 @@ func _ready() -> void:
 	_next = PixelTheme.button("Suivant", _on_next)
 	_next.name = "Next"
 	row.add_child(_next)
+
+
+## Le texte s'écarte de ce qu'il montre.
+func _place_panel() -> void:
+	for y: float in [AREA.position.y, Hud.BOTTOM_Y - AREA.size.y - 18.0, Hud.TOP + 4.0]:
+		_panel.position = Vector2(AREA.position.x, y)
+		if not _target.has_area() or not Rect2(_panel.position, AREA.size).grow(4.0).intersects(_target):
+			return
 
 
 ## Oublie l'étape affichée : une autre partie commence.
@@ -134,9 +143,12 @@ func refresh(main: Control, delta: float) -> void:
 	_text.text = step["text"] % [sim.money, sim.daily_costs()] if step["id"] == &"costs" else step["text"]
 	_next.visible = step.has("info")
 	_target = _target_rect(main, sim)
-	if main.level != 0 and _target.has_area() and _target.end.y <= Hud.BOTTOM_Y and not step["id"] in [&"shop", &"hire"]:
-		# Tout se passe au rez-de-chaussée : on montre comment y revenir.
-		_target = main.hud._level.get_global_rect()
+	if _on_map and _target.has_area():
+		var shown := Rect2(0, Hud.TOP, 480, Hud.BOTTOM_Y - Hud.TOP)
+		if not shown.encloses(main.to_screen(_target)) and main._press == Vector2.INF:
+			main.look_at_cell(_target.get_center() / 16.0 - Vector2(0.5, 0.5))
+		_target = main.to_screen(_target)
+	_place_panel()
 	queue_redraw()
 
 
@@ -153,7 +165,7 @@ static func next_step(sim: HotelSim) -> Dictionary:
 static func is_ready(sim: HotelSim, id: StringName) -> bool:
 	match id:
 		&"welcome", &"costs", &"hire": return true
-		&"post": return sim.staff.size() > 1
+		&"team": return sim.staff.size() > 1
 		&"cook": return _awaiting_meal(sim)
 		&"plates": return sim.restaurant.plates > 0
 		&"feed": return _carrier(sim, &"plates") != null and _hungry(sim) != null
@@ -264,8 +276,8 @@ static func _awaiting_meal(sim: HotelSim) -> bool:
 		return g.meal == Guest.Meal.PLANNED and g.state == Guest.State.IN_ROOM and g.meal_minute - sim.minute < 60.0 or Restaurant.can_be_fed(g))
 
 
-## Celui qui peut faire cette étape : d'abord la personne choisie. Null si
-## aucun poste ne le permet.
+## Qui peut faire cette étape : d'abord la personne choisie. Null si tout le
+## monde est en formation.
 static func doer(sim: HotelSim, for_step: Dictionary, chosen: Staff) -> Staff:
 	match for_step["id"]:
 		&"feed": return _carrier(sim, &"plates")
@@ -273,20 +285,21 @@ static func doer(sim: HotelSim, for_step: Dictionary, chosen: Staff) -> Staff:
 		&"drop": return _carrier(sim, &"dirty_linen")
 		&"repair", &"putback": return _holder(sim)
 	for s: Staff in [chosen] + sim.staff:
-		if not s.absent and s.allowed(for_step["task"]):
+		if not s.absent:
 			return s
 	return null
 
 
 # --- Où regarder ------------------------------------------------------------------
 
+## En pixels de l'écran, ou de la carte si `_on_map`.
 func _target_rect(main: Control, sim: HotelSim) -> Rect2:
+	_on_map = false
 	var hud: Hud = main.hud
 	if step.has("task"):
 		var who := doer(sim, step, main.selected_staff)
 		if who == null:
-			# Personne n'a le bon poste : on montre où en changer.
-			return (hud._cards[0] as StaffCard).post_rect()
+			return Rect2()
 		if who != main.selected_staff:
 			return hud._cards[sim.staff.find(who)].get_global_rect()
 	match step["id"]:
@@ -304,7 +317,7 @@ func _target_rect(main: Control, sim: HotelSim) -> Rect2:
 		&"key": return _guest(_lobby(sim, false))
 		&"costs": return hud._money.get_global_rect()
 		&"shop", &"hire": return hud._shop.get_global_rect()
-		&"post": return (hud._cards[-1] as StaffCard).post_rect()
+		&"team": return (hud._cards[-1] as StaffCard).specialty_rect()
 		&"tools", &"putback": return _zone(&"tools")
 		&"repair": return _incident(_broken(sim))
 		&"night": return hud._speed_buttons[3].get_global_rect()
@@ -317,7 +330,8 @@ func _zone(zone: StringName) -> Rect2:
 
 
 func _cells(rect: Rect2i) -> Rect2:
-	return Rect2(Vector2(rect.position * 16) + Vector2(0, Hud.TOP), Vector2(rect.size * 16))
+	_on_map = true
+	return Rect2(rect.position * 16, rect.size * 16)
 
 
 func _room(room: Room) -> Rect2:
@@ -329,7 +343,8 @@ func _guest(g: Guest) -> Rect2:
 		return Rect2()
 	if g.state == Guest.State.IN_ROOM:
 		return _room(g.room)
-	return Rect2(g.pos * 16.0 + Vector2(-4, Hud.TOP - 8), Vector2(24, 26))
+	_on_map = true
+	return Rect2(g.pos * 16.0 + Vector2(-4, -8), Vector2(24, 26))
 
 
 func _incident(i: Incident) -> Rect2:

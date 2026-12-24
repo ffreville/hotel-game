@@ -50,24 +50,23 @@ convient, orange : plaintes, rouge : impossible).
 | Autres commandes | Effet |
 |---|---|
 | Tab, ou clic sur un employé | Change d'employé |
-| Icône sur sa carte, ou second clic sur lui | Choisit son poste |
 | Clic sur un ordre, dans sa carte | Annule cet ordre |
 | Clic droit sur un client, ou sur une chambre en panne | Choisit directement une autre chambre |
 | Clic ailleurs, clic droit ou Échap | Ferme le menu ou désélectionne le client |
 | Échap, ou bouton Menu | Pause : règles, options, menu principal |
-| Touche E, ou clic sur un escalier | Montre l'étage ou le rez-de-chaussée |
+| Glisser la carte, ou flèches | La déplace |
+| Molette, ou touche Z | Agrandit ou dézoome |
+| Icône à gauche | Notification : montre l'endroit, un par un s'il y en a plusieurs |
 | Touche O, ou clic sur l'étoile en haut | Objectifs de la prochaine étoile (O ou Échap les referme) |
 | Touche M | Coupe ou remet le son |
 | Espace, 1, 2, 3 | Pause, vitesses ×1, ×2, ×4 (×20 la nuit) |
 | Touche B, bouton Boutique, ou clic sur un emplacement vide | Boutique, personnel et travaux en cours (le temps s'arrête) |
 
-## Postes
+## Spécialités
 
-Accueil (1 place), Ménage (2), Cuisine (1) et Entretien (1). À son poste, un employé
-travaille plus vite, mais ne fait que ça. Sans poste, il fait tout, sans bonus. Le poste
-se change à tout moment ; les ordres devenus interdits sont annulés. Tout le monde peut
-faire une pause, déposer du linge sale, jeter des assiettes ou reposer les outils.
-Réglages : `post_places` et `post_time` dans `src/data/hotel_rules.gd`.
+Tout le monde peut tout faire. Chacun a une spécialité (accueil, ménage, cuisine ou
+réparations), montrée par l'icône de sa carte : ce travail-là lui prend 30 % de temps en
+moins. Réglages : `specialty` (`data/staff/`) et `specialty_time` (`src/data/hotel_rules.gd`).
 
 ## Départ et équipe
 
@@ -92,6 +91,19 @@ quelques heures à trois jours. Durées : champs `hours` (`data/upgrades/`), `bu
   ne comptent pas.
 - Une personne en formation est absente. Une personne embauchée arrive après un ou deux
   jours, et n'est payée qu'à partir de là.
+
+## Bar et salle de jeux
+
+Deux pièces à construire (boutique, Hôtel, « Pièces »), chacune avec sa porte
+(`HotelMap.WINGS`) : le bar sous le restaurant, les jeux au bout du couloir.
+
+- Bar (2 étoiles) : les clients y viennent de 17 h à 21 h et attendent qu'on les serve.
+  Le verre s'ajoute à leur note.
+- Salle de jeux (3 étoiles) : ils y jouent seuls, de 14 h à 21 h. Il faut relever les
+  pièces, sinon les machines s'arrêtent.
+
+Goûts par type de client : `bar_taste` et `games_taste` (`data/guests/`). Prix : groupe
+« Bar et jeux » de `HotelRules`. Règles : `src/sim/leisure.gd`.
 
 ## La nuit
 

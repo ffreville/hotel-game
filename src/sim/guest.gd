@@ -14,6 +14,8 @@ enum State {
 	AT_TABLE,
 	LEAVING,
 	GONE,
+	TO_FUN,
+	AT_FUN,  ## Au bar ou à la salle de jeux (voir Leisure).
 }
 
 enum Meal { NONE, PLANNED, WAITING, EATING }
@@ -47,6 +49,14 @@ var meal_minute: float = 0.0
 var meal_waited: float = 0.0
 var meal_left: float = 0.0
 var table: DiningTable = null
+## Heures de sortie au bar et aux jeux, -1 sans envie. Puis la pièce et la place
+## où il est, l'attente d'un verre, et ce qu'il reste à boire ou à jouer.
+var bar_minute: float = -1.0
+var games_minute: float = -1.0
+var fun_place: StringName = &""
+var fun_spot: int = -1
+var fun_waited: float = 0.0
+var fun_left: float = 0.0
 ## Bruyant, mais on est venu lui demander de se calmer cette nuit.
 var calmed: bool = false
 ## Critique de guide : le joueur ne sait pas que c'est lui.

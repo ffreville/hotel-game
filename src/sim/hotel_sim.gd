@@ -54,6 +54,7 @@ var guide_done: Array[StringName] = []
 var rating: Rating
 var regulars: Regulars = Regulars.new()
 var requests: Requests = Requests.new()
+var leisure: Leisure = Leisure.new()
 ## Null tant qu'on ne l'a pas adopté (voir Shop).
 var cat: HotelCat = null
 ## Ce que seuls les succès regardent (voir Achievements) : nom -> nombre.
@@ -80,6 +81,7 @@ func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: 
 	incidents = Incidents.new(incident_types, seed_value)
 	regulars.rng.seed = seed_value
 	requests.rng.seed = hash([seed_value, "requests"])
+	leisure.rng.seed = hash([seed_value, "leisure"])
 	money = rules.start_money
 	reputation = rules.start_reputation
 	shelf = rules.spare_linen
@@ -219,8 +221,6 @@ func order(who: Staff, task: Staff.Task, target: RefCounted = null) -> String:
 func order_refusal(who: Staff, task: Staff.Task, target: RefCounted = null) -> String:
 	if who.absent:
 		return "%s est en formation." % who.name
-	if not who.allowed(task, target):
-		return "Il faut le poste %s, ou aucun poste." % Staff.POST_NAMES[Staff.TASK_POSTS[task]]
 	if who.queue.size() >= Staff.QUEUE_MAX:
 		return "%s a déjà %d ordres." % [who.name, Staff.QUEUE_MAX]
 	var refusal := _refusal(task, target)
@@ -232,25 +232,6 @@ func order_refusal(who: Staff, task: Staff.Task, target: RefCounted = null) -> S
 		for s in staff:
 			if s.has_order(task, target):
 				return "%s s'en occupe déjà." % s.name
-	return ""
-
-
-## Personnes à ce poste.
-func at_post(post: Staff.Post) -> Array[Staff]:
-	return staff.filter(func(s: Staff) -> bool: return s.post == post)
-
-
-## Change de poste tout de suite. Les ordres que le nouveau poste interdit
-## sont annulés. Renvoie "" si c'est fait, sinon la raison.
-func set_post(who: Staff, post: Staff.Post) -> String:
-	if who.post == post:
-		return ""
-	if at_post(post).size() >= rules.post_places[post]:
-		return "Plus de place à ce poste."
-	who.post = post
-	for i in range(who.queue.size() - 1, -1, -1):
-		if not who.allowed(who.queue[i]["task"], who.queue[i]["target"]):
-			cancel_order(who, i)
 	return ""
 
 
@@ -281,6 +262,14 @@ func _refusal(task: Staff.Task, target: RefCounted) -> String:
 				return "Ce client n'attend plus rien."
 			if not r.open(minute):
 				return "Pas avant %s." % clock(r.from)
+		Staff.Task.DRINK:
+			if target == null or not Leisure.waits_for_drink(target as Guest):
+				return "Ce client n'attend pas de verre."
+		Staff.Task.COINS:
+			if leisure.coins == 0:
+				return "Rien à relever dans les machines."
+			if staff.any(func(s: Staff) -> bool: return s.has_order(Staff.Task.COINS)):
+				return "Quelqu'un s'en occupe déjà."
 		Staff.Task.CAT:
 			if cat == null or cat.fed:
 				return "Le chat a déjà mangé aujourd'hui."
@@ -325,27 +314,6 @@ func room_at(lot: int) -> Room:
 		if room.index == lot:
 			return room
 	return null
-
-
-## Choses à faire à un étage : pannes, repas, ménage, clients qui attendent.
-func needs_on(level: int) -> int:
-	var count := 0
-	for room in rooms:
-		if room.level() != level:
-			continue
-		var hungry := room.guest != null and room.guest.meal_in_room and Restaurant.can_be_fed(room.guest)
-		var asking := requests.active.any(func(r: Request) -> bool: return r.room_number == room.number and r.open(minute))
-		if room.incident != null or hungry or asking or (room.can_be_cleaned() and room.worker == null and not room.closed):
-			count += 1
-	if level == 0:
-		for g in guests:
-			var at_table := g.state == Guest.State.AT_TABLE and Restaurant.can_be_fed(g)
-			if at_table or can_be_served(g) or (g.state == Guest.State.LOBBY and g.room == null):
-				count += 1
-		for incident in incidents.active:
-			if incident.room == null:
-				count += 1
-	return count
 
 
 ## Parures dans tout l'hôtel : ce total ne doit jamais changer.
@@ -483,6 +451,13 @@ func _step_staff(s: Staff, dt: float) -> void:
 			_step_taxi(s, s.queue[0]["target"])
 		Staff.Task.CAT:
 			_step_cat(s)
+		Staff.Task.DRINK:
+			_step_drink(s, s.queue[0]["target"])
+		Staff.Task.COINS:
+			if leisure.coins == 0:
+				_end_order(s)
+			elif _go(s, Leisure.COINS_SPOT, "va aux machines"):
+				_work(s, rules.coins_minutes, "relève les pièces")
 
 
 func _tire(s: Staff, dt: float) -> void:
@@ -723,6 +698,14 @@ func _step_feed(s: Staff, g: Guest) -> void:
 		_end_order(s)
 
 
+func _step_drink(s: Staff, g: Guest) -> void:
+	if not Leisure.waits_for_drink(g):
+		_end_order(s)
+	elif _go(s, Leisure.BAR_STAFF[g.fun_spot], "va au bar"):
+		s.facing = Vector2.DOWN
+		_work(s, rules.drink_minutes, "prépare un verre")
+
+
 func _step_clear(s: Staff, table: DiningTable) -> void:
 	if not table.dirty:
 		_end_order(s)
@@ -821,6 +804,11 @@ func _finish_work(s: Staff) -> void:
 			today["food"] += rules.cat_food
 			add_record("cat_days")
 			cue.emit(&"plate")
+		Staff.Task.DRINK:
+			if Leisure.waits_for_drink(s.queue[0]["target"]):
+				leisure.serve(self, s.queue[0]["target"])
+		Staff.Task.COINS:
+			leisure.collect(self)
 		Staff.Task.REPAIR:
 			incidents.fix(self, s.queue[0]["target"])
 	_end_order(s)
@@ -843,6 +831,7 @@ func _finish_service(g: Guest) -> void:
 func _check_in(g: Guest) -> void:
 	g.room.state = Room.State.OCCUPIED
 	restaurant.plan_dinner(self, g)
+	leisure.plan(self, g)
 	regulars.check_room(self, g)
 	g.satisfaction += rules.welcome
 	var gap := g.room.standing() - g.type.standing
@@ -899,11 +888,18 @@ func _step_guest(g: Guest, dt: float) -> void:
 				g.state = Guest.State.GOING_OUT
 				g.room.needs_refresh = true
 				g.path = map.path(g.pos, HotelMap.ENTRANCE)
+			else:
+				leisure.leave_room(self, g)
+		Guest.State.TO_FUN:
+			leisure.arrive(self, g)
+		Guest.State.AT_FUN:
+			leisure.step(self, g, dt)
 		Guest.State.GOING_OUT:
 			g.state = Guest.State.OUT
 		Guest.State.OUT:
 			if minute >= g.back_minute:
 				restaurant.plan_dinner(self, g)
+				leisure.plan(self, g)
 				g.state = Guest.State.TO_ROOM
 				g.path = map.path(g.pos, g.room.stay_spot())
 		Guest.State.LEAVING:
@@ -1021,7 +1017,7 @@ func _leave_review(g: Guest) -> void:
 # --- Jours et nuits ---------------------------------------------------------------
 
 func _reset_today() -> void:
-	today = {"income": 0, "laundry": 0, "lost": 0, "refused": 0, "noise": 0, "food": 0, "repairs": 0, "fixed": 0, "meals": 0, "meals_missed": 0, "costs": 0, "invested": 0, "promoted": false, "reviews": []}
+	today = {"income": 0, "laundry": 0, "lost": 0, "refused": 0, "noise": 0, "food": 0, "repairs": 0, "fixed": 0, "meals": 0, "meals_missed": 0, "drinks": 0, "coins": 0, "costs": 0, "invested": 0, "promoted": false, "reviews": []}
 
 
 ## Installe directement un client dans une chambre.
@@ -1057,7 +1053,7 @@ func _plan_day(most: int = Room.LOTS) -> void:
 			g.back_minute = rng.randf_range(16.0 * 60.0, 18.0 * 60.0)
 	free.sort_custom(func(a: Room, b: Room) -> bool: return a.type.capacity < b.type.capacity)
 	# Un hôtel plus grand attire plus de monde.
-	var demand := roundi(reputation * rooms.size() / float(Room.PER_FLOOR))
+	var demand := roundi(reputation * rooms.size() / float(Room.PER_WING))
 	var count := mini(mini(free.size(), most), demand + rng.randi_range(1, 2))
 	var arrivals: Array[Guest] = []
 	var back := regulars.returning(self, free)
@@ -1122,6 +1118,7 @@ func _pick_type(free: Array[Room]) -> GuestTypeData:
 func _begin_night() -> void:
 	night = true
 	restaurant.close(self)
+	leisure.close(self)
 	requests.evening(self)
 	_send_to_bed()
 	if rooms.all(func(r: Room) -> bool: return r.guest != null):
@@ -1141,7 +1138,7 @@ func _send_to_bed() -> void:
 	# Plus personne à servir : ces ordres n'ont plus d'objet.
 	for s in staff:
 		for i in range(s.queue.size() - 1, -1, -1):
-			if s.queue[i]["task"] in [Staff.Task.SERVE, Staff.Task.FEED, Staff.Task.CLEAR]:
+			if s.queue[i]["task"] in [Staff.Task.SERVE, Staff.Task.FEED, Staff.Task.CLEAR, Staff.Task.DRINK]:
 				cancel_order(s, i)
 
 

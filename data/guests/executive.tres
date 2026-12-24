@@ -15,3 +15,5 @@ light_sleeper = true
 max_nights = 2
 spawn_weight = 1.2
 stars = 3
+bar_taste = 0.6
+games_taste = 0.1

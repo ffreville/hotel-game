@@ -10,4 +10,4 @@ name = "Noé"
 character = ExtResource("2")
 skills = Array[int]([0, 0, 0, 0])
 wage = 50
-post = 3
+specialty = 2

@@ -5,9 +5,9 @@ class_name SaveGame
 ## numéro, car chambres, clients et employés se référencent en boucle.
 
 ## À augmenter si une ancienne sauvegarde ne peut plus être relue.
-const VERSION: int = 2
+const VERSION: int = 4
 ## Versions encore lisibles (voir decode).
-const READABLE: Array[int] = [1, 2]
+const READABLE: Array[int] = [1, 2, 3, 4]
 ## Ce qui vient du catalogue ou se reconstruit : jamais dans le fichier.
 const SKIPPED: Dictionary = {
 	&"HotelSim": ["rules", "guest_types", "map"],
@@ -121,9 +121,53 @@ static func decode(data: Dictionary) -> HotelSim:
 			_fill(made[i], field, _decode(fields[field], made))
 	if data["version"] == 1 and sim.record("hired") > 0:
 		sim.records["crew"] = 4
+	if data["version"] < 3:
+		# Les postes ont disparu : chacun retrouve sa spécialité.
+		for who in sim.staff:
+			for known: StaffData in Catalog.crew() + Catalog.candidates():
+				if known.id == who.id:
+					who.specialty = known.specialty
+	for room in sim.rooms:
+		room.origin = Room.origin_for(room.index)
 	sim.map = HotelMap.new(sim.rooms)
+	for wing: StringName in HotelMap.WINGS:
+		if sim.shop.has(wing):
+			sim.map.open_wing(wing)
+	if data["version"] < 4:
+		_leave_the_old_building(sim)
 	sim.step_aside()
 	return sim
+
+
+## Avant la version 4, l'hôtel avait un étage et une seule salle de service :
+## chambres et personnes reprennent place dans le nouveau plan.
+static func _leave_the_old_building(sim: HotelSim) -> void:
+	var upstairs := 12.5
+	for g in sim.guests:
+		if g.state in [Guest.State.EXPECTED, Guest.State.OUT, Guest.State.GONE]:
+			continue
+		if not g.moving():
+			if g.pos.y > upstairs:
+				g.teleport(g.room.stay_spot())
+			continue
+		var goal := g.path[-1]
+		if goal.y > upstairs and g.room != null:
+			goal = g.room.stay_spot()
+		# En haut, ou sur l'ancien escalier devenu un mur.
+		if g.pos.y > upstairs or sim.map.blocked(Vector2i(g.pos.round())):
+			g.teleport(Vector2i(8, 6))
+		g.path = sim.map.path(g.pos, goal)
+	for i in sim.staff.size():
+		var who := sim.staff[i]
+		if not HotelMap.DESK_STAFF.has(who.home):
+			who.home = [HotelMap.REST_SPOT, HotelMap.COOK_REST, HotelMap.EXTRA_REST][(i + 2) % 3]
+		who.path = []
+		if who.pos.y > upstairs or sim.map.blocked(Vector2i(who.pos.round())):
+			who.teleport(who.home)
+			# L'ordre en cours reprend depuis le début.
+			who.work_left = 0.0
+	if sim.cat != null:
+		sim.cat.path = []
 
 
 static func _make(type: StringName, sim: HotelSim) -> Object:
@@ -135,6 +179,7 @@ static func _make(type: StringName, sim: HotelSim) -> Object:
 		&"Team": return sim.team
 		&"Rating": return sim.rating
 		&"Works": return sim.works
+		&"Leisure": return sim.leisure
 		&"Regulars": return sim.regulars
 		&"Regular": return Regular.new()
 		&"Requests": return sim.requests

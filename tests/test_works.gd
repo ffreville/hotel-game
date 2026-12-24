@@ -190,7 +190,7 @@ func test_old_save_still_opens() -> void:
 	var data := SaveGame.encode(sim)
 	data["objects"] = data["objects"].filter(func(o: Dictionary) -> bool: return o["class"] != &"Works") if data["objects"][-1]["class"] == &"Works" else data["objects"]
 	for entry: Dictionary in data["objects"]:
-		for field: StringName in [&"works", &"night", &"closed", &"absent", &"calmed", &"post"]:
+		for field: StringName in [&"works", &"night", &"closed", &"absent", &"calmed", &"specialty"]:
 			entry["fields"].erase(field)
 		if entry["class"] == &"Staff":
 			entry["fields"][&"trained_tonight"] = true

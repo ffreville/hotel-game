@@ -2,7 +2,7 @@ class_name ActionList
 ## Ce qu'on peut faire sur ce qu'on vient de cliquer, pour le petit menu.
 ## Chaque action : {"id", "text", "reason", "task", "target"}. `reason` dit
 ## pourquoi elle est grisée ("" : possible). `task` vaut -1 quand l'action ne
-## demande pas d'employé (choisir une chambre, refuser un client, un poste).
+## demande pas d'employé (choisir une chambre, refuser un client).
 
 
 static func for_target(sim: HotelSim, who: Staff, target: Variant) -> Array[Dictionary]:
@@ -20,39 +20,10 @@ static func for_target(sim: HotelSim, who: Staff, target: Variant) -> Array[Dict
 		_order(out, sim, who, &"cat", "Nourrir le chat · %d €" % sim.rules.cat_food, Staff.Task.CAT, sim.cat)
 		_add(out, &"movecat", "Envoyer le chat au service" if sim.cat.in_hall else "Appeler le chat dans le hall", "", -1, sim.cat)
 	elif target is Staff:
-		_posts(out, sim, target as Staff)
+		_training(out, sim, target as Staff)
 	elif target is StringName:
 		_zone(out, sim, who, target as StringName)
-	if not target is Staff:
-		_offer_posts(out, sim, who)
 	return out
-
-
-## Poste qui manque pour agir ici, ou NONE si quelque chose est permis.
-static func wanted_post(sim: HotelSim, who: Staff, target: Variant) -> Staff.Post:
-	var needed := Staff.Post.NONE
-	for entry in for_target(sim, who, target):
-		if entry["task"] < 0:
-			continue
-		if who.absent or who.allowed(entry["task"], entry["target"]):
-			return Staff.Post.NONE
-		needed = Staff.TASK_POSTS[entry["task"]]
-	return needed
-
-
-## Sous une action grisée faute du bon poste : de quoi en changer ici même.
-static func _offer_posts(out: Array[Dictionary], sim: HotelSim, who: Staff) -> void:
-	if who.absent:
-		return
-	var posts: Array[Staff.Post] = []
-	for entry in out:
-		if entry["task"] >= 0 and not who.allowed(entry["task"], entry["target"]):
-			var post: Staff.Post = Staff.TASK_POSTS[entry["task"]]
-			if not posts.has(post):
-				posts.append(post)
-	for post in posts:
-		var full := sim.at_post(post).size() >= sim.rules.post_places[post]
-		_add(out, StringName("post%d" % post), "Mettre %s au poste %s" % [who.name, Staff.POST_NAMES[post]], "complet" if full else "", -1, who)
 
 
 ## Message quand il n'y a rien à faire ici.
@@ -65,12 +36,17 @@ static func nothing(target: Variant) -> String:
 		return "Ce client n'a besoin de rien pour l'instant."
 	if target is DiningTable:
 		return "Cette table n'est pas à débarrasser."
+	if target is StringName and target == &"bar":
+		return "Personne à servir. On vient au bar de 17 h à 21 h."
+	if target is StringName and target == &"games":
+		return "Les machines sont vides. On vient jouer de 14 h à 21 h."
 	return "Le courant marche très bien." if target is StringName and target == &"fuse" else "Rien à faire ici."
 
 
 static func title(who: Staff, target: Variant) -> String:
 	if target is Staff:
-		return "Poste de %s" % (target as Staff).name
+		var rules := GameState.sim.rules
+		return "Former %s : %d €, %d h d'absence" % [who.name, rules.training_price, rules.training_hours]
 	if target is Room:
 		return "%s · chambre %d" % [who.name, (target as Room).number]
 	if target is HotelCat:
@@ -108,6 +84,8 @@ static func _guest(out: Array[Dictionary], sim: HotelSim, who: Staff, g: Guest) 
 	_request(out, sim, who, g)
 	if Restaurant.can_be_fed(g):
 		_order(out, sim, who, &"feed", "Servir une assiette", Staff.Task.FEED, g)
+	if Leisure.waits_for_drink(g):
+		_drink(out, sim, who, g)
 	if g.state != Guest.State.LOBBY:
 		return
 	if g.checking_out:
@@ -119,17 +97,14 @@ static func _guest(out: Array[Dictionary], sim: HotelSim, who: Staff, g: Guest) 
 	_add(out, &"refuse", "Refuser ce client", "", -1, g)
 
 
-static func _posts(out: Array[Dictionary], sim: HotelSim, who: Staff) -> void:
-	for post: Staff.Post in Staff.Post.values():
-		var text := "Sans poste : fait tout, sans bonus"
-		if post != Staff.Post.NONE:
-			text = "%s (%d/%d)" % [Staff.POST_NAMES[post], sim.at_post(post).size(), sim.rules.post_places[post]]
-		var reason := ""
-		if who.post == post:
-			reason = "poste actuel"
-		elif sim.at_post(post).size() >= sim.rules.post_places[post]:
-			reason = "complet"
-		_add(out, StringName("post%d" % post), text, reason, -1, who)
+static func _training(out: Array[Dictionary], sim: HotelSim, who: Staff) -> void:
+	for skill in Staff.SKILL_NAMES.size():
+		var reason := sim.team.train_refusal(sim, who, skill as Staff.Skill).to_lower()
+		_add(out, StringName("train%d" % skill), "%s · niveau %d sur %d" % [Staff.SKILL_NAMES[skill], who.skills[skill], sim.rules.training_max], reason, -1, who)
+
+
+static func _drink(out: Array[Dictionary], sim: HotelSim, who: Staff, g: Guest) -> void:
+	_order(out, sim, who, StringName("drink%d" % g.fun_spot), "Servir à boire : %s · +%d €" % [g.title(), Leisure.drink_price(sim.rules, g)], Staff.Task.DRINK, g)
 
 
 static func _zone(out: Array[Dictionary], sim: HotelSim, who: Staff, zone: StringName) -> void:
@@ -146,6 +121,12 @@ static func _zone(out: Array[Dictionary], sim: HotelSim, who: Staff, zone: Strin
 		&"pass": _order(out, sim, who, zone, "Prendre des assiettes", Staff.Task.PLATES)
 		&"tools": _order(out, sim, who, zone, "Reposer les outils" if who.has_tools else "Prendre les outils", Staff.Task.TOOLS)
 		&"coffee": _order(out, sim, who, zone, "Faire une pause café", Staff.Task.BREAK)
+		&"bar":
+			for g in sim.leisure.waiting(sim):
+				_drink(out, sim, who, g)
+		&"games":
+			if sim.leisure.coins > 0:
+				_order(out, sim, who, &"coins", "Relever les pièces · +%d €" % sim.leisure.coins, Staff.Task.COINS)
 		&"trash":
 			_order(out, sim, who, zone, "Jeter les assiettes", Staff.Task.TRASH)
 			if who.dirty_linen > 0:
@@ -166,8 +147,6 @@ static func _order(out: Array[Dictionary], sim: HotelSim, who: Staff, id: String
 	var reason := ""
 	if who.absent:
 		reason = "en formation"
-	elif not who.allowed(task, target):
-		reason = "poste %s" % Staff.POST_NAMES[Staff.TASK_POSTS[task]]
 	elif task == Staff.Task.SERVE and not sim.can_be_served(target as Guest):
 		reason = "chambre pas prête"
 	else:

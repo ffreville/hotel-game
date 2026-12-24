@@ -4,7 +4,7 @@ extends Walker
 ## la souris. Certains clients y sont allergiques : au joueur de le déplacer.
 
 const HALL: Rect2i = Rect2i(1, 5, 6, 3)
-const SERVICE: Rect2i = Rect2i(23, 3, 6, 6)
+const SERVICE: Rect2i = Rect2i(23, 2, 6, 2)
 
 ## Où le joueur veut qu'il soit.
 var in_hall: bool = true

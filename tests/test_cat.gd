@@ -82,7 +82,7 @@ func test_allergic_guest_sneezes_once() -> void:
 	check(is_equal_approx(g.satisfaction, 78.0 - sim.rules.cat_allergy_penalty), "une seule fois")
 	sim = _sim()
 	sim.cat.in_hall = false
-	sim.cat.teleport(Vector2i(25, 5))
+	sim.cat.teleport(Vector2i(25, 3))
 	g = _in_lobby(sim, true)
 	_wait(sim, 12.0)
 	check(not g.sneezed, "tranquille quand le chat est au service")

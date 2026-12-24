@@ -14,3 +14,5 @@ noisy = false
 light_sleeper = true
 max_nights = 3
 spawn_weight = 1.1
+bar_taste = 0.4
+games_taste = 0.2

@@ -20,3 +20,6 @@ extends Resource
 @export var spawn_weight: float = 1.0
 ## Étoiles que l'hôtel doit avoir pour que ces clients viennent.
 @export_range(1, 5) var stars: int = 1
+## Chance d'aller au bar, ou jouer, chaque soir.
+@export_range(0.0, 1.0) var bar_taste: float = 0.5
+@export_range(0.0, 1.0) var games_taste: float = 0.3

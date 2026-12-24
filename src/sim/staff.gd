@@ -23,26 +23,16 @@ enum Task {
 	WAKE,  ## Réveiller un client.
 	TAXI,  ## Appeler un taxi, à l'accueil.
 	CAT,  ## Nourrir le chat.
+	DRINK,  ## Servir un verre au bar.
+	COINS,  ## Relever les pièces de la salle de jeux.
 }
 enum Skill { DESK, CLEAN, KITCHEN, REPAIR }
 
-## Poste occupé. Sans poste, on peut tout faire, mais sans le bonus de vitesse.
-## Même ordre que Skill, après NONE.
-enum Post { NONE, DESK, CLEAN, KITCHEN, REPAIR }
-
-const POST_NAMES: Array[String] = ["Sans poste", "Accueil", "Ménage", "Cuisine", "Entretien"]
-## Poste demandé par chaque ordre. Les autres sont ouverts à tout le monde.
-const TASK_POSTS: Dictionary = {
-	Task.DESK: Post.DESK, Task.SERVE: Post.DESK, Task.TAXI: Post.DESK, Task.PILLOW: Post.CLEAN,
-	Task.TAKE: Post.CLEAN, Task.CLEAN: Post.CLEAN, Task.WASHER: Post.CLEAN, Task.DRYER: Post.CLEAN,
-	Task.COOK: Post.KITCHEN, Task.PLATES: Post.KITCHEN, Task.FEED: Post.KITCHEN, Task.CLEAR: Post.KITCHEN,
-	Task.TOOLS: Post.REPAIR, Task.REPAIR: Post.REPAIR,
-}
 const SKILL_NAMES: Array[String] = ["Accueil", "Ménage", "Cuisine", "Réparer"]
 ## Compétence utilisée par chaque travail sur place.
 const TASK_SKILLS: Dictionary = {
 	Task.CLEAN: Skill.CLEAN, Task.WASHER: Skill.CLEAN, Task.DRYER: Skill.CLEAN,
-	Task.SERVE: Skill.DESK, Task.TAXI: Skill.DESK, Task.COOK: Skill.KITCHEN, Task.CLEAR: Skill.KITCHEN,
+	Task.SERVE: Skill.DESK, Task.TAXI: Skill.DESK, Task.DRINK: Skill.DESK, Task.COOK: Skill.KITCHEN, Task.CLEAR: Skill.KITCHEN,
 	Task.REPAIR: Skill.REPAIR,
 }
 const ENERGY_MAX: float = 100.0
@@ -71,7 +61,8 @@ var skills: Array[int] = [0, 0, 0, 0]
 var wage: int = 0
 ## Parti en formation : ni visible, ni disponible.
 var absent: bool = false
-var post: Post = Post.NONE
+## Skill où elle va plus vite, ou -1. Tout le monde peut tout faire.
+var specialty: int = -1
 
 
 func _init(p_id: StringName, p_name: String, p_home: Vector2i) -> void:
@@ -87,7 +78,7 @@ static func from_data(data: StaffData, p_home: Vector2i) -> Staff:
 		s.character = data.character
 	s.skills = data.skills.duplicate()
 	s.wage = data.wage
-	s.post = data.post
+	s.specialty = data.specialty
 	return s
 
 
@@ -109,20 +100,12 @@ func duration(minutes: float, task: Task, rules: HotelRules) -> float:
 	if not TASK_SKILLS.has(task):
 		return minutes
 	var skill: Skill = TASK_SKILLS[task]
-	var bonus := rules.post_time if post == skill + 1 else 1.0
+	var bonus := rules.specialty_time if specialty == skill else 1.0
 	return minutes * bonus * character.work_time(skill) * pow(rules.training_time, skills[skill]) / speed(rules)
 
 
-## Vrai si son poste lui permet cet ordre.
-func allowed(task: Task, target: RefCounted = null) -> bool:
-	if post == Post.NONE or not TASK_POSTS.has(task):
-		return true
-	# Chacun peut reposer les outils qu'il porte, et régler ce qui n'en demande pas.
-	if task == Task.TOOLS and has_tools:
-		return true
-	if task == Task.REPAIR and target != null and not (target as Incident).data.needs_tools:
-		return true
-	return TASK_POSTS[task] == post
+static func specialty_name(skill: int) -> String:
+	return SKILL_NAMES[skill] if skill >= 0 else "Sans spécialité"
 
 
 func at(cell: Vector2i) -> bool:

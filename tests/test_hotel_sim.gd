@@ -256,8 +256,6 @@ func test_stay_refresh() -> void:
 func test_random_games_keep_invariants() -> void:
 	for seed_value in 25:
 		var sim := StartedHotel.make(seed_value)
-		for s in sim.staff:
-			sim.set_post(s, Staff.Post.NONE)
 		var total := sim.linen_total()
 		var rng := RandomNumberGenerator.new()
 		rng.seed = seed_value

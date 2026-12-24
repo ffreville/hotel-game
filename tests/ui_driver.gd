@@ -12,6 +12,8 @@ func _init() -> void:
 	GameState.slots.clear()
 	GameState.save_path = ""
 	GameState.achievements = Achievements.new()
+	# Grande taille, coin ouest : les tests cliquent des endroits fixes.
+	load("res://scenes/main/main.gd").start_zoom = 1.0
 	# Un hôtel déjà lancé, sauf pour les tests du départ.
 	GameState.maker = StartedHotel.make
 	for arg in OS.get_cmdline_user_args():
@@ -19,9 +21,23 @@ func _init() -> void:
 			_shots = arg.get_slice("=", 1)
 
 
-## À l'écran, quand son étage est affiché.
+## À l'écran. Déplace la carte jusqu'aux chambres de l'aile est.
 func _room_point(room: Room) -> Vector2:
-	return Vector2(room.origin * 16) + Vector2(12, 24 + Hud.TOP - room.level() * HotelMap.FLOOR_ROWS * 16)
+	return _map_point(Vector2(room.origin * 16) + Vector2(12, 24))
+
+
+func _map_point(at: Vector2) -> Vector2:
+	var main: Control = get("main")
+	var on_screen: Vector2 = main.to_screen(Rect2(at, Vector2.ZERO)).position
+	if not Rect2(20, Hud.TOP, 440, Hud.BOTTOM_Y - Hud.TOP - 16).has_point(on_screen):
+		main.look_at_cell(at / 16.0)
+		on_screen = main.to_screen(Rect2(at, Vector2.ZERO)).position
+	return on_screen
+
+
+## Retour au coin ouest.
+func _west() -> void:
+	(get("main") as Control).call("move_camera", Vector2.ZERO)
 
 
 func _overflow(root: Control) -> Array[String]:
@@ -91,7 +107,8 @@ func _shot(shot_name: String) -> void:
 	await _frames(3)
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
-	img.resize(img.get_width() * 3, img.get_height() * 3, Image.INTERPOLATE_NEAREST)
+	if img.get_width() == 480:
+		img.resize(1440, 810, Image.INTERPOLATE_NEAREST)
 	img.save_png(_shots.path_join(shot_name + ".png"))
 
 
