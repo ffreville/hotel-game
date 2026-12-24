@@ -62,7 +62,7 @@ func _ready() -> void:
 	_check(GameState.speed == 1.0 and main.hud._speed_buttons[3].text == "×20", "elle commence doucement, ×20 est proposé")
 	await _click(main.hud._speed_buttons[3].get_global_rect().get_center())
 	_check(GameState.speed == Hud.NIGHT_SPEED and not GameState.paused, "×20")
-	sim.incidents.planned.append({"minute": sim.minute + 5.0, "data": load("res://data/incidents/leak.tres")})
+	sim.incidents.planned.append({"minute": sim.minute + 5.0, "data": load("res://data/incidents/leak.tres"), "room": sim.rooms[4]})
 	for i in 600:
 		await _frames(1)
 		if not sim.incidents.active.is_empty():

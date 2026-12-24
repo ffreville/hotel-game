@@ -9,6 +9,7 @@ var _shots: String = ""
 
 func _init() -> void:
 	# Ne touche jamais à la partie du joueur.
+	GameState.slots.clear()
 	GameState.save_path = ""
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):

@@ -90,7 +90,6 @@ func _dirty_room() -> void:
 	_check(await _act_guest(main, g, "serve") == "chambre pas prête", "la clé est grisée dans le menu")
 	_check(sim.receptionist().queue.is_empty(), "pas de clé tant qu'elle est sale")
 	await _shot("c4_chambre_sale")
-	await _key(KEY_ESCAPE)
 	sim.order(sim.housekeeper(), Staff.Task.TAKE)
 	sim.order(sim.housekeeper(), Staff.Task.CLEAN, sim.rooms[0])
 	while sim.rooms[0].state == Room.State.DIRTY and g.state == Guest.State.LOBBY:

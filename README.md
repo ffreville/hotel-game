@@ -53,9 +53,10 @@ convient, orange : plaintes, rouge : impossible).
 | Clic sur un ordre, dans sa carte | Annule cet ordre |
 | Clic droit sur un client, ou sur une chambre en panne | Choisit directement une autre chambre |
 | Clic ailleurs, clic droit ou Échap | Ferme le menu ou désélectionne le client |
+| Échap, ou bouton Menu | Pause : règles, options, menu principal |
 | Touche E, ou clic sur un escalier | Montre l'étage ou le rez-de-chaussée |
-| Touche O, ou clic sur l'étoile en haut | Objectifs de la prochaine étoile, et nouvelle partie |
-| Touche M, ou bouton Son | Coupe ou remet le son |
+| Touche O, ou clic sur l'étoile en haut | Objectifs de la prochaine étoile |
+| Touche M | Coupe ou remet le son |
 | Espace, 1, 2, 3 | Pause, vitesses ×1, ×2, ×4 (×20 la nuit) |
 | Touche B, bouton Boutique, ou clic sur un emplacement vide | Boutique, personnel et travaux en cours (le temps s'arrête) |
 
@@ -87,6 +88,14 @@ le bilan. L'équipe se repose si on ne lui donne pas d'ordre. L'accéléré ×20
 quand il se passe quelque chose : client bruyant à calmer, fuite, coupure de courant,
 arrivée tardive ou petite faim. Hors bruit, une nuit sur deux est calme (`night_chance`).
 
+## Menu et premier jour guidé
+
+- Trois places de sauvegarde. « Continuer » reprend la dernière partie jouée, « Mes
+  parties » les montre toutes et permet d'en effacer une (deux clics).
+- Le premier jour guidé (`src/ui/guide.gd`) arrête le temps et entoure l'endroit à
+  cliquer, au moment où chaque geste sert. « Passer le tutoriel » l'arrête à tout moment.
+- Son, volume et plein écran sont communs à toutes les parties (`user://settings.cfg`).
+
 ## Étoiles, semaines et sauvegarde
 
 - L'hôtel commence avec une étoile. Chaque matin, si tous les objectifs sont remplis, il
@@ -96,7 +105,7 @@ arrivée tardive ou petite faim. Hors bruit, une nuit sur deux est calme (`night
   longtemps, sont plus difficiles à satisfaire, et les charges montent.
 - La partie n'a pas de fin : un bilan plus complet s'affiche tous les sept jours.
 - La partie est sauvegardée toutes les dix secondes, au bilan, après chaque achat et en
-  quittant (`user://partie.save`, dans le navigateur pour la version web). Si une
+  quittant (`user://partie.save`, `partie_2.save` et `partie_3.save`, dans le navigateur pour la version web). Si une
   modification du code empêche de relire les anciennes parties, augmenter
   `SaveGame.VERSION` : elles seront ignorées au lieu de planter.
 

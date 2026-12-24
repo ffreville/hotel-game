@@ -10,12 +10,14 @@ var hud: Hud
 var overlay: Overlay
 var shop: ShopPanel
 var menu: ActionMenu
+var title: TitleMenu
+var guide: Guide
 var selected_staff: Staff
 var selected_guest: Guest
 var _hovered: Variant = null
 ## Écrans du matin encore à montrer après le bilan.
 var _screens: Array[Callable] = []
-## La partie était en pause avant l'écran des objectifs ou la boutique.
+## La partie était en pause avant l'écran des objectifs, la boutique ou le menu.
 var _was_paused: bool = false
 
 
@@ -37,25 +39,37 @@ func _ready() -> void:
 		_show_posts(who))
 	hud.refuse_pressed.connect(_refuse_selected)
 	hud.level_pressed.connect(switch_level)
-	hud.sound_pressed.connect(sounds.toggle)
+	hud.menu_pressed.connect(_open_pause)
 	hud.goals_pressed.connect(_show_goals)
 	hud.shop_pressed.connect(_open_shop)
+	guide = Guide.new()
+	add_child(guide)
 	menu = ActionMenu.new()
 	menu.chosen.connect(_on_action)
 	add_child(menu)
 	overlay = Overlay.new()
 	overlay.confirmed.connect(_on_overlay_confirmed)
-	overlay.restart_pressed.connect(_new_game)
 	add_child(overlay)
 	shop = ShopPanel.new()
 	shop.closed.connect(_close_shop)
 	shop.changed.connect(GameState.save)
 	add_child(shop)
-	if _seed() < 0 and GameState.resume():
-		_attach()
-		overlay.show_resume(GameState.sim)
-	else:
+	title = TitleMenu.new()
+	title.sounds = sounds
+	title.play_pressed.connect(_play_slot)
+	title.new_pressed.connect(_new_in_slot)
+	title.resume_pressed.connect(_close_pause)
+	title.rules_pressed.connect(_show_rules)
+	title.leave_pressed.connect(_leave)
+	add_child(title)
+	Settings.apply()
+	if _seed() >= 0 or GameState.slots.is_empty():
+		# Partie jetable : on joue tout de suite, rien n'est enregistré.
+		GameState.save_path = ""
 		_new_game()
+		overlay.show_intro()
+	else:
+		_show_title()
 
 
 ## Graine demandée avec `-- --seed=12`, ou -1.
@@ -67,12 +81,88 @@ func _seed() -> int:
 
 
 func _new_game() -> void:
-	# Une partie de test ne remplace pas celle du joueur.
-	if _seed() >= 0:
-		GameState.save_path = ""
 	GameState.new_game(_seed())
 	_attach()
-	overlay.show_intro()
+
+
+# --- Menus ------------------------------------------------------------------------
+
+## Menu de départ, avec la dernière partie jouée (ou un hôtel neuf) en décor.
+func _show_title() -> void:
+	overlay.visible = false
+	var last := GameState.last_slot()
+	if last >= 0 and _load(last):
+		pass
+	else:
+		_new_game()
+	title.open(TitleMenu.Page.MAIN)
+
+
+func _load(slot: int) -> bool:
+	GameState.save_path = GameState.slots[slot]
+	if not GameState.resume():
+		return false
+	_attach()
+	return true
+
+
+func _play_slot(slot: int) -> void:
+	if _load(slot):
+		_enter()
+
+
+func _new_in_slot(slot: int, guided: bool) -> void:
+	GameState.save_path = GameState.slots[slot]
+	_new_game()
+	GameState.sim.guided = guided
+	if guided:
+		_enter()
+	else:
+		title.visible = false
+		overlay.show_intro()
+
+
+## Entre dans la partie : à partir d'ici, elle est enregistrée.
+func _enter() -> void:
+	title.visible = false
+	overlay.visible = false
+	GameState.playing = true
+	if GameState.sim.day_over:
+		_next_day()
+		return
+	GameState.paused = false
+	GameState.save()
+
+
+func _open_pause() -> void:
+	if _panel_open():
+		return
+	menu.close()
+	_was_paused = GameState.paused
+	GameState.paused = true
+	title.open(TitleMenu.Page.PAUSE)
+
+
+func _close_pause() -> void:
+	title.visible = false
+	GameState.paused = _was_paused
+	_was_paused = false
+
+
+func _show_rules() -> void:
+	title.visible = false
+	overlay.show_intro(true)
+
+
+func _leave() -> void:
+	GameState.save()
+	GameState.playing = false
+	if GameState.slots.is_empty():
+		title.visible = false
+		_new_game()
+		overlay.show_intro()
+	else:
+		_show_title()
 
 
 ## Branche l'écran sur la partie qui vient de commencer ou d'être relue.
@@ -81,6 +171,7 @@ func _attach() -> void:
 	_hovered = null
 	_was_paused = false
 	_screens.clear()
+	guide.reset()
 	show_level(0)
 	selected_staff = GameState.sim.housekeeper()
 	GameState.sim.day_ended.connect(_on_day_ended)
@@ -104,13 +195,16 @@ func _process(delta: float) -> void:
 	view.selected_guest = selected_guest
 	view.hovered_room = _hovered as Room if _hovered is Room else null
 	hud.show_level(sim, level)
-	hud.show_sound(sounds.enabled)
 	if menu.visible:
 		if _panel_open():
 			menu.close()
 		else:
 			menu.update(ActionList.title(selected_staff, menu.target), ActionList.for_target(sim, selected_staff, menu.target))
 	hud.refresh(sim, selected_staff, selected_guest, _hovered, delta)
+	if _panel_open():
+		guide.visible = false
+	else:
+		guide.refresh(self, delta)
 
 
 ## Réservation à faire ou à changer, ou client à reloger.
@@ -119,7 +213,7 @@ func _can_be_placed(g: Guest) -> bool:
 
 
 func _panel_open() -> bool:
-	return overlay.visible or shop.visible
+	return overlay.visible or shop.visible or title.visible
 
 
 func show_level(value: int) -> void:
@@ -140,6 +234,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _panel_open():
 		if shop.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_B, KEY_ESCAPE]:
 			_close_shop()
+		elif title.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			title.back()
 		return
 	if event is InputEventMouseButton and event.pressed:
 		menu.close()
@@ -173,8 +269,10 @@ func _key(key: Key) -> void:
 		KEY_ESCAPE:
 			if menu.visible:
 				menu.close()
-			else:
+			elif selected_guest != null:
 				selected_guest = null
+			else:
+				_open_pause()
 		KEY_TAB:
 			var all := GameState.sim.staff
 			selected_staff = all[(all.find(selected_staff) + 1) % all.size()]

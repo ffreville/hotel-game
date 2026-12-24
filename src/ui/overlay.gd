@@ -1,9 +1,8 @@
 class_name Overlay
 extends ColorRect
-## Panneau central : règles du jeu, reprise, objectifs et bilans.
+## Panneau central : règles du jeu, objectifs et bilans.
 
 signal confirmed
-signal restart_pressed
 
 var _box: VBoxContainer
 
@@ -39,34 +38,15 @@ func _line(text: String, color_: Color = Pal.PAPER) -> void:
 	_box.add_child(l)
 
 
-func _confirm(text: String, can_restart: bool = false) -> void:
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 6)
-	_box.add_child(row)
+func _confirm(text: String) -> void:
 	var b := PixelTheme.button(text, confirmed.emit)
 	b.name = "Confirm"
-	row.add_child(b)
-	if can_restart:
-		var restart := PixelTheme.button("Nouvelle partie", func() -> void: pass)
-		restart.name = "Restart"
-		restart.pressed.connect(_ask_restart.bind(restart))
-		row.add_child(restart)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_box.add_child(b)
 
 
-## Deux clics : le second abandonne la partie en cours.
-func _ask_restart(button: Button) -> void:
-	if button.has_meta("sure"):
-		restart_pressed.emit()
-		return
-	button.set_meta("sure", true)
-	button.text = "Abandonner cette partie ?"
-	button.add_theme_color_override("font_color", Pal.RED)
-	button.add_theme_color_override("font_hover_color", Pal.RED)
-
-
-func show_intro() -> void:
-	_open("Complet ce soir")
+func show_intro(rules_only: bool = false) -> void:
+	_open("Règles du jeu" if rules_only else "Complet ce soir")
 	_line("Mène ton hôtel jusqu'à cinq étoiles. Choisis un employé (Tab), clique un endroit, puis une action dans le menu.")
 	_line("POSTES : clique l'icône sur la carte d'un employé. À son poste il va plus vite ; sans poste il fait tout.")
 	_line("ARRIVÉE : choisis la chambre du client. Quand son numéro est doré, remets-lui la clé.")
@@ -78,8 +58,8 @@ func show_intro() -> void:
 	_line("FATIGUE : surveille la barre de chacun, le café la remonte.")
 	_line("BOUTIQUE : ouverte tout le temps, mais travaux et embauches prennent des heures.")
 	_line("NUIT : le bouton ×20 l'accélère. Elle ralentit seule en cas de problème.")
-	_line("Espace : pause. 1, 2, 3 : vitesse. E : étage. B : boutique. O : objectifs. M : son.", Pal.PAPER_DARK)
-	_confirm("Ouvrir l'hôtel")
+	_line("Espace : pause. 1, 2, 3 : vitesse. E : étage. B : boutique. O : objectifs. M : son. Échap : menu.", Pal.PAPER_DARK)
+	_confirm("Retour au jeu" if rules_only else "Ouvrir l'hôtel")
 
 
 func show_report(r: Dictionary) -> void:
@@ -143,13 +123,4 @@ func show_week(sim: HotelSim) -> void:
 func show_goals(sim: HotelSim) -> void:
 	_open("Objectifs")
 	GoalList.fill(_box, sim)
-	_confirm("Retour au jeu", true)
-
-
-## Au lancement, quand une partie est enregistrée.
-func show_resume(sim: HotelSim) -> void:
-	_open("Complet ce soir")
-	_box.add_child(GoalList.stars_row(sim.rating.stars))
-	_line("Ta partie t'attend : jour %d, %s." % [sim.day, "au petit matin" if sim.day_over else HotelSim.clock(sim.minute)])
-	_line("En caisse : %d €    Réputation : %.1f sur 5" % [sim.money, sim.reputation])
-	_confirm("Continuer", true)
+	_confirm("Retour au jeu")

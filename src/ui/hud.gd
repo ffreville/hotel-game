@@ -6,7 +6,7 @@ signal staff_picked(who: Staff)
 signal post_pressed(who: Staff)
 signal refuse_pressed
 signal level_pressed
-signal sound_pressed
+signal menu_pressed
 signal goals_pressed
 signal shop_pressed
 
@@ -32,7 +32,6 @@ var _info_text: Label
 var _refuse: Button
 var _level: Button
 var _shop: Button
-var _sound: Button
 var _toast: Label
 var _toast_left: float = 0.0
 var _last_money: int = 0
@@ -84,10 +83,9 @@ func _build_top() -> void:
 	_machines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_machines.clip_text = true
 	row.add_child(_machines)
-	_sound = PixelTheme.button("Son", sound_pressed.emit)
-	_sound.name = "Sound"
-	_sound.toggle_mode = true
-	row.add_child(_sound)
+	var menu := PixelTheme.button("Menu", menu_pressed.emit)
+	menu.name = "Menu"
+	row.add_child(menu)
 	var group := ButtonGroup.new()
 	var labels: Array[String] = ["II", "×1", "×2", "×4"]
 	for i in labels.size():
@@ -197,11 +195,6 @@ func show_shop(sim: HotelSim) -> void:
 	_shop.text = "Boutique (B)" + (" : %d en cours, %s" % [sim.works.jobs.size(), job.time_left()] if job != null else "")
 	_shop.size = Vector2.ZERO
 	_shop.position = Vector2(16, BOTTOM_Y - 14)
-
-
-## Doré : le son est actif.
-func show_sound(enabled: bool) -> void:
-	_sound.set_pressed_no_signal(enabled)
 
 
 func refresh(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovered: Variant, delta: float) -> void:

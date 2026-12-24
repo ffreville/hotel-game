@@ -46,6 +46,9 @@ var incidents: Incidents
 var shop: Shop
 var team: Team
 var works: Works = Works.new()
+## Premier jour guidé : en cours, et étapes déjà vues (voir Guide).
+var guided: bool = false
+var guide_done: Array[StringName] = []
 var rating: Rating
 ## Un critique de guide fait partie des arrivées du jour. Son avis pèse lourd.
 var critic_today: bool = false

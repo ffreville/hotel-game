@@ -115,6 +115,11 @@ static func _order_label(order: Dictionary) -> String:
 	return "Acc"
 
 
+## Bouton du poste, à l'écran.
+func post_rect() -> Rect2:
+	return _post.get_global_rect()
+
+
 ## Barre de forme, au bas de la carte.
 func _draw() -> void:
 	var rules := GameState.sim.rules

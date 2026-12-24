@@ -18,7 +18,6 @@ const SOUNDS: Dictionary = {
 	&"click": preload("res://assets/sounds/click.wav"),
 	&"error": preload("res://assets/sounds/error.wav"),
 }
-const SETTINGS: String = "user://settings.cfg"
 ## Le même son ne repart pas avant ce délai : à ×4, tout s'enchaîne vite.
 const REPEAT_MS: int = 120
 
@@ -36,9 +35,7 @@ func _ready() -> void:
 		player.volume_db = 0.0
 		add_child(player)
 		_players[sound] = player
-	var config := ConfigFile.new()
-	if config.load(SETTINGS) == OK:
-		enabled = config.get_value("audio", "enabled", true)
+	enabled = Settings.read("audio", "enabled", true)
 
 
 func play(sound: StringName) -> void:
@@ -55,7 +52,4 @@ func toggle() -> void:
 	if not enabled:
 		for player: AudioStreamPlayer in _players.values():
 			player.stop()
-	var config := ConfigFile.new()
-	config.load(SETTINGS)
-	config.set_value("audio", "enabled", enabled)
-	config.save(SETTINGS)
+	Settings.write("audio", "enabled", enabled)

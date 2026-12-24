@@ -7,9 +7,12 @@ var _path: String = "user://test_ui_%d.save" % OS.get_process_id()
 
 
 func _ready() -> void:
-	GameState.save_path = _path
+	GameState.slots.append(_path)
 	await _open_game()
-	_check(_title() == "Complet ce soir" and not main.overlay.find_child("Restart", true, false), "première fois : les règles")
+	await _press_named(main.title, "New")
+	await _press_named(main.title, "Unguided")
+	sim = GameState.sim
+	_check(_title() == "Complet ce soir", "sans guide : les règles")
 	_check(not FileAccess.file_exists(_path), "rien d'enregistré avant d'ouvrir l'hôtel")
 	await _shot("t0_accueil")
 	_check(_overflow(main.overlay).is_empty(), "l'accueil tient : %s" % [_overflow(main.overlay)])
@@ -37,10 +40,11 @@ func _ready() -> void:
 	GameState.notification(NOTIFICATION_WM_CLOSE_REQUEST)
 	var before := var_to_bytes(SaveGame.encode(sim))
 	await _open_game()
-	_check(main.overlay.visible and GameState.paused, "au retour, on propose de continuer")
+	_check(main.title.visible and GameState.paused, "au retour, on propose de continuer")
 	await _shot("t2_reprise")
 	_check(var_to_bytes(SaveGame.encode(sim)) == before, "exactement au même moment")
-	await _press_named(main.overlay, "Confirm")
+	await _press_named(main.title, "Continue")
+	sim = GameState.sim
 	_check(not GameState.paused and sim.cook().has_order(Staff.Task.COOK), "Noé cuisine toujours")
 	GameState.paused = true
 	await _shot("t3_reprise_jeu")
@@ -75,8 +79,9 @@ func _ready() -> void:
 	print("Quitter à la boutique")
 	await _open_game()
 	_check(sim.works.on_lot(6) != null and not sim.day_over, "le chantier est gardé")
-	await _press_named(main.overlay, "Confirm")
-	_check(not main.overlay.visible, "on revient au jeu")
+	await _press_named(main.title, "Continue")
+	sim = GameState.sim
+	_check(not main.title.visible, "on revient au jeu")
 	_check(sim.day == 2, "et la partie continue")
 	GameState.paused = true
 
@@ -103,23 +108,6 @@ func _ready() -> void:
 		_check(_overflow(main.overlay).is_empty(), "annonce à %d étoiles" % stars)
 		await _press_named(main.overlay, "Confirm")
 
-	print("Nouvelle partie")
-	await _key(KEY_O)
-	await _press_named(main.overlay, "Restart")
-	await _press_named(main.overlay, "Restart")
-	_check(GameState.sim.day == 1, "nouvelle partie")
-	GameState.notification(NOTIFICATION_WM_CLOSE_REQUEST)
-	_check(SaveGame.read(_path)["day"] == 128, "l'ancienne est gardée tant que l'hôtel n'est pas ouvert")
-	await _press(main.overlay)
-	_check(SaveGame.read(_path)["day"] == 1, "puis remplacée")
-
-	print("Sauvegarde illisible")
-	var file := FileAccess.open(_path, FileAccess.WRITE)
-	file.store_string("abîmé")
-	file.close()
-	GameState.playing = false
-	await _open_game()
-	_check(_title() == "Complet ce soir" and sim.day == 1 and not main.overlay.find_child("Restart", true, false), "on repart d'une partie neuve")
 	print("ui_stars : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
 

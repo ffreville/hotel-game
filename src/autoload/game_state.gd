@@ -12,8 +12,10 @@ const SAVE_EVERY: float = 10.0
 var sim: HotelSim
 var paused: bool = true
 var speed: float = 1.0
-## Vide : pas de sauvegarde (tests, partie lancée avec --seed).
-var save_path: String = "user://partie.save"
+## Un fichier par place. Vide : ni menu de départ ni sauvegarde (tests, --seed).
+var slots: Array[String] = ["user://partie.save", "user://partie_2.save", "user://partie_3.save"]
+## Fichier de la partie en cours, ou vide.
+var save_path: String = ""
 ## Faux tant que le joueur n'a pas ouvert l'hôtel : regarder l'accueil
 ## n'efface pas la partie précédente.
 var playing: bool = false
@@ -32,6 +34,51 @@ func _replace(next: HotelSim) -> void:
 	playing = false
 	_since_save = 0.0
 	game_started.emit()
+
+
+# --- Places -----------------------------------------------------------------------
+
+func slot_used(slot: int) -> bool:
+	return FileAccess.file_exists(slots[slot])
+
+
+## {"day", "minute", "money", "stars"...}, ou vide si la place est libre ou illisible.
+func slot_info(slot: int) -> Dictionary:
+	return SaveGame.read(slots[slot])
+
+
+func slot_text(slot: int) -> String:
+	if not slot_used(slot):
+		return "Place libre"
+	var info := slot_info(slot)
+	if info.is_empty():
+		return "Sauvegarde illisible"
+	return "Jour %d · %d étoile%s · %d €" % [info["day"], info["stars"], "s" if info["stars"] > 1 else "", info["money"]]
+
+
+## Première place libre, ou -1.
+func free_slot() -> int:
+	for slot in slots.size():
+		if not slot_used(slot):
+			return slot
+	return -1
+
+
+## Dernière partie jouée, ou -1.
+func last_slot() -> int:
+	var best := -1
+	for slot in slots.size():
+		if slot_info(slot).is_empty():
+			continue
+		if best < 0 or FileAccess.get_modified_time(slots[slot]) > FileAccess.get_modified_time(slots[best]):
+			best = slot
+	return best
+
+
+func erase_slot(slot: int) -> void:
+	if slots[slot] == save_path:
+		playing = false
+	DirAccess.remove_absolute(slots[slot])
 
 
 ## Reprend la partie enregistrée. Faux s'il n'y en a pas de lisible.
