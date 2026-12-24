@@ -17,3 +17,4 @@ drain = 0.08
 night_penalty = 10.0
 first_day = 2
 spawn_weight = 0.8
+moment = 1

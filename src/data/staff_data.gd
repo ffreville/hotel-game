@@ -10,3 +10,5 @@ extends Resource
 @export var skills: Array[int] = [0, 0, 0, 0]
 ## Salaire par jour (déjà dans les charges pour l'équipe de départ).
 @export var wage: int = 0
+## Poste au premier matin.
+@export var post: Staff.Post = Staff.Post.NONE

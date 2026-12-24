@@ -11,3 +11,4 @@ icon = "icon_noise"
 price = 40
 per_room = true
 soundproof = true
+hours = 8.0

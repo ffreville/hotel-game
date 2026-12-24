@@ -3,13 +3,18 @@ extends Control
 ## Barre du haut, cartes du personnel, fiche d'information et messages.
 
 signal staff_picked(who: Staff)
+signal post_pressed(who: Staff)
 signal refuse_pressed
 signal level_pressed
 signal sound_pressed
 signal goals_pressed
+signal shop_pressed
 
 const TOP: int = 18
 const BOTTOM_Y: int = 226
+## Vitesses des trois boutons ; le dernier passe à ×20 la nuit.
+const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
+const NIGHT_SPEED: float = 20.0
 
 var _clock: Label
 var _money: Label
@@ -26,6 +31,7 @@ var _info_title: Label
 var _info_text: Label
 var _refuse: Button
 var _level: Button
+var _shop: Button
 var _sound: Button
 var _toast: Label
 var _toast_left: float = 0.0
@@ -49,6 +55,9 @@ func _ready() -> void:
 	_level = PixelTheme.button("", level_pressed.emit)
 	_level.name = "Level"
 	add_child(_level)
+	_shop = PixelTheme.button("", shop_pressed.emit)
+	_shop.name = "Shop"
+	add_child(_shop)
 
 
 func _build_top() -> void:
@@ -150,15 +159,16 @@ func show_team(sim: HotelSim) -> void:
 	for s in sim.staff:
 		var card := StaffCard.new(s, sim.staff.size() > 3)
 		card.picked.connect(staff_picked.emit)
+		card.post_pressed.connect(post_pressed.emit)
 		_cards_box.add_child(card)
 		_cards.append(card)
 
 
-## 0 : pause. 1, 2, 3 : vitesses ×1, ×2, ×4.
+## 0 : pause. 1, 2, 3 : vitesses ×1, ×2, puis ×4 (×20 la nuit).
 func set_speed(index: int) -> void:
 	GameState.paused = index == 0
 	if index > 0:
-		GameState.speed = [1.0, 2.0, 4.0][index - 1]
+		GameState.speed = NIGHT_SPEED if index == 3 and GameState.sim.night else SPEEDS[index - 1]
 
 
 func show_message(text: String, important: bool) -> void:
@@ -181,6 +191,14 @@ func show_level(sim: HotelSim, level: int) -> void:
 	_level.position = Vector2(464 - _level.get_combined_minimum_size().x, BOTTOM_Y - 14)
 
 
+## Bouton de la boutique, avec ce qui est en cours et le prochain délai.
+func show_shop(sim: HotelSim) -> void:
+	var job := sim.works.next()
+	_shop.text = "Boutique (B)" + (" : %d en cours, %s" % [sim.works.jobs.size(), job.time_left()] if job != null else "")
+	_shop.size = Vector2.ZERO
+	_shop.position = Vector2(16, BOTTOM_Y - 14)
+
+
 ## Doré : le son est actif.
 func show_sound(enabled: bool) -> void:
 	_sound.set_pressed_no_signal(enabled)
@@ -190,6 +208,9 @@ func refresh(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovere
 	_toast_left -= delta
 	if _toast_left <= 0.0:
 		_toast.visible = false
+	if _cards.map(func(c: StaffCard) -> Staff: return c.who) != sim.staff:
+		show_team(sim)
+	show_shop(sim)
 	_clock.text = "Jour %d  %s" % [sim.day, HotelSim.clock(sim.minute)]
 	_money.text = "%d €" % sim.money
 	# L'argent passe au vert un instant quand un client paie.
@@ -205,7 +226,9 @@ func refresh(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovere
 	_dirty.text = str(sim.dirty_bin)
 	_plates.text = str(sim.restaurant.plates)
 	_machines.text = "Lave : %s  Sèche : %s" % [machine_text(sim.washer), machine_text(sim.dryer)]
-	var active := 0 if GameState.paused else [1.0, 2.0, 4.0].find(GameState.speed) + 1
+	_clock.add_theme_color_override("font_color", Pal.BLUE if sim.night else Pal.PAPER)
+	_speed_buttons[3].text = "×20" if sim.night else "×4"
+	var active := 0 if GameState.paused else (3 if GameState.speed == NIGHT_SPEED else SPEEDS.find(GameState.speed) + 1)
 	for i in _speed_buttons.size():
 		_speed_buttons[i].set_pressed_no_signal(i == active)
 	for card in _cards:
@@ -227,7 +250,10 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 		_guest_info(hovered as Guest, hovered == selected_guest, selected_staff)
 	elif hovered is Staff:
 		var who := hovered as Staff
-		_info_title.text = "%s · forme %d %%" % [who.name, roundi(who.energy)]
+		_info_title.text = "%s · %s · forme %d %%" % [who.name, Staff.POST_NAMES[who.post], roundi(who.energy)]
+		if who.absent:
+			_info_text.text = "En formation, retour dans %s." % GameState.sim.works.training(who).time_left()
+			return
 		_info_text.text = "%s : %s\n%s" % [who.character.title, who.character.description, skills_text(who)]
 	elif hovered is Incident:
 		_info_title.text = (hovered as Incident).data.title
@@ -245,6 +271,10 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 	_info_title.text = "%d %s · %d pl. · %s · %d €" % [
 		room.number, room.type.title, room.type.capacity, stars_text(room.standing()), room.price() + GameState.sim.star_fee()]
+	if room.closed:
+		var job := GameState.sim.works.on_room(room)
+		_info_text.text = "En travaux : %s, encore %s." % [job.upgrade.title.to_lower(), job.time_left()]
+		return
 	if selected_guest != null:
 		_info_text.text = _fit_text(selected_guest, room)
 		return
@@ -254,9 +284,9 @@ func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 		return
 	if room.incident != null:
 		_info_text.text = "%s ! Clique pour envoyer %s%s.%s" % [
-			room.incident.data.title, who.name, "" if who.has_tools else " (sans outils !)",
+			room.incident.data.title, who.name, "" if who.has_tools or not room.incident.data.needs_tools else " (sans outils !)",
 			" Clic droit : reloger." if GameState.sim.can_be_relocated(room.guest) else ""] if room.guest != null else "%s ! Clique pour envoyer %s%s." % [
-			room.incident.data.title, who.name, "" if who.has_tools else " (sans outils !)"]
+			room.incident.data.title, who.name, "" if who.has_tools or not room.incident.data.needs_tools else " (sans outils !)"]
 		return
 	var lines: Array[String] = []
 	if room.guest != null:
@@ -307,7 +337,7 @@ func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 				"dîner" if g.meal_is_dinner else "petit-déjeuner", who.name, "" if who.plates > 0 else " (sans assiette en main !)"]
 		return
 	if g.state == Guest.State.IN_ROOM:
-		_info_text.text = "%s ! Clique une chambre prête pour le reloger." % g.room.incident.data.title if g.room.incident != null else "Dans sa chambre."
+		_info_text.text = "%s ! Clique une chambre prête pour le reloger." % g.room.incident.data.title if GameState.sim.can_be_relocated(g) else "Dans sa chambre."
 		return
 	if g.checking_out:
 		_info_text.text = "Veut régler %d € et partir. Clique pour que %s l'encaisse." % [g.bill, who.name]
@@ -330,9 +360,7 @@ func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 
 ## Panne liée à une zone cliquable, ou null.
 static func zone_incident(zone: StringName) -> Incident:
-	var targets := {&"washer": IncidentData.Target.WASHER, &"dryer": IncidentData.Target.DRYER,
-		&"stove": IncidentData.Target.STOVE, &"fuse": IncidentData.Target.FUSE}
-	return GameState.sim.incidents.on_target(targets[zone]) if targets.has(zone) else null
+	return GameState.sim.incidents.in_zone(zone)
 
 
 func _zone_info(zone: StringName, who: Staff) -> void:
@@ -340,6 +368,11 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 	if incident != null:
 		_info_title.text = incident.data.title
 		_info_text.text = "Clique : %s s'en occupe%s." % [who.name, " (sans outils !)" if incident.data.needs_tools and not who.has_tools else ""]
+		return
+	var targets := {&"washer": IncidentData.Target.WASHER, &"dryer": IncidentData.Target.DRYER, &"stove": IncidentData.Target.STOVE}
+	if targets.has(zone) and GameState.sim.works.closing(targets[zone]) != null:
+		_info_title.text = "En travaux"
+		_info_text.text = "Encore %s." % GameState.sim.works.closing(targets[zone]).time_left()
 		return
 	match zone:
 		&"desk":
@@ -351,6 +384,9 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 		&"bin":
 			_info_title.text = "Bac de linge sale"
 			_info_text.text = "Clique : %s y dépose le linge sale porté." % who.name
+		&"trash":
+			_info_title.text = "Poubelle"
+			_info_text.text = "Clique : %s y jette les assiettes portées." % who.name
 		&"fuse":
 			_info_title.text = "Tableau électrique"
 			_info_text.text = "Tout va bien. À cliquer en cas de coupure."
@@ -362,7 +398,7 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 			_info_text.text = "Clique, ou touche E : voir l'autre niveau."
 		&"lot":
 			_info_title.text = "Emplacement libre"
-			_info_text.text = "Construis-y une chambre le soir, à la boutique."
+			_info_text.text = "Clique pour y construire une chambre."
 		&"stove":
 			_info_title.text = "Fourneau"
 			_info_text.text = "Clique : %s prépare %d assiettes. Une assiette nourrit un groupe." % [who.name, GameState.sim.rules.plates_per_batch]
@@ -400,7 +436,7 @@ func _arrivals_info(sim: HotelSim) -> void:
 	var parts: Array[String] = []
 	for g in expected.slice(0, 4):
 		parts.append("%s %s" % [HotelSim.clock(g.arrival_minute), g.type.title])
-	_info_text.text = " · ".join(parts) if not parts.is_empty() else "Plus personne aujourd'hui."
+	_info_text.text = " · ".join(parts) if not parts.is_empty() else ("La nuit est calme. ×20 pour l'accélérer ; elle ralentit s'il se passe quelque chose." if sim.night else "Plus personne aujourd'hui.")
 
 
 static func skills_text(who: Staff) -> String:

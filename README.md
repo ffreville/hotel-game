@@ -24,49 +24,78 @@ version web et la publie sur GitHub Pages. Si un test échoue, le site ne change
 
 ## Jouer
 
-Les employés ne font rien d'eux-mêmes : chaque action vient d'un clic, et les
-ordres s'ajoutent à la file de l'employé choisi.
+Les employés ne font rien d'eux-mêmes. Un clic sur un endroit, un client ou un problème
+ouvre un petit menu avec ce que l'employé choisi peut y faire. Ce qui est impossible est
+grisé, avec la raison. Les ordres s'ajoutent à la file de l'employé.
 
-| Action | Effet |
+| Clic sur | Actions du menu |
 |---|---|
-| Clic sur un client du hall, puis sur une chambre | Réserve la chambre (vert : convient, orange : plaintes, rouge : impossible) |
-| Clic sur un client au numéro doré | L'employé choisi lui remet la clé |
-| Clic sur un client à la pièce d'or | L'employé choisi encaisse son départ |
-| Clic sur l'étagère | Prend jusqu'à deux parures propres |
-| Clic sur une chambre à faire | Fait la chambre (il faut porter une parure propre) |
-| Clic sur le bac | Dépose le linge sale porté |
-| Clic sur le lave-linge | Lance le linge du bac, ou passe le linge lavé au sèche-linge |
-| Clic sur le sèche-linge | Range les draps secs sur l'étagère |
-| Clic sur le fourneau | Prépare deux assiettes (une assiette nourrit un groupe) |
-| Clic sur le passe | Prend jusqu'à deux assiettes prêtes |
-| Clic sur un client à table | Lui sert une assiette |
-| Clic sur une chambre à la cloche | Room service |
-| Clic sur une table sale | La débarrasse |
-| Clic sur la caisse à outils | La prend, ou la repose (il n'y en a qu'une) |
-| Clic sur un problème (chambre, machine, tableau électrique, souris) | Envoie l'employé le régler |
-| Clic droit sur une chambre en panne | Choisit son client, puis clic sur une chambre prête pour le reloger |
-| Le soir, après le bilan | Boutique : améliore une chambre ou l'hôtel avec l'argent gagné |
+| Un client du hall | Choisir ou changer sa chambre, remettre la clé (numéro doré), encaisser (pièce d'or), refuser |
+| Un client à table | Servir une assiette |
+| Une chambre | Room service, réparer, reloger le client, faire ou rafraîchir la chambre |
+| L'étagère | Prendre jusqu'à deux parures propres |
+| Le bac, à côté de l'étagère | Déposer le linge sale porté |
+| Le lave-linge, le sèche-linge | Laver, passer au sèche-linge, ranger |
+| Le fourneau, le passe | Cuisiner, prendre des assiettes |
+| La poubelle de la cuisine | Jeter les assiettes portées (elles disparaissent) |
+| Une table sale | Débarrasser |
+| La caisse à outils | La prendre ou la reposer (il n'y en a qu'une) |
+| La machine à café | Faire une pause |
+| L'accueil | Se placer au comptoir |
+
+Une fois « Choisir sa chambre » cliqué, un clic sur une chambre la réserve (vert :
+convient, orange : plaintes, rouge : impossible).
+
+| Autres commandes | Effet |
+|---|---|
+| Tab, ou clic sur un employé | Change d'employé |
+| Icône sur sa carte, ou second clic sur lui | Choisit son poste |
+| Clic sur un ordre, dans sa carte | Annule cet ordre |
+| Clic droit sur un client, ou sur une chambre en panne | Choisit directement une autre chambre |
+| Clic ailleurs, clic droit ou Échap | Ferme le menu ou désélectionne le client |
 | Touche E, ou clic sur un escalier | Montre l'étage ou le rez-de-chaussée |
 | Touche O, ou clic sur l'étoile en haut | Objectifs de la prochaine étoile, et nouvelle partie |
 | Touche M, ou bouton Son | Coupe ou remet le son |
-| Clic sur la machine à café | L'employé choisi fait une pause et retrouve des forces |
-| Le soir, page Personnel | Forme un employé, ou embauche une quatrième personne |
-| Clic sur l'accueil | Place l'employé au comptoir |
-| Clic sur un ordre, dans la carte d'un employé | Annule cet ordre |
-| Tab, ou clic sur un employé | Change d'employé |
-| Espace, 1, 2, 3 | Pause, vitesses ×1, ×2, ×4 |
-| Clic droit sur un client | Change sa chambre |
-| Clic droit ailleurs, ou Échap | Désélectionne le client |
+| Espace, 1, 2, 3 | Pause, vitesses ×1, ×2, ×4 (×20 la nuit) |
+| Touche B, bouton Boutique, ou clic sur un emplacement vide | Boutique, personnel et travaux en cours (le temps s'arrête) |
+
+## Postes
+
+Accueil (1 place), Ménage (2), Cuisine (1) et Entretien (1). À son poste, un employé
+travaille plus vite, mais ne fait que ça. Sans poste, il fait tout, sans bonus. Le poste
+se change à tout moment ; les ordres devenus interdits sont annulés. Tout le monde peut
+faire une pause, déposer du linge sale, jeter des assiettes ou reposer les outils.
+Réglages : `post_places` et `post_time` dans `src/data/hotel_rules.gd`.
+
+## Travaux et délais
+
+Tout se commande à n'importe quelle heure, se paie tout de suite et prend du temps, de
+quelques heures à trois jours. Durées : champs `hours` (`data/upgrades/`), `build_hours`
+(`data/rooms/`), `training_hours` et `hire_hours` (`src/data/hotel_rules.gd`).
+
+- Une chambre est fermée pendant ses travaux. Elle doit être libre au départ.
+- Le fourneau et les machines sont arrêtés pendant leur remplacement.
+- Deux chantiers au plus à la fois (`sites_max`). Les livraisons, formations et embauches
+  ne comptent pas.
+- Une personne en formation est absente. Une personne embauchée arrive après un ou deux
+  jours, et n'est payée qu'à partir de là.
+
+## La nuit
+
+À 22 h, les clients se couchent et le hall ferme. La nuit se joue jusqu'à 7 h, puis vient
+le bilan. L'équipe se repose si on ne lui donne pas d'ordre. L'accéléré ×20 repasse à ×1
+quand il se passe quelque chose : client bruyant à calmer, fuite, coupure de courant,
+arrivée tardive ou petite faim. Hors bruit, une nuit sur deux est calme (`night_chance`).
 
 ## Étoiles, semaines et sauvegarde
 
-- L'hôtel commence avec une étoile. Chaque soir, si tous les objectifs sont remplis, il
+- L'hôtel commence avec une étoile. Chaque matin, si tous les objectifs sont remplis, il
   en gagne une autre, pour toujours. Objectifs : `data/stars/`.
 - Une étoile ouvre des clients, des chambres ou des améliorations (champ `stars` des
   fichiers de `data/`). Elle rapporte plus par nuit, mais les clients attendent moins
   longtemps, sont plus difficiles à satisfaire, et les charges montent.
 - La partie n'a pas de fin : un bilan plus complet s'affiche tous les sept jours.
-- La partie est sauvegardée toutes les dix secondes, le soir, après chaque achat et en
+- La partie est sauvegardée toutes les dix secondes, au bilan, après chaque achat et en
   quittant (`user://partie.save`, dans le navigateur pour la version web). Si une
   modification du code empêche de relire les anciennes parties, augmenter
   `SaveGame.VERSION` : elles seront ignorées au lieu de planter.

@@ -1,11 +1,12 @@
 class_name Shop
 extends RefCounted
-## Boutique du soir : ce qui est à vendre, ce qui est acheté.
+## Boutique : ce qui est à vendre, ce qui est installé. Tout se commande à
+## n'importe quelle heure et prend du temps (voir Works).
 
 var types: Array[UpgradeData]
 ## Types de chambres qu'on peut construire à l'étage.
 var buildable: Array[RoomTypeData] = []
-## Améliorations de l'hôtel déjà achetées : id -> nombre.
+## Améliorations de l'hôtel déjà installées : id -> nombre.
 var owned: Dictionary = {}
 var spent: int = 0
 
@@ -25,72 +26,100 @@ func has(id: StringName) -> bool:
 	return owned.get(id, 0) > 0
 
 
-## Ouverte tous les soirs, après le bilan.
-func is_open(sim: HotelSim) -> bool:
-	return sim.day_over
-
-
 ## Pourquoi l'achat est impossible, ou "".
 func refusal(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> String:
-	if not is_open(sim):
-		return "La boutique est fermée."
 	if upgrade.per_room and room == null:
 		return "Choisis d'abord une chambre."
 	if not sim.rating.unlocked(upgrade.stars):
 		return "Il faut %d étoiles." % upgrade.stars
 	if count(upgrade, room) >= upgrade.max_count:
-		return "Déjà acheté."
+		return "Acheté"
+	if count(upgrade, room) + sim.works.pending(upgrade, room) >= upgrade.max_count:
+		return "En cours"
 	if upgrade.standing > 0 and room.standing() >= Room.MAX_STANDING:
-		return "Déjà au maximum."
+		return "Maximum"
+	if upgrade.per_room:
+		if room.closed:
+			return "En travaux"
+		if room.guest != null:
+			return "Occupée"
+		if room.incident != null:
+			return "En panne"
+		if room.worker != null:
+			return "Ménage"
+	if upgrade.linen == 0 and sim.works.sites() >= sim.rules.sites_max:
+		return "%d chantiers" % sim.rules.sites_max
 	if sim.money < upgrade.price:
 		return "Trop cher."
 	return ""
 
 
-## Renvoie "" si c'est acheté, sinon la raison.
+## Commande et paie. Renvoie "" si c'est fait, sinon la raison.
 func buy(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> String:
 	var reason := refusal(sim, upgrade, room)
 	if reason != "":
 		return reason
-	sim.money -= upgrade.price
-	spent += upgrade.price
+	_pay(sim, upgrade.price)
+	var job := Job.new()
+	job.upgrade = upgrade
+	job.room = room
+	sim.works.start(job, upgrade.hours)
+	return ""
+
+
+func _pay(sim: HotelSim, price: int) -> void:
+	sim.money -= price
+	spent += price
 	sim.cue.emit(&"buy")
+
+
+## Fin des travaux ou livraison.
+func install(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> void:
 	if upgrade.per_room:
 		room.upgrades.append(upgrade)
 		# Une baignoire prend une case, comme après une reprise de partie.
 		sim.map.add_room(room)
-		return ""
+		sim.step_aside()
+		return
 	owned[upgrade.id] = count(upgrade) + 1
 	sim.shelf += upgrade.linen
 	# Ces règles sont la copie de cette partie, pas le fichier partagé.
 	sim.rules.plates_per_batch += upgrade.plates
 	sim.rules.wash_minutes *= upgrade.machine_time
 	sim.rules.dry_minutes *= upgrade.machine_time
-	return ""
 
 
 func build_refusal(sim: HotelSim, lot: int, type: RoomTypeData) -> String:
-	if not is_open(sim):
-		return "La boutique est fermée."
 	if lot < Room.PER_FLOOR or lot >= Room.LOTS or sim.room_at(lot) != null:
 		return "Emplacement occupé."
+	if sim.works.on_lot(lot) != null:
+		return "En cours"
 	if not sim.rating.unlocked(type.stars):
 		return "Il faut %d étoiles." % type.stars
+	if sim.works.sites() >= sim.rules.sites_max:
+		return "%d chantiers" % sim.rules.sites_max
 	if sim.money < type.build_price:
 		return "Trop cher."
 	return ""
 
 
-## Construit une chambre, prête pour le lendemain, avec sa parure sur le lit.
+## Lance le chantier d'une chambre.
 func build(sim: HotelSim, lot: int, type: RoomTypeData) -> String:
 	var reason := build_refusal(sim, lot, type)
 	if reason != "":
 		return reason
-	sim.money -= type.build_price
-	spent += type.build_price
-	sim.cue.emit(&"buy")
+	_pay(sim, type.build_price)
+	var job := Job.new()
+	job.kind = Job.Kind.BUILD
+	job.lot = lot
+	job.type = type
+	sim.works.start(job, type.build_hours)
+	return ""
+
+
+## Chambre finie, avec sa parure sur le lit.
+func open_room(sim: HotelSim, lot: int, type: RoomTypeData) -> void:
 	sim.rules.daily_costs += sim.rules.room_upkeep
 	var room := Room.new(lot, type)
 	sim.rooms.append(room)
 	sim.map.add_room(room)
-	return ""

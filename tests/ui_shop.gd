@@ -1,5 +1,5 @@
 extends UiDriver
-## Achète chaque amélioration avec de vrais clics.
+## Achats à toute heure, travaux visibles, et nuit accélérée, avec de vrais clics.
 
 var main: Control
 var sim: HotelSim
@@ -13,79 +13,90 @@ func _ready() -> void:
 	sim.incidents.planned.clear()
 	sim.rating.stars = 4
 	await _press(main.overlay)
-	GameState.paused = true
+	sim.money = 60
 
-	print("Premier soir, sans argent")
-	await _evening(60)
-	_check(main.shop.visible and not main.overlay.visible, "la boutique remplace le bilan")
+	print("En pleine journée, sans argent")
+	await _press_named(main.hud, "Shop")
+	_check(main.shop.visible and GameState.paused, "le bouton ouvre la boutique, le temps s'arrête")
 	await _press_named(main.shop, "Buy_stove")
-	_check(sim.money == 60 and not sim.shop.has(&"stove"), "trop cher : le bouton ne fait rien")
+	_check(sim.money == 60 and sim.works.jobs.is_empty(), "trop cher : le bouton ne fait rien")
 	await _press_named(main.shop, "Buy_linen")
-	_check(sim.shop.spent > 0 and sim.money == 60 - sim.shop.spent and sim.shop.has(&"linen"), "une parure achetée")
+	_check(sim.money == 30 and sim.works.jobs.size() == 1 and not sim.shop.has(&"linen"), "une parure commandée, pas encore là")
 	await _shot("b1_pauvre")
 	await _press_named(main.shop, "Done")
-	_check(sim.day == 2 and not main.shop.visible, "le jour 2 commence")
+	_check(not main.shop.visible and not GameState.paused, "le temps repart")
+	await _frames(1)
+	_check(main.hud._shop.text.contains("1 en cours"), "le bouton le rappelle : « %s »" % main.hud._shop.text)
 	GameState.paused = true
+	sim.tick(200.0)
+	_check(sim.shop.has(&"linen"), "livrée dans la journée")
 
-	print("Deuxième soir, riche")
-	await _evening(2000)
-	var money := sim.money
-	var spent := sim.shop.spent
-	for id: String in ["linen", "linen", "stove", "machines"]:
-		await _press_named(main.shop, "Buy_" + id)
-	_check(sim.shop.owned == {&"linen": 3, &"stove": 1, &"machines": 1}, "tout l'hôtel est équipé")
-	await _press_named(main.shop, "Buy_linen")
-	_check(sim.shop.owned[&"linen"] == 3, "pas de quatrième parure")
-	for number: int in [101, 102, 106]:
-		await _press_named(main.shop, "Room%d" % number)
-		_check(main.shop.room.number == number, "onglet %d" % number)
-		for id: String in ["bed", "bath", "walls"]:
-			await _press_named(main.shop, "Buy_" + id)
-	_check(sim.rooms[0].upgrades.size() == 3 and sim.rooms[1].upgrades.size() == 3, "101 et 102 complètes")
-	_check(sim.rooms[5].upgrades.size() == 2, "la suite n'a pas besoin de lit")
-	_check(sim.rooms[2].upgrades.is_empty(), "la 103 n'a pas bougé")
-	_check(money - sim.money == sim.shop.spent - spent and sim.shop.spent == _worth(), "le compte est bon : -%d €" % (money - sim.money))
-	await _shot("b2_riche")
+	print("Deux chantiers")
+	sim.guests.clear()
+	for room in sim.rooms:
+		room.guest = null
+		room.state = Room.State.READY
+	sim.money = 2000
+	await _key(KEY_B)
+	await _press_named(main.shop, "Buy_machines")
 	await _press_named(main.shop, "Room103")
-	sim.rooms[2].bad_night = true
-	await _press_named(main.shop, "Room103")
-	await _shot("b3_bruit")
+	await _press_named(main.shop, "Buy_bath")
+	await _press_named(main.shop, "Room101")
+	await _press_named(main.shop, "Buy_bed")
+	_check(sim.works.sites() == 2 and not sim.rooms[0].closed, "pas de troisième")
+	await _shot("b2_chantiers")
+	await _press_named(main.shop, "PageWorks")
+	await _shot("b3_en_cours")
 	_check(_overflow(main.shop).is_empty(), "tout tient à l'écran : %s" % [_overflow(main.shop)])
-	await _press_named(main.shop, "Done")
-	GameState.paused = true
-	await _shot("b4_hotel")
+	await _key(KEY_B)
+	_check(not main.shop.visible, "touche B : fermée")
+	sim.tick(150.0)
+	await _shot("b4_travaux")
+	_check(await _act(main, _room_point(sim.rooms[2])) == "aucun menu", "rien à faire dans une chambre en travaux")
 
-	print("Fin de la semaine")
-	while sim.day < 7:
-		sim.tick(60.0)
-		if sim.day_over:
-			sim.start_next_day()
-	await _evening(500)
-	_check(not main.shop.visible and main.overlay.visible, "le bilan de la semaine")
-	await _shot("b5_semaine")
-	await _press(main.overlay)
-	_check(main.shop.visible, "puis la boutique")
+	print("La nuit")
+	while not sim.night:
+		sim.tick(5.0)
+	sim.incidents.planned.clear()
+	await _frames(2)
+	_check(GameState.speed == 1.0 and main.hud._speed_buttons[3].text == "×20", "elle commence doucement, ×20 est proposé")
+	await _click(main.hud._speed_buttons[3].get_global_rect().get_center())
+	_check(GameState.speed == Hud.NIGHT_SPEED and not GameState.paused, "×20")
+	sim.incidents.planned.append({"minute": sim.minute + 5.0, "data": load("res://data/incidents/leak.tres")})
+	for i in 600:
+		await _frames(1)
+		if not sim.incidents.active.is_empty():
+			break
+	_check(GameState.speed == 1.0 and sim.night, "une fuite : retour à ×1")
+	await _shot("b5_nuit")
+	_check(_overflow(main.hud).is_empty(), "la barre tient : %s" % [_overflow(main.hud)])
+	await _key(KEY_3)
+	_check(GameState.speed == Hud.NIGHT_SPEED, "touche 3 : on relance")
+	while not sim.day_over:
+		sim.tick(10.0)
+	await _frames(2)
+	_check(main.overlay.visible, "bilan au matin")
+	while main.overlay.visible:
+		await _press(main.overlay)
+	_check(sim.day == 2 and GameState.speed == 1.0 and not main.shop.visible, "le jour 2 commence à ×1")
+	GameState.paused = true
+
+	print("Équiper une chambre")
+	sim.works.step(sim, 9999.0)
+	_check(sim.rooms[2].has(&"bath") and sim.shop.has(&"machines"), "travaux finis")
+	sim.guests.clear()
+	for room in sim.rooms:
+		room.guest = null
+	sim.rules.sites_max = 9
+	sim.rooms[0].bad_night = true
+	await _key(KEY_B)
+	_check(main.shop.room == sim.rooms[0], "on montre d'abord la nuit gâchée")
+	for id: String in ["bed", "bath", "walls"]:
+		await _press_named(main.shop, "Buy_" + id)
+		await _finish_works()
+		main.shop._rebuild()
+	_check(sim.rooms[0].upgrades.size() == 3, "101 complète")
+	await _shot("b6_complete")
 	await _press_named(main.shop, "Done")
-	_check(sim.day == 8, "et la partie continue")
 	print("ui_shop : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
-
-
-## Termine la journée et passe le bilan, avec cette somme en caisse.
-func _evening(money: int) -> void:
-	while not sim.day_over:
-		sim.tick(30.0)
-	sim.money = money
-	await _press(main.overlay)
-
-
-## Prix catalogue de tout ce qui a été acheté.
-func _worth() -> int:
-	var total := 0
-	for upgrade in sim.shop.types:
-		if upgrade.per_room:
-			for room in sim.rooms:
-				total += upgrade.price * sim.shop.count(upgrade, room)
-		else:
-			total += upgrade.price * sim.shop.count(upgrade)
-	return total

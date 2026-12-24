@@ -115,6 +115,7 @@ static func decode(data: Dictionary) -> HotelSim:
 		for field: StringName in fields:
 			_fill(made[i], field, _decode(fields[field], made))
 	sim.map = HotelMap.new(sim.rooms)
+	sim.step_aside()
 	return sim
 
 
@@ -126,6 +127,8 @@ static func _make(type: StringName, sim: HotelSim) -> Object:
 		&"Shop": return sim.shop
 		&"Team": return sim.team
 		&"Rating": return sim.rating
+		&"Works": return sim.works
+		&"Job": return Job.new()
 		&"Machine": return Machine.new()
 		&"Room": return Room.new(0, null)
 		&"Guest": return Guest.new(null)

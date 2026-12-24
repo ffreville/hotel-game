@@ -72,6 +72,7 @@ const ICONS: Dictionary = {
 	"icon_mouse": ["..........", ".oo....oo.", "omno..onmo", "onnoooonno", ".onnnnnno.", ".onownono.", ".onnnnnno.", "..onrrno..", "...onno...", "....oo...."],
 	"icon_question": ["..........", "...oooo...", "..orrrro..", "..oroorro.", "...o.orro.", "....orro..", "....oro...", "....ooo...", "....oro...", "....ooo..."],
 	"icon_coffee": ["..o..o....", "...o..o...", "..o..o....", "..........", "oooooooo..", "owwwwwwoo.", "owwwwwwo.o", "owwwwwwoo.", ".owwwwo...", "..oooo...."],
+	"icon_anyone": ["...oooo...", "..owwwwo..", "..owwwwo..", "..owwwwo..", "...oooo...", "..owwwwo..", ".owwwwwwo.", ".owwwwwwo.", ".owwwwwwo.", ".oooooooo."],
 	"icon_noise": ["....oo...r", "...owo..r.", "oooowo.r..", "owwwwo....", "owwwwo.rrr", "owwwwo....", "oooowo.r..", "...owo..r.", "....oo...r", ".........."],
 	"icon_light_sleep": ["...ooo....", "..obbo....", ".obbo.....", "obbbo.....", "obbbo.....", "obbbbo..oo", ".obbbboobo", ".obbbbbbo.", "..obbbbo..", "...oooo..."],
 }
@@ -300,12 +301,23 @@ func _furniture() -> void:
 		_rect(img, 3, 4, 2, 2, INK)
 		_save(img, machine[0] + "_plus")
 
-	var bin := _new(16, 20)
-	_box(bin, 1, 5, 14, 14, Color("7893a1"))
-	_rect(bin, 2, 6, 12, 3, Color("453347"))
-	for x: int in [4, 8, 12]:
-		_rect(bin, x, 10, 1, 8, Color("5c7583"))
+	# Panier à linge en osier, sous le tableau électrique.
+	var bin := _new(16, 16)
+	_box(bin, 1, 3, 14, 13, Color("c9a066"))
+	_rect(bin, 2, 4, 12, 3, Color("453347"))
+	for y: int in [8, 11, 14]:
+		for x in range(2 + y % 2 * 2, 14, 4):
+			_rect(bin, x, y, 2, 1, wood)
 	_save(bin, "bin")
+
+	# Poubelle de la cuisine, avec son couvercle.
+	var trash := _new(16, 22)
+	_box(trash, 2, 7, 12, 14, Color("6b7280"))
+	for x: int in [5, 8, 11]:
+		_rect(trash, x, 10, 1, 9, Color("505664"))
+	_box(trash, 1, 4, 14, 4, Color("9a8c98"))
+	_box(trash, 6, 1, 4, 4, Color("9a8c98"))
+	_save(trash, "trash")
 
 	var fuse_box := _new(16, 16)
 	_box(fuse_box, 2, 4, 12, 11, Color("c3d1d6"))

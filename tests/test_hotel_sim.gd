@@ -256,6 +256,8 @@ func test_stay_refresh() -> void:
 func test_random_games_keep_invariants() -> void:
 	for seed_value in 25:
 		var sim := Catalog.new_sim(seed_value)
+		for s in sim.staff:
+			sim.set_post(s, Staff.Post.NONE)
 		var total := sim.linen_total()
 		var rng := RandomNumberGenerator.new()
 		rng.seed = seed_value
@@ -287,7 +289,7 @@ func test_random_games_keep_invariants() -> void:
 			for g in sim.unassigned_guests():
 				sim.assign(g, sim.rooms[rng.randi_range(0, sim.rooms.size() - 1)])
 			sim.tick(5.0)
-			if sim.linen_total() != total:
+			if sim.linen_total() != total + sim.shop.owned.get(&"linen", 0) + sim.rooms.size() - 6:
 				check(false, "parure perdue (graine %d, jour %d)" % [seed_value, sim.day])
 				return
 			for room in sim.rooms:
@@ -297,9 +299,7 @@ func test_random_games_keep_invariants() -> void:
 			if sim.day_over:
 				for upgrade in sim.shop.types:
 					if rng.randf() < 0.3:
-						if sim.shop.buy(sim, upgrade, sim.rooms[rng.randi_range(0, sim.rooms.size() - 1)]) == "":
-							total += upgrade.linen
-				if sim.shop.build(sim, rng.randi_range(6, 11), sim.shop.buildable[rng.randi_range(0, 3)]) == "":
-					total += 1
+						sim.shop.buy(sim, upgrade, sim.rooms[rng.randi_range(0, sim.rooms.size() - 1)])
+				sim.shop.build(sim, rng.randi_range(6, 11), sim.shop.buildable[rng.randi_range(0, 3)])
 				sim.start_next_day()
 		sim.dispose()

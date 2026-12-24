@@ -57,6 +57,30 @@ func _press_named(root: Node, button_name: String) -> void:
 	await _frames(2)
 
 
+## Joue jusqu'au bilan du matin, le passe, met le jeu en pause avec cette somme
+## en caisse, puis ouvre la boutique.
+func _morning_shop(main: Control, money: int) -> void:
+	var sim := GameState.sim
+	while not sim.day_over:
+		sim.tick(30.0)
+	await _frames(2)
+	while main.overlay.visible:
+		await _press(main.overlay)
+	GameState.paused = true
+	sim.incidents.planned.clear()
+	sim.money = money
+	await _key(KEY_B)
+	await _frames(1)
+
+
+## Termine tout ce qui est commandé.
+func _finish_works() -> void:
+	var sim := GameState.sim
+	while not sim.works.jobs.is_empty():
+		sim.works.step(sim, 60.0)
+	await _frames(2)
+
+
 func _shot(shot_name: String) -> void:
 	if _shots == "":
 		return
@@ -73,6 +97,36 @@ func _key(key: Key) -> void:
 	e.pressed = true
 	get_viewport().push_input(e)
 	await _frames(1)
+
+
+## Clique un endroit, puis l'action du menu (la première par défaut). Renvoie
+## la raison si elle est grisée, ou "aucun menu".
+func _act(main: Control, pos: Vector2, id: String = "") -> String:
+	await _click(pos)
+	var menu: ActionMenu = main.menu
+	if not menu.visible:
+		return "aucun menu"
+	var entry: Dictionary = {}
+	for e in menu.entries:
+		if id == "" or e["id"] == StringName(id):
+			entry = e
+			break
+	if entry.is_empty():
+		await _key(KEY_ESCAPE)
+		return "pas dans le menu"
+	var button: Button = menu.find_child("Act_%s" % entry["id"], true, false)
+	await _click(button.get_global_rect().get_center())
+	if menu.visible:
+		await _key(KEY_ESCAPE)
+	return entry["reason"]
+
+
+func _act_guest(main: Control, g: Guest, id: String = "") -> String:
+	return await _act(main, _guest_point(g), id)
+
+
+func _guest_point(g: Guest) -> Vector2:
+	return g.pos * 16.0 + Vector2(8, Hud.TOP + 6)
 
 
 func _click_guest(g: Guest, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:

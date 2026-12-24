@@ -3,6 +3,7 @@ extends Resource
 ## Un type de panne ou d'imprévu. Ceux qui sont en cours sont des Incident.
 
 enum Target { ROOM, WASHER, DRYER, STOVE, FUSE, LOBBY }
+enum Moment { DAY, ANY, NIGHT }
 
 @export var id: StringName
 @export var title: String = ""
@@ -21,4 +22,7 @@ enum Target { ROOM, WASHER, DRYER, STOVE, FUSE, LOBBY }
 ## Satisfaction perdue si la nuit se passe sans réparation.
 @export var night_penalty: float = 0.0
 @export var first_day: int = 1
+@export var moment: Moment = Moment.DAY
+## Client bruyant à calmer : réglé, ses voisins dorment bien.
+@export var noise: bool = false
 @export var spawn_weight: float = 1.0

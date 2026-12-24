@@ -12,3 +12,4 @@ price = 90
 per_room = true
 standing = 1
 night_fee = 30
+hours = 4.0

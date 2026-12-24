@@ -13,7 +13,7 @@ func _ready() -> void:
 	sim.incidents.planned.clear()
 	await _press(main.overlay)
 	GameState.paused = true
-	await _click(Vector2(23.5 * 16, Hud.TOP + 12))
+	await _act(main, Vector2(23.5 * 16, Hud.TOP + 12))
 	_check(sounds.last == &"click", "ordre accepté")
 	await _click(Vector2(25.5 * 16, Hud.TOP + 10))
 	_check(sounds.last == &"error", "ordre refusé")

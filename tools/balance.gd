@@ -32,6 +32,7 @@ func _initialize() -> void:
 		"grand hôtel": _bot_recruiter,
 		"soigneux à deux": _bot_team,
 		"hôtelier": _bot_owner,
+		"sans postes": _bot_no_posts,
 	}
 	if args.size() > 1:
 		bots = {args[1]: bots.get(args[1], _bot_careful)}
@@ -43,7 +44,12 @@ func _initialize() -> void:
 		for seed_value in games:
 			var sim := Catalog.new_sim(seed_value + 1)
 			while sim.day <= last_day:
-				(bots[bot_name] as Callable).call(sim)
+				# La nuit, l'équipe dort sauf en cas de besoin.
+				if not sim.night or _woken(sim):
+					(bots[bot_name] as Callable).call(sim)
+				# Achats quand les chambres sont vides : après les départs.
+				if (sim.minute > 10.5 * 60.0 and sim.minute < 13.0 * 60.0) or bot_name == "hôtelier":
+					_shop(sim, bot_name)
 				sim.tick(DECISION_STEP)
 				if sim.day_over:
 					sum["noise"] += sim.today["noise"]
@@ -52,7 +58,6 @@ func _initialize() -> void:
 					sum["fixed"] += sim.today["fixed"]
 					if sim.today["promoted"]:
 						star_days[sim.rating.stars].append(sim.day)
-					_shop(sim, bot_name)
 					sim.start_next_day()
 			sum["broken"] += sim.shop.spent + sim.team.spent
 			sum["money"] += sim.money + sim.open_bills()
@@ -79,6 +84,12 @@ func _star_text(star_days: Dictionary, games: int) -> String:
 
 # --- Bots -----------------------------------------------------------------------
 
+## Vrai si quelque chose demande l'équipe en pleine nuit.
+func _woken(sim: HotelSim) -> bool:
+	return not sim.incidents.active.is_empty() or sim.guests.any(func(g: Guest) -> bool:
+		return g.state == Guest.State.LOBBY or Restaurant.can_be_fed(g)) or sim.staff.any(func(s: Staff) -> bool: return s.plates > 0 or s.has_tools)
+
+
 func _bot_passive(_sim: HotelSim) -> void:
 	pass
 
@@ -103,6 +114,13 @@ func _bot_careful(sim: HotelSim) -> void:
 	_bot_no_breaks(sim)
 
 
+## Tout le monde sans poste, toute la partie.
+func _bot_no_posts(sim: HotelSim) -> void:
+	_bot_careful(sim)
+	for s in sim.staff:
+		sim.set_post(s, Staff.Post.NONE)
+
+
 ## Une pause dès que quelqu'un fatigue et n'a pas d'ordre.
 func _breaks(sim: HotelSim) -> void:
 	for s in sim.staff:
@@ -114,29 +132,37 @@ func _breaks(sim: HotelSim) -> void:
 func _bot_recruiter(sim: HotelSim) -> void:
 	_bot_careful(sim)
 	if sim.staff.size() > 3:
+		sim.set_post(sim.staff[3], Staff.Post.CLEAN)
 		_clean(sim, sim.staff[3])
 
 
 ## Vise les étoiles : comme le recruteur, et Camille aide au ménage au calme.
 func _bot_owner(sim: HotelSim) -> void:
 	_bot_recruiter(sim)
-	if sim.minute > 10.6 * 60.0 and sim.minute < 13.0 * 60.0 and sim.serving == null:
+	var quiet := sim.minute > 10.6 * 60.0 and sim.minute < 13.0 * 60.0 and sim.serving == null
+	sim.set_post(sim.receptionist(), Staff.Post.NONE if quiet else Staff.Post.DESK)
+	if quiet:
 		_clean(sim, sim.receptionist())
 
 
 ## Achète d'abord ce que demande la prochaine étoile, en gardant de quoi payer
-## deux soirs de charges.
+## deux jours de charges.
 func _shop_owner(sim: HotelSim) -> void:
 	var spare := func(price: int) -> bool: return sim.money - price > sim.daily_costs() * 2
 	if sim.staff.size() < 4 and sim.rooms.size() > 7 and not sim.team.offers.is_empty():
 		sim.team.hire(sim, sim.team.offers[0])
 	for who in sim.staff:
-		if spare.call(sim.rules.training_price) and sim.day > 4:
+		# Les formations se font la nuit, une personne à la fois.
+		if sim.night and sim.minute < 23.0 * 60.0 and not sim.staff.any(func(s: Staff) -> bool: return s.absent) and spare.call(sim.rules.training_price) and sim.day > 4 and who.queue.is_empty():
 			sim.team.train(sim, who, Staff.Skill.KITCHEN if who == sim.cook() else (Staff.Skill.DESK if who == sim.receptionist() else Staff.Skill.CLEAN))
 	for id: StringName in [&"linen", &"machines", &"stove", &"bath", &"bed", &"palace", &"walls"]:
 		for upgrade in sim.shop.types:
 			if upgrade.id == id:
 				for room: Room in (sim.rooms.duplicate() if upgrade.per_room else [null]):
+					# Ne ferme pas une chambre dont les arrivées du jour ont besoin.
+					var free := sim.rooms.filter(func(r: Room) -> bool: return r.guest == null and not r.closed).size()
+					if room != null and free <= sim.expected_guests().size() + sim.unassigned_guests().size():
+						continue
 					if spare.call(upgrade.price):
 						sim.shop.buy(sim, upgrade, room)
 	for lot in range(Room.PER_FLOOR, Room.LOTS):
@@ -172,6 +198,7 @@ func _bot_no_kitchen(sim: HotelSim) -> void:
 func _bot_team(sim: HotelSim) -> void:
 	_bot_careful(sim)
 	var quiet := sim.minute > 10.6 * 60.0 and sim.minute < 13.0 * 60.0
+	sim.set_post(sim.receptionist(), Staff.Post.NONE if quiet else Staff.Post.DESK)
 	if quiet:
 		_clean(sim, sim.receptionist())
 
@@ -196,7 +223,7 @@ func _kitchen(sim: HotelSim, who: Staff) -> void:
 		return g.meal == Guest.Meal.WAITING or (g.meal == Guest.Meal.PLANNED and g.meal_minute < sim.minute + 30.0)).size()
 	if who.plates == 0 and sim.restaurant.plates > 0 and not hungry.is_empty():
 		sim.order(who, Staff.Task.PLATES)
-	elif sim.restaurant.plates + who.plates < soon and sim.incidents.out_of_order(IncidentData.Target.STOVE) == "":
+	elif sim.restaurant.plates + who.plates < soon and sim.out_of_order(IncidentData.Target.STOVE) == "":
 		sim.order(who, Staff.Task.COOK)
 	else:
 		for table in sim.restaurant.tables:
@@ -212,7 +239,11 @@ func _repair(sim: HotelSim, who: Staff) -> void:
 	if sim.incidents.active.is_empty():
 		if who.has_tools:
 			sim.order(who, Staff.Task.TOOLS)
+		else:
+			sim.set_post(who, Staff.Post.CLEAN)
 		return
+	# Au ménage le reste du temps, à l'entretien pendant une panne.
+	sim.set_post(who, Staff.Post.REPAIR)
 	var urgent := sim.incidents.active.duplicate()
 	urgent.sort_custom(func(a: Incident, b: Incident) -> bool: return a.data.drain > b.data.drain)
 	if urgent[0].data.needs_tools and not who.has_tools:
@@ -229,7 +260,7 @@ func _relocate(sim: HotelSim) -> void:
 					break
 
 
-## Achats du soir. L'investisseur vise ce qui se rembourse avant la fin ;
+## Achats de fin de matinée. L'investisseur vise ce qui se rembourse avant la fin ;
 ## l'acheteur compulsif vide la caisse, même la veille du dernier jour.
 func _shop(sim: HotelSim, bot_name: String) -> void:
 	if bot_name == "hôtelier":
@@ -238,11 +269,11 @@ func _shop(sim: HotelSim, bot_name: String) -> void:
 	# "achat:bath" n'achète que cette amélioration, pour mesurer son effet seul.
 	if bot_name.begins_with("achat:"):
 		for upgrade in sim.shop.types:
-			if upgrade.id == StringName(bot_name.get_slice(":", 1)) and sim.day <= 3:
+			if upgrade.id == StringName(bot_name.get_slice(":", 1)) and sim.day <= 4:
 				for room: Room in (sim.rooms if upgrade.per_room else [null]):
 					sim.shop.buy(sim, upgrade, room)
 		return
-	if bot_name == "formateur" and sim.day <= 3:
+	if bot_name == "formateur" and sim.day <= 4:
 		sim.team.train(sim, sim.housekeeper(), Staff.Skill.CLEAN)
 	if (bot_name == "recruteur" or bot_name == "grand hôtel") and not sim.team.offers.is_empty():
 		sim.team.hire(sim, sim.team.offers[0])
@@ -251,7 +282,7 @@ func _shop(sim: HotelSim, bot_name: String) -> void:
 		var wanted := bot_name.get_slice(":", 1)
 		for lot in range(Room.PER_FLOOR, Room.LOTS):
 			for type in sim.shop.buildable:
-				if sim.day <= 3 and (String(type.id) == wanted or bot_name in ["bâtisseur", "grand hôtel"] and type.id == [&"suite", &"family", &"double"][lot % 3]):
+				if sim.day <= 4 and (String(type.id) == wanted or bot_name in ["bâtisseur", "grand hôtel"] and type.id == [&"suite", &"family", &"double"][lot % 3]):
 					sim.shop.build(sim, lot, type)
 		return
 	if bot_name != "investisseur" and bot_name != "tout acheter":
@@ -261,7 +292,7 @@ func _shop(sim: HotelSim, bot_name: String) -> void:
 		for upgrade in sim.shop.types:
 			if upgrade.id != id:
 				continue
-			if smart and (sim.day > 3 or id in [&"stove", &"machines", &"walls"]):
+			if smart and (sim.day > 4 or id in [&"stove", &"machines", &"walls"]):
 				continue
 			for room: Room in (sim.rooms if upgrade.per_room else [null]):
 				sim.shop.buy(sim, upgrade, room)
@@ -297,8 +328,8 @@ func _fit(sim: HotelSim, g: Guest, room: Room) -> float:
 func _laundry(sim: HotelSim, who: Staff) -> void:
 	if not who.queue.is_empty():
 		return
-	var washer_ok := sim.incidents.out_of_order(IncidentData.Target.WASHER) == ""
-	var dryer_ok := sim.incidents.out_of_order(IncidentData.Target.DRYER) == ""
+	var washer_ok := sim.out_of_order(IncidentData.Target.WASHER) == ""
+	var dryer_ok := sim.out_of_order(IncidentData.Target.DRYER) == ""
 	if dryer_ok and sim.dryer.done():
 		sim.order(who, Staff.Task.DRYER)
 	elif not washer_ok:

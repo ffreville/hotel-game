@@ -24,18 +24,20 @@ func _play(sim: HotelSim, seed_value: int, steps: int) -> void:
 				for incident in sim.incidents.active:
 					sim.order(who, task, incident)
 			_: sim.order(who, task)
+		if rng.randf() < 0.1:
+			sim.set_post(who, rng.randi_range(0, 4) as Staff.Post)
 		for g in sim.unassigned_guests():
 			sim.assign(g, room)
 		sim.tick(5.0)
-		if sim.day_over:
+		if rng.randf() < 0.02:
 			sim.money += 300
 			sim.shop.buy(sim, sim.shop.types[rng.randi_range(0, sim.shop.types.size() - 1)], room)
 			sim.shop.build(sim, rng.randi_range(6, 11), sim.shop.buildable[0])
 			sim.team.train(sim, who, Staff.Skill.CLEAN)
 			if not sim.team.offers.is_empty():
 				sim.team.hire(sim, sim.team.offers[0])
-			if rng.randf() < 0.7:
-				sim.start_next_day()
+		if sim.day_over and rng.randf() < 0.7:
+			sim.start_next_day()
 
 
 func test_loaded_game_goes_on_exactly_the_same() -> void:

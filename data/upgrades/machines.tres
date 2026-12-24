@@ -10,3 +10,5 @@ description = "Lavage et séchage deux fois plus courts."
 icon = "icon_clock"
 price = 90
 machine_time = 0.5
+hours = 6.0
+closes = Array[int]([1, 2])

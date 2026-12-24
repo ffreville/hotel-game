@@ -73,6 +73,7 @@ func test_night_restores_part_of_the_energy() -> void:
 func test_characters_change_the_work() -> void:
 	var sim := _sim(true)
 	check(sim.cook().duration(10.0, Staff.Task.COOK, sim.rules) < 10.0, "Noé cuisine vite")
+	sim.set_post(sim.housekeeper(), Staff.Post.NONE)
 	check(sim.housekeeper().duration(10.0, Staff.Task.CLEAN, sim.rules) > 10.0, "Lou prend son temps")
 	var room := sim.rooms[0]
 	room.state = Room.State.DIRTY
@@ -87,24 +88,30 @@ func test_characters_change_the_work() -> void:
 	check(g.notes.has("chambre impeccable") and room.care == 0.0, "le client suivant en profite, une fois")
 
 
-func test_training_once_per_evening() -> void:
+func test_training_takes_time() -> void:
 	var sim := _evening()
+	sim.start_next_day()
+	sim.guests.clear()
 	var lou := sim.housekeeper()
 	var before := lou.duration(10.0, Staff.Task.CLEAN, sim.rules)
-	var energy := lou.energy
-	check_eq(sim.team.train(sim, lou, Staff.Skill.CLEAN), "", "formation")
+	sim.shelf -= 1
+	lou.clean_linen = 1
+	sim.order(lou, Staff.Task.TAKE)
+	var linen := sim.linen_total()
+	check_eq(sim.team.train(sim, lou, Staff.Skill.CLEAN), "", "formation en pleine journée")
 	check_eq(sim.money, 1000 - sim.rules.training_price, "payée")
+	check(lou.absent and lou.queue.is_empty() and lou.clean_linen == 0, "partie, les mains vides")
+	check_eq(sim.linen_total(), linen, "ses draps sont rangés")
+	check(sim.order(lou, Staff.Task.TAKE) != "", "aucun ordre pendant ce temps")
+	check(sim.team.train(sim, lou, Staff.Skill.DESK) != "", "une formation à la fois")
+	sim.tick(sim.rules.training_hours * 60.0 - 5.0)
+	check(lou.absent, "pas encore revenue")
+	sim.tick(10.0)
+	check(not lou.absent and lou.skills[1] == 1, "revenue, un niveau de plus")
 	check(lou.duration(10.0, Staff.Task.CLEAN, sim.rules) < before, "plus rapide")
-	check(lou.energy < energy, "mais fatigante")
-	check(sim.team.train(sim, lou, Staff.Skill.DESK) != "", "une seule par soir")
-	sim.start_next_day()
-	check(sim.team.train(sim, sim.cook(), Staff.Skill.DESK) != "", "pas en journée")
-	sim._end_day()
-	sim.money = 1000
-	check_eq(sim.team.train(sim, lou, Staff.Skill.CLEAN), "", "la suite le lendemain")
-	sim.start_next_day()
-	sim._end_day()
-	sim.money = 1000
+	check(lou.energy < 100.0, "mais fatiguée")
+	check_eq(sim.team.train(sim, lou, Staff.Skill.CLEAN), "", "second niveau")
+	sim.works.step(sim, 9999.0)
 	check(sim.team.train(sim, lou, Staff.Skill.CLEAN) != "", "deux niveaux au plus")
 	check_eq(Catalog.crew()[1].skills[1], 0, "la partie suivante repart de zéro")
 
@@ -115,6 +122,9 @@ func test_hire_and_dismiss() -> void:
 	check_eq(sim.team.offers.size(), 3, "trois candidatures")
 	var data := sim.team.offers[0]
 	check_eq(sim.team.hire(sim, data), "", "embauche")
+	check_eq([sim.staff.size(), sim.rules.daily_costs], [3, costs], "ni là ni payée avant son arrivée")
+	check(sim.team.hire(sim, sim.team.offers[0]) != "", "la place est réservée")
+	sim.works.step(sim, sim.team.notice_hours(sim, data) * 60.0)
 	check_eq(sim.staff.size(), 4, "à quatre")
 	check_eq(sim.rules.daily_costs, costs + data.wage, "salaire dans les charges")
 	check(sim.team.hire(sim, sim.team.offers[0]) != "", "pas de cinquième")

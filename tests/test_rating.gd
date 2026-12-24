@@ -60,6 +60,7 @@ func test_stars_open_the_shop() -> void:
 	check(sim.team.hire(sim, sim.team.offers[0]) != "", "pas d'embauche")
 	check_eq(sim.shop.build(sim, 6, Catalog.SINGLE), "", "une chambre simple, oui")
 	sim.rating.stars = 4
+	sim.rules.sites_max = 9
 	check_eq(sim.shop.build(sim, 7, suite), "", "suite")
 	check_eq(sim.shop.buy(sim, palace, sim.rooms[0]), "", "décor")
 	check_eq(sim.team.hire(sim, sim.team.offers[0]), "", "embauche")

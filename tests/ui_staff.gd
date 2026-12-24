@@ -21,12 +21,12 @@ func _ready() -> void:
 	var lou := sim.housekeeper()
 	main.selected_staff = lou
 	var coffee := Vector2(HotelMap.COFFEE_SPOT + Vector2i.DOWN) * 16.0 + Vector2(8, 8 + Hud.TOP)
-	await _click(coffee)
+	await _act(main, coffee)
 	_check(lou.queue.is_empty(), "refusée en pleine forme")
 	lou.energy = 15.0
 	sim.cook().energy = 35.0
 	await _shot("p1_fatigue")
-	await _click(coffee)
+	await _act(main, coffee)
 	_check(lou.has_order(Staff.Task.BREAK), "clic sur la machine : pause")
 	sim.tick(12.0)
 	_check(lou.on_break(), "Lou boit son café")
@@ -34,30 +34,39 @@ func _ready() -> void:
 	sim.tick(20.0)
 	_check(lou.energy > 50.0, "Lou a repris des forces (%d)" % lou.energy)
 
-	print("Premier soir : personnel")
-	await _evening(1000)
+	print("Personnel, en plein jour")
+	await _morning_shop(main, 1000)
+	sim.rating.stars = 2
+	main.shop._rebuild()
 	await _press_named(main.shop, "PageStaff")
 	_check(main.shop.page == ShopPanel.Page.STAFF, "page Personnel")
 	await _press_named(main.shop, "Train_housekeeper_1")
 	await _press_named(main.shop, "Train_housekeeper_0")
-	_check(lou.skills == [0, 1, 0, 0] and sim.money == 1000 - sim.rules.training_price, "une seule formation payée")
+	_check(lou.absent and sim.money == 1000 - sim.rules.training_price, "une seule formation payée")
 	await _shot("p3_soir")
 	_check(_overflow(main.shop).is_empty(), "tout tient à trois : %s" % [_overflow(main.shop)])
 	var data := sim.team.offers[0]
 	await _press_named(main.shop, "Hire_%s" % data.id)
-	_check(sim.staff.size() == 4, "%s rejoint l'équipe" % data.name)
+	_check(sim.staff.size() == 3 and sim.works.hires().size() == 1, "%s a signé" % data.name)
 	await _shot("p4_complet")
 	_check(_overflow(main.shop).is_empty(), "tout tient à quatre : %s" % [_overflow(main.shop)])
 	await _press_named(main.shop, "PageHotel")
 	_check(main.shop.page == ShopPanel.Page.HOTEL, "retour à la page Hôtel")
+	await _press_named(main.shop, "PageWorks")
+	await _shot("p4b_en_cours")
+	_check(_overflow(main.shop).is_empty(), "la page En cours tient")
 	await _press_named(main.shop, "Done")
-	GameState.paused = true
+	await _shot("p4c_absente")
+	await _finish_works()
+	_check(lou.skills == [0, 1, 0, 0] and sim.staff.size() == 4 and main.hud._cards.size() == 4, "Lou est formée, %s est là" % data.name)
+	sim.tick(30.0)
 
-	print("Le lendemain, à quatre")
+	print("À quatre")
+	main.selected_staff = lou
 	for i in 2:
 		await _key(KEY_TAB)
 	_check(main.selected_staff == sim.staff[3], "Tab va jusqu'à la quatrième personne")
-	await _click(Vector2(HotelMap.STOVE_SPOT + Vector2i.DOWN) * 16.0 + Vector2(8, 8 + Hud.TOP))
+	await _act(main, Vector2(HotelMap.STOVE_SPOT + Vector2i.DOWN) * 16.0 + Vector2(8, 8 + Hud.TOP))
 	_check(sim.staff[3].has_order(Staff.Task.COOK), "elle reçoit ses ordres")
 	for s in sim.staff:
 		s.clean_linen = 1
@@ -73,7 +82,7 @@ func _ready() -> void:
 	main.selected_staff = sim.staff[3]
 
 	print("Départ")
-	await _evening(500)
+	await _morning_shop(main, 500)
 	await _press_named(main.shop, "PageStaff")
 	await _press_named(main.shop, "Dismiss_%s" % data.id)
 	await _press_named(main.shop, "Done")
@@ -82,10 +91,3 @@ func _ready() -> void:
 	_check(main.hud._cards.size() == 3, "trois cartes")
 	print("ui_staff : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
-
-
-func _evening(money: int) -> void:
-	while not sim.day_over:
-		sim.tick(30.0)
-	sim.money = money
-	await _press(main.overlay)

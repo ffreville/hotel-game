@@ -56,25 +56,27 @@ func _ready() -> void:
 	_check(sim.rating.stars == 2 and _title() == "2 étoiles !", "annoncée après le bilan")
 	await _shot("t4_etoile")
 	await _press(main.overlay)
+	GameState.paused = true
+	sim.incidents.planned.clear()
 	sim.money = 2000
+	await _press_named(main.hud, "Shop")
 	await _press_named(main.shop, "PageStars")
 	await _shot("t5_page")
 	_check(_overflow(main.shop).is_empty(), "la page tient : %s" % [_overflow(main.shop)])
 	await _press_named(main.shop, "PageHotel")
 	await _press_named(main.shop, "Room201")
 	await _press_named(main.shop, "Build_suite")
-	_check(sim.rooms.size() == 6, "suite encore fermée")
+	_check(sim.works.jobs.is_empty(), "suite encore fermée")
 	await _shot("t6_ferme")
 	await _press_named(main.shop, "Build_family")
-	_check(sim.rooms.size() == 7, "familiale ouverte")
+	_check(sim.works.on_lot(6) != null, "chantier de la familiale")
 	_check(_overflow(main.shop).is_empty(), "la boutique tient : %s" % [_overflow(main.shop)])
 
 	print("Quitter à la boutique")
 	await _open_game()
-	_check(sim.rooms.size() == 7 and sim.day_over, "l'achat est gardé")
+	_check(sim.works.on_lot(6) != null and not sim.day_over, "le chantier est gardé")
 	await _press_named(main.overlay, "Confirm")
-	_check(main.shop.visible and not main.overlay.visible, "on revient à la boutique")
-	await _press_named(main.shop, "Done")
+	_check(not main.overlay.visible, "on revient au jeu")
 	_check(sim.day == 2, "et la partie continue")
 	GameState.paused = true
 

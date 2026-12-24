@@ -3,7 +3,7 @@ extends UiDriver
 
 const SALESMAN: GuestTypeData = preload("res://data/guests/salesman.tres")
 const SHELF: Vector2 = Vector2(23.5 * 16, Hud.TOP + 12)
-const BIN: Vector2 = Vector2(27.5 * 16, Hud.TOP + 11.5 * 16)
+const BIN: Vector2 = Vector2(25.5 * 16, Hud.TOP + 1.7 * 16)
 const WASHER: Vector2 = Vector2(26.5 * 16, Hud.TOP + 14)
 const DRYER: Vector2 = Vector2(28.5 * 16, Hud.TOP + 14)
 
@@ -47,6 +47,13 @@ func _ready() -> void:
 	get_tree().quit(1 if _failures > 0 else 0)
 
 
+## Clique, puis choisit l'action du menu. Une action grisée dit pourquoi.
+func _do(pos: Vector2, id: String = "") -> void:
+	var reason := await _act(main, pos, id)
+	if reason != "":
+		said = reason
+
+
 ## Avance jusqu'à ce que Lou n'ait plus d'ordre.
 func _finish(limit: float = 300.0) -> void:
 	while not lou.queue.is_empty() and limit > 0.0:
@@ -57,29 +64,33 @@ func _finish(limit: float = 300.0) -> void:
 
 func _without_linen() -> void:
 	print("Faire une chambre sans draps")
-	await _click(_room_point(sim.rooms[0]))
+	await _do(_room_point(sim.rooms[0]))
 	await _finish()
 	_check(sim.rooms[0].state == Room.State.DIRTY, "la chambre reste à faire")
-	_check(said.contains("étagère"), "Lou explique quoi faire : « %s »" % said)
+	_check(said.contains("draps"), "Lou explique quoi faire : « %s »" % said)
 
 
 func _take() -> void:
 	print("Prendre des draps")
-	await _click(SHELF)
+	await _do(SHELF)
 	await _finish()
 	_check(lou.clean_linen == 2 and sim.shelf == 1, "deux parures en main, une sur l'étagère")
 	await _shot("m1_draps")
 	await _click(SHELF)
+	await _shot("m1_menu")
+	await _key(KEY_ESCAPE)
+	_check(not main.menu.visible, "Échap ferme le menu")
+	await _do(SHELF)
 	await _finish()
 	_check(lou.clean_linen == 2 and sim.shelf == 1, "pas plus de deux : « %s »" % said)
 
 
 func _clean() -> void:
 	print("Faire deux chambres à la suite")
-	await _click(_room_point(sim.rooms[0]))
-	await _click(_room_point(sim.rooms[1]))
+	await _do(_room_point(sim.rooms[0]))
+	await _do(_room_point(sim.rooms[1]))
 	_check(lou.queue.size() == 2, "deux ordres dans la file")
-	await _click(_room_point(sim.rooms[0]))
+	await _do(_room_point(sim.rooms[0]))
 	_check(lou.queue.size() == 2, "la même chambre n'est pas ajoutée deux fois")
 	while lou.work_left == 0.0:
 		sim.tick(1.0)
@@ -93,27 +104,27 @@ func _clean() -> void:
 
 func _hands_full() -> void:
 	print("Trop de linge sale en main")
-	await _click(SHELF)
-	await _click(_room_point(sim.rooms[2]))
+	await _do(SHELF)
+	await _do(_room_point(sim.rooms[2]))
 	await _finish()
 	_check(sim.rooms[2].state == Room.State.READY and lou.dirty_linen == 3, "103 prête, trois parures sales en main")
 	# On lui donne une parure propre pour ne tester que la limite de linge sale.
 	sim.rooms[4].state = Room.State.DIRTY
 	lou.clean_linen += 1
 	linen += 1
-	await _click(_room_point(sim.rooms[4]))
+	await _do(_room_point(sim.rooms[4]))
 	await _finish()
-	_check(sim.rooms[4].state == Room.State.DIRTY and said.contains("bac"), "la quatrième est refusée : « %s »" % said)
+	_check(sim.rooms[4].state == Room.State.DIRTY and said.contains("linge sale"), "la quatrième est refusée : « %s »" % said)
 	await _shot("m3_mains_pleines")
 
 
 func _drop() -> void:
 	print("Déposer le linge sale")
-	await _click(BIN)
+	await _do(BIN)
 	await _finish()
 	_check(lou.dirty_linen == 0 and sim.dirty_bin == 3, "trois parures au bac")
 	await _shot("m4_bac")
-	await _click(BIN)
+	await _do(BIN)
 	await _finish()
 	_check(sim.dirty_bin == 3, "rien à déposer : « %s »" % said)
 
@@ -121,28 +132,28 @@ func _drop() -> void:
 func _laundry() -> void:
 	print("Lessive complète")
 	var money := sim.money
-	await _click(DRYER)
+	await _do(DRYER)
 	await _finish()
 	_check(sim.dryer.empty(), "sèche-linge vide : « %s »" % said)
-	await _click(WASHER)
+	await _do(WASHER)
 	await _finish()
 	_check(sim.washer.running() and sim.washer.load_count == 3 and sim.dirty_bin == 0, "le lave-linge tourne avec trois parures")
 	_check(sim.money == money - sim.rules.wash_cost, "la lessive coûte %d €" % sim.rules.wash_cost)
 	await _shot("m5_lavage")
-	await _click(WASHER)
+	await _do(WASHER)
 	await _finish()
 	_check(sim.washer.running(), "trop tôt : « %s »" % said)
 	while sim.washer.running():
 		sim.tick(1.0)
 	await _shot("m6_lave")
-	await _click(WASHER)
+	await _do(WASHER)
 	await _finish()
 	_check(sim.washer.empty() and sim.dryer.load_count == 3, "le linge passe au sèche-linge")
 	while sim.dryer.running():
 		sim.tick(1.0)
 	await _shot("m7_sec")
 	var before := sim.shelf
-	await _click(DRYER)
+	await _do(DRYER)
 	await _finish()
 	_check(sim.shelf == before + 3 and sim.dryer.empty(), "trois parures propres de retour sur l'étagère")
 
@@ -153,7 +164,7 @@ func _out_of_linen() -> void:
 	sim.shelf = 0
 	lou.clean_linen = 0
 	linen -= 1
-	await _click(SHELF)
+	await _do(SHELF)
 	await _finish()
 	_check(lou.clean_linen == 0, "étagère vide : « %s »" % said)
 	await _shot("m8_panne")
@@ -166,7 +177,7 @@ func _refresh() -> void:
 	sim._settle(guest, sim.rooms[5])
 	guest.nights_left = 1
 	await _frames(2)
-	await _click(_room_point(sim.rooms[5]))
+	await _do(_room_point(sim.rooms[5]))
 	_check(lou.queue.is_empty(), "client présent : rien à faire")
 	guest.out_minute = sim.minute
 	guest.back_minute = sim.minute + 400.0
@@ -175,8 +186,8 @@ func _refresh() -> void:
 	await _frames(2)
 	await _shot("m9_sorti")
 	var before := guest.satisfaction
-	await _click(SHELF)
-	await _click(_room_point(sim.rooms[5]))
+	await _do(SHELF)
+	await _do(_room_point(sim.rooms[5]))
 	await _finish()
 	_check(not sim.rooms[5].needs_refresh and sim.rooms[5].state == Room.State.OCCUPIED, "chambre rafraîchie, toujours occupée")
 	_check(guest.satisfaction > before, "le client est plus content (+%d)" % roundi(guest.satisfaction - before))

@@ -39,7 +39,9 @@ func _look_around() -> void:
 	_check(main.level == 1, "touche E : l'étage")
 	await _shot("e1_chantier")
 	await _click(Vector2(9 * 16, Hud.TOP + 2 * 16))
-	_check(main.hud._toast.text.contains("boutique"), "clic sur un emplacement vide : « %s »" % main.hud._toast.text)
+	_check(main.shop.visible and main.shop.lot == 6, "clic sur un emplacement vide : la boutique s'ouvre dessus")
+	await _key(KEY_ESCAPE)
+	_check(not main.shop.visible, "Échap la referme")
 	await _click(Vector2(7.5 * 16, Hud.TOP + 4.5 * 16))
 	_check(main.level == 0, "clic sur l'escalier : on redescend")
 	await _click(Vector2(22.5 * 16, Hud.TOP + 5.5 * 16))
@@ -50,25 +52,38 @@ func _look_around() -> void:
 
 func _build() -> void:
 	print("Construire")
-	while not sim.day_over:
-		sim.tick(30.0)
-	sim.money = 200
-	await _press(main.overlay)
+	await _morning_shop(main, 200)
 	await _press_named(main.shop, "Room202")
 	_check(main.shop.room == null, "202 : à construire")
 	await _shot("e2_boutique")
 	await _press_named(main.shop, "Build_suite")
 	_check(sim.room_at(7) == null and sim.money == 200, "la suite est trop chère")
 	await _press_named(main.shop, "Build_double")
-	_check(sim.room_at(7) != null and sim.money == 200 - Catalog.DOUBLE.build_price, "double construite en 202")
+	_check(sim.works.on_lot(7) != null and sim.room_at(7) == null and sim.money == 200 - Catalog.DOUBLE.build_price, "chantier lancé en 202")
+	await _press_named(main.shop, "Done")
+	sim.tick(600.0)
+	await _key(KEY_E)
+	await _shot("e2b_travaux")
+	await _key(KEY_E)
+	await _finish_works()
+	_check(sim.room_at(7) != null, "double construite en 202")
 	sim.money = 500
+	await _key(KEY_B)
 	await _press_named(main.shop, "Room202")
 	await _press_named(main.shop, "Buy_bath")
-	_check(sim.room_at(7).has(&"bath"), "on l'améliore tout de suite")
+	_check(sim.room_at(7).closed, "on l'améliore tout de suite")
 	await _shot("e3_construite")
 	_check(_overflow(main.shop).is_empty(), "tout tient à l'écran : %s" % [_overflow(main.shop)])
 	await _press_named(main.shop, "Done")
-	GameState.paused = true
+	await _finish_works()
+	_check(sim.room_at(7).has(&"bath"), "baignoire posée")
+	sim.tick(1440.0 * 2.0 - sim.minute)
+	while sim.minute > 660.0:
+		if sim.day_over:
+			while main.overlay.visible:
+				await _press(main.overlay)
+			GameState.paused = true
+		sim.tick(5.0)
 	sim.incidents.planned.clear()
 
 
@@ -82,14 +97,14 @@ func _check_in(room: Room) -> void:
 	sim.guests.append(g)
 	sim.tick(12.0)
 	await _frames(2)
-	await _click_guest(g)
+	await _act_guest(main, g, "choose")
 	await _key(KEY_E)
 	await _shot("e4_attribution")
 	await _click(_room_point(room))
 	_check(g.room == room, "sélection en bas, chambre en haut")
 	await _key(KEY_E)
 	main.selected_staff = sim.receptionist()
-	await _click_guest(g)
+	await _act_guest(main, g, "serve")
 	await _finish(sim.receptionist())
 	sim.tick(40.0)
 	_check(g.state == Guest.State.IN_ROOM and HotelMap.floor_of(g.pos) == 1, "le client est monté")
@@ -110,9 +125,9 @@ func _clean(room: Room) -> void:
 	await _frames(2)
 	_check(main.hud._level.text.contains("1 à faire"), "le bouton prévient : « %s »" % main.hud._level.text)
 	await _shot("e5_prevenu")
-	await _click(Vector2(23.5 * 16, Hud.TOP + 12))
+	await _act(main, Vector2(23.5 * 16, Hud.TOP + 12))
 	await _key(KEY_E)
-	await _click(_room_point(room))
+	await _act(main, _room_point(room))
 	sim.tick(30.0)
 	await _shot("e6_menage")
 	await _finish(lou)
@@ -124,24 +139,27 @@ func _repair(room: Room) -> void:
 	sim.incidents.start(sim, load("res://data/incidents/leak.tres"), room)
 	var lou := sim.housekeeper()
 	lou.has_tools = true
+	sim.set_post(lou, Staff.Post.REPAIR)
 	await _frames(2)
-	await _click(_room_point(room))
+	await _act(main, _room_point(room))
 	await _finish(lou)
 	_check(room.incident == null, "fuite réparée en 202")
 
 
 func _full_floor() -> void:
 	print("Étage complet")
-	while not sim.day_over:
-		sim.tick(30.0)
-	sim.money = 3000
-	await _press(main.overlay)
+	await _morning_shop(main, 3000)
+	sim.rules.sites_max = 9
 	for pair: Array in [[201, "single"], [203, "family"], [204, "suite"], [205, "double"], [206, "suite"]]:
 		await _press_named(main.shop, "Room%d" % pair[0])
 		await _press_named(main.shop, "Build_%s" % pair[1])
-	_check(sim.rooms.size() == Room.LOTS, "douze chambres")
+	await _shot("e6b_chantiers")
 	await _press_named(main.shop, "Done")
-	GameState.paused = true
+	if main.level == 0:
+		await _key(KEY_E)
+	await _shot("e6c_chantiers")
+	await _finish_works()
+	_check(sim.rooms.size() == Room.LOTS, "douze chambres")
 	if main.level == 0:
 		await _key(KEY_E)
 	await _shot("e7_complet")

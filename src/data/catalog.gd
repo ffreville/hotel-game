@@ -34,6 +34,7 @@ static func incident_types() -> Array[IncidentData]:
 		preload("res://data/incidents/stove.tres"),
 		preload("res://data/incidents/blackout.tres"),
 		preload("res://data/incidents/mouse.tres"),
+		preload("res://data/incidents/noise.tres"),
 	]
 
 

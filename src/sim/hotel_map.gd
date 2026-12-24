@@ -46,14 +46,15 @@ const DESK_GUEST: Vector2i = Vector2i(4, 4)
 const SHELF_SPOT: Vector2i = Vector2i(23, 2)
 const WASHER_SPOT: Vector2i = Vector2i(26, 2)
 const DRYER_SPOT: Vector2i = Vector2i(28, 2)
-const BIN_SPOT: Vector2i = Vector2i(27, 10)
+const BIN_SPOT: Vector2i = Vector2i(25, 2)
+const TRASH_SPOT: Vector2i = Vector2i(27, 10)
 const REST_SPOT: Vector2i = Vector2i(25, 7)
 const LOBBY_SPOTS: Array[Vector2i] = [
 	Vector2i(2, 7), Vector2i(4, 7), Vector2i(6, 7), Vector2i(2, 5),
 	Vector2i(6, 5), Vector2i(7, 6), Vector2i(4, 6), Vector2i(2, 3),
 ]
 const TOOLS_SPOT: Vector2i = Vector2i(28, 10)
-const FUSE_SPOT: Vector2i = Vector2i(25, 1)
+const FUSE_SPOT: Vector2i = Vector2i(25, 2)
 const TABLES: Array[Vector2i] = [Vector2i(1, 9), Vector2i(4, 9), Vector2i(1, 11), Vector2i(4, 11)]
 const STOVE_SPOT: Vector2i = Vector2i(24, 10)
 const PASS_SPOT: Vector2i = Vector2i(25, 10)
@@ -70,7 +71,8 @@ const FURNITURE: Array[Dictionary] = [
 	{"sprite": "washer", "rect": Rect2i(26, 1, 1, 1)},
 	{"sprite": "dryer", "rect": Rect2i(28, 1, 1, 1)},
 	{"sprite": "fuse_box", "rect": Rect2i(25, 0, 1, 1)},
-	{"sprite": "bin", "rect": Rect2i(27, 11, 1, 1)},
+	{"sprite": "bin", "rect": Rect2i(25, 1, 1, 1)},
+	{"sprite": "trash", "rect": Rect2i(27, 11, 1, 1)},
 	{"sprite": "fridge", "rect": Rect2i(23, 11, 1, 1)},
 	{"sprite": "stove", "rect": Rect2i(24, 11, 1, 1)},
 	{"sprite": "counter", "rect": Rect2i(25, 11, 1, 1)},
@@ -86,7 +88,8 @@ const CLICK_ZONES: Dictionary = {
 	&"stove": Rect2i(24, 11, 1, 1),
 	&"pass": Rect2i(25, 11, 1, 1),
 	&"coffee": Rect2i(26, 11, 1, 1),
-	&"bin": Rect2i(27, 11, 1, 1),
+	&"bin": Rect2i(25, 1, 1, 1),
+	&"trash": Rect2i(27, 11, 1, 1),
 	&"washer": Rect2i(26, 0, 1, 2),
 	&"dryer": Rect2i(28, 0, 1, 2),
 }
@@ -115,6 +118,10 @@ func _init(rooms: Array[Room]) -> void:
 func add_room(room: Room) -> void:
 	for item in room.furniture():
 		_astar.fill_solid_region(item["rect"])
+
+
+func blocked(cell: Vector2i) -> bool:
+	return _astar.is_point_solid(cell)
 
 
 static func floor_of(at: Vector2) -> int:

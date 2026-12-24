@@ -1,12 +1,12 @@
 class_name ShopPanel
 extends ColorRect
-## Boutique du soir, entre le bilan et le jour suivant.
+## Boutique, ouverte à toute heure : le jeu attend qu'elle se referme.
 
 signal closed
 ## Un achat, une formation ou une embauche a été fait.
 signal changed
 
-enum Page { HOTEL, STAFF, STARS }
+enum Page { HOTEL, STAFF, WORKS, STARS }
 
 ## Emplacement choisi (0 à 11) et sa chambre, null si elle reste à construire.
 var lot: int = 0
@@ -31,7 +31,8 @@ func _init() -> void:
 	panel.add_child(_box)
 
 
-func open(sim: HotelSim) -> void:
+## `at_lot` : emplacement montré d'abord, ou -1.
+func open(sim: HotelSim, at_lot: int = -1) -> void:
 	_sim = sim
 	lot = 0
 	page = Page.HOTEL
@@ -40,6 +41,8 @@ func open(sim: HotelSim) -> void:
 		if r.bad_night:
 			lot = r.index
 			break
+	if at_lot >= 0:
+		lot = at_lot
 	visible = true
 	_rebuild()
 
@@ -49,17 +52,18 @@ func _rebuild() -> void:
 	for child in _box.get_children():
 		_box.remove_child(child)
 		child.queue_free()
-	var title := PixelTheme.label("Boutique du soir", Pal.GOLD, 16)
+	var title := PixelTheme.label("Boutique", Pal.GOLD, 16)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_box.add_child(title)
-	_box.add_child(PixelTheme.label("En caisse : %d €    Charges de demain soir : %d €" % [_sim.money, _sim.daily_costs()],
+	_box.add_child(PixelTheme.label("En caisse : %d €    Charges : %d € par jour" % [_sim.money, _sim.daily_costs()],
 		Pal.GREEN if _sim.money > 0 else Pal.RED))
 	_box.add_child(_pages())
 	match page:
 		Page.HOTEL: _add_hotel()
 		Page.STAFF: _add_staff()
+		Page.WORKS: _add_works()
 		Page.STARS: GoalList.fill(_box, _sim)
-	var done := PixelTheme.button("Ouvrir le jour %d" % (_sim.day + 1), closed.emit)
+	var done := PixelTheme.button("Retour au jeu", closed.emit)
 	done.name = "Done"
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_box.add_child(done)
@@ -69,11 +73,11 @@ func _pages() -> Control:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 3)
-	for p: Page in [Page.HOTEL, Page.STAFF, Page.STARS]:
-		var b := PixelTheme.button(["Hôtel", "Personnel", "Étoiles"][p], _show_page.bind(p))
-		b.name = ["PageHotel", "PageStaff", "PageStars"][p]
+	for p: Page in [Page.HOTEL, Page.STAFF, Page.WORKS, Page.STARS]:
+		var b := PixelTheme.button(["Hôtel", "Personnel", "En cours (%d)" % _sim.works.jobs.size(), "Étoiles"][p], _show_page.bind(p))
+		b.name = ["PageHotel", "PageStaff", "PageWorks", "PageStars"][p]
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(80, 0)
+		b.custom_minimum_size = Vector2(74, 0)
 		b.set_pressed_no_signal(p == page)
 		row.add_child(b)
 	return row
@@ -99,24 +103,25 @@ func _add_hotel() -> void:
 # --- Personnel --------------------------------------------------------------------
 
 func _add_staff() -> void:
-	_box.add_child(PixelTheme.label("Une formation par soir et par personne : %d €, -%d de forme, travail plus rapide." % [
-		_sim.rules.training_price, _sim.rules.training_energy], Pal.PAPER_DARK))
+	_box.add_child(PixelTheme.label("Formation : %d €, %d h d'absence, -%d de forme, puis travail plus rapide." % [
+		_sim.rules.training_price, _sim.rules.training_hours, _sim.rules.training_energy], Pal.PAPER_DARK))
 	for who in _sim.staff:
 		_add_training(who)
-	if _sim.staff.size() >= _sim.rules.team_max:
-		_box.add_child(PixelTheme.label("L'équipe est au complet.", Pal.PAPER_DARK))
+	if _sim.staff.size() + _sim.works.hires().size() >= _sim.rules.team_max:
+		var coming := _sim.works.hires()
+		_box.add_child(PixelTheme.label("L'équipe est au complet." if coming.is_empty() else "%s arrive dans %s." % [coming[0].person.name, coming[0].time_left()], Pal.PAPER_DARK))
 		return
 	if not _sim.rating.unlocked(_sim.rules.hire_stars):
 		_box.add_child(PixelTheme.label("Embauche possible à partir de %d étoiles." % _sim.rules.hire_stars, Pal.PAPER_DARK))
 		return
-	_box.add_child(PixelTheme.label("À embaucher dès demain, une seule personne (salaire par jour) :", Pal.GOLD))
+	_box.add_child(PixelTheme.label("À embaucher, une seule personne (salaire par jour, délai) :", Pal.GOLD))
 	for data in _sim.team.offers:
 		_box.add_child(_offer_row(data))
 
 
 func _add_training(who: Staff) -> void:
 	var title := HBoxContainer.new()
-	var l := PixelTheme.label("%s · forme %d %% · %s" % [who.name, roundi(who.energy), who.character.title],
+	var l := PixelTheme.label("%s · %s · %s" % [who.name, "en formation, encore %s" % _sim.works.training(who).time_left() if who.absent else "forme %d %%" % roundi(who.energy), who.character.title],
 		Pal.ORANGE if who.tired(_sim.rules) else Pal.PAPER)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_child(l)
@@ -152,7 +157,7 @@ func _offer_row(data: StaffData) -> Control:
 	text.clip_text = true
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
-	var b := PixelTheme.button("%d €/jour" % data.wage, _hire.bind(data))
+	var b := PixelTheme.button("%d €/j · %s" % [data.wage, Job.duration_text(_sim.team.notice_hours(_sim, data) * 60.0)], _hire.bind(data))
 	b.name = "Hire_%s" % data.id
 	b.disabled = _sim.team.hire_refusal(_sim, data) != ""
 	b.custom_minimum_size = Vector2(54, 0)
@@ -192,7 +197,7 @@ func _add_upgrades() -> void:
 
 
 func _add_building() -> void:
-	_box.add_child(PixelTheme.label("%d · à construire, prête demain matin · charges +%d €/jour" % [Room.number_for(lot), _sim.rules.room_upkeep + _sim.rules.star_upkeep * (_sim.rating.stars - 1)], Pal.PAPER_DARK))
+	_box.add_child(PixelTheme.label("%d · à construire · charges +%d €/jour" % [Room.number_for(lot), _sim.rules.room_upkeep + _sim.rules.star_upkeep * (_sim.rating.stars - 1)], Pal.PAPER_DARK))
 	for type in _sim.shop.buildable:
 		_box.add_child(_build_row(type))
 
@@ -234,14 +239,17 @@ func _item(icon: String, title: String, description: String) -> HBoxContainer:
 
 func _build_row(type: RoomTypeData) -> Control:
 	var row := _item("icon_wrench", type.title, "%d place%s · standing %d/3 · %d €/nuit" % [type.capacity, "s" if type.capacity > 1 else "", type.standing, type.price])
-	var b := PixelTheme.button("%d €" % type.build_price, _build.bind(type))
+	var b := PixelTheme.button("%d € · %s" % [type.build_price, Job.duration_text(type.build_hours * 60.0)], _build.bind(type))
 	b.name = "Build_%s" % type.id
 	var locked := not _sim.rating.unlocked(type.stars)
 	if locked:
 		b.text = "%d étoiles" % type.stars
-	b.disabled = _sim.shop.build_refusal(_sim, lot, type) != ""
-	b.custom_minimum_size = Vector2(62, 0)
-	b.add_theme_color_override("font_disabled_color", Pal.PAPER_DARK if locked else Pal.RED)
+	var reason := _sim.shop.build_refusal(_sim, lot, type)
+	if not locked and reason not in ["", "Trop cher."]:
+		b.text = reason
+	b.disabled = reason != ""
+	b.custom_minimum_size = Vector2(74, 0)
+	b.add_theme_color_override("font_disabled_color", Pal.RED if reason == "Trop cher." else Pal.PAPER_DARK)
 	row.add_child(b)
 	return row
 
@@ -253,24 +261,48 @@ func _build(type: RoomTypeData) -> void:
 
 
 func _row(upgrade: UpgradeData, for_room: Room) -> Control:
-	var row := _item(upgrade.icon, upgrade.title, upgrade.description)
-	var reason := _sim.shop.refusal(_sim, upgrade, for_room)
-	var full := reason != "" and reason != "Trop cher."
 	var count := _sim.shop.count(upgrade, for_room)
-	var caption := "%d €" % upgrade.price
+	var row := _item(upgrade.icon, upgrade.title, upgrade.description if upgrade.max_count == 1 else "%s (%d/%d)" % [upgrade.description, count, upgrade.max_count])
+	var reason := _sim.shop.refusal(_sim, upgrade, for_room)
+	var full := reason not in ["", "Trop cher."]
+	var caption := reason if full else "%d € · %s" % [upgrade.price, Job.duration_text(upgrade.hours * 60.0)]
 	if not _sim.rating.unlocked(upgrade.stars):
 		caption = "%d étoiles" % upgrade.stars
-	elif full:
-		caption = "Acheté" if count > 0 else "Maximum"
-	elif upgrade.max_count > 1:
-		caption = "%d € (%d/%d)" % [upgrade.price, count, upgrade.max_count]
 	var b := PixelTheme.button(caption, _buy.bind(upgrade, for_room))
 	b.name = "Buy_%s" % upgrade.id
 	b.disabled = reason != ""
-	b.custom_minimum_size = Vector2(62, 0)
-	b.add_theme_color_override("font_disabled_color", Pal.GREEN if count > 0 and full else (Pal.PAPER_DARK if full else Pal.RED))
+	b.custom_minimum_size = Vector2(74, 0)
+	b.add_theme_color_override("font_disabled_color", Pal.GREEN if reason == "Acheté" else (Pal.PAPER_DARK if full else Pal.RED))
 	row.add_child(b)
 	return row
+
+
+# --- En cours ---------------------------------------------------------------------
+
+func _add_works() -> void:
+	_box.add_child(PixelTheme.label("Chantiers : %d sur %d en même temps." % [_sim.works.sites(), _sim.rules.sites_max], Pal.PAPER_DARK))
+	if _sim.works.jobs.is_empty():
+		_box.add_child(PixelTheme.label("Rien en cours."))
+	for job in _sim.works.jobs:
+		var row := HBoxContainer.new()
+		var l := PixelTheme.label(job.label())
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var back := ColorRect.new()
+		back.color = Pal.INK
+		back.custom_minimum_size = Vector2(80, 5)
+		back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var bar := ColorRect.new()
+		bar.color = Pal.GREEN
+		bar.position = Vector2.ONE
+		bar.size = Vector2(roundf(78.0 * job.progress()), 3)
+		back.add_child(bar)
+		row.add_child(back)
+		var time := PixelTheme.label(job.time_left(), Pal.GOLD)
+		time.custom_minimum_size = Vector2(44, 0)
+		time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(time)
+		_box.add_child(row)
 
 
 func _buy(upgrade: UpgradeData, for_room: Room) -> void:

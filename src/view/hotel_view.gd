@@ -41,6 +41,8 @@ func _draw() -> void:
 	for table in sim.restaurant.tables:
 		items.append(_furniture_item({"sprite": "dining_table", "rect": Rect2i(table.cell, Vector2i.ONE)}, 1 if table.dirty else 0))
 	for s in sim.staff:
+		if s.absent:
+			continue
 		items.append({"y": s.pos.y * TILE + 16.0, "draw": _draw_staff.bind(s)})
 	if sim.tools_available():
 		items.append(_furniture_item({"sprite": "toolbox", "rect": Rect2i(28, 11, 1, 1)}, 0))
@@ -59,6 +61,7 @@ func _draw() -> void:
 	_draw_night(sim)
 	for room in sim.rooms:
 		_draw_room_signs(sim, room)
+	_draw_works(sim)
 	_draw_incidents(sim)
 	for g in sim.guests:
 		_draw_guest_bubble(g)
@@ -93,9 +96,9 @@ func _draw_linen(sim: HotelSim) -> void:
 	for i in mini(sim.shelf, 9):
 		@warning_ignore("integer_division")
 		draw_texture(Sprites.texture("icon_linen_clean"), Vector2(23 * TILE + 1 + (i % 3) * 10, 21 - (i / 3) * 9 + 1))
-	for i in mini(sim.dirty_bin, 6):
+	for i in mini(sim.dirty_bin, 4):
 		@warning_ignore("integer_division")
-		draw_texture(Sprites.texture("icon_linen_dirty"), Vector2(27 * TILE - 3 + (i % 2) * 9, 11 * TILE - 3 - (i / 2) * 5))
+		draw_texture(Sprites.texture("icon_linen_dirty"), Vector2(25 * TILE - 1 + (i % 2) * 8, TILE - (i / 2) * 4))
 	if sim.incidents.on_target(IncidentData.Target.WASHER) == null:
 		_draw_machine(sim.washer, Vector2(26 * TILE, 0), Pal.BLUE)
 	if sim.incidents.on_target(IncidentData.Target.DRYER) == null:
@@ -149,7 +152,9 @@ func _draw_machine(machine: Machine, at: Vector2, color: Color) -> void:
 		return
 	if machine.running():
 		var center := at + Vector2(8, 21)
-		var spin := 0.0 if GameState.sim.incidents.power_out() else _time * 6.0
+		var sim := GameState.sim
+		var stopped := sim.incidents.power_out() or sim.works.closing(IncidentData.Target.WASHER if machine == sim.washer else IncidentData.Target.DRYER) != null
+		var spin := 0.0 if stopped else _time * 6.0
 		draw_line(center, center + Vector2.from_angle(spin) * 4.0, Pal.PAPER)
 		_draw_bar(at + Vector2(0, 2), 16, 1.0 - machine.minutes_left / machine.duration, color)
 	else:
@@ -241,15 +246,35 @@ func _draw_lot(lot: int) -> void:
 	_text(r.position + Vector2(25, 38), str(Room.number_for(lot)), Pal.PAPER)
 
 
+## Bâche, outil et avancement sur tout ce qui est en travaux.
+func _draw_works(sim: HotelSim) -> void:
+	for job in sim.works.jobs:
+		if job.room != null or job.kind == Job.Kind.BUILD:
+			var origin := job.room.origin if job.room != null else Room.origin_for(job.lot)
+			var r := Rect2(Vector2(origin * TILE), Vector2(64, 48))
+			if job.room != null:
+				draw_rect(r, Color(Pal.NIGHT, 0.55))
+				draw_rect(r.grow(-1.0), Pal.GOLD, false, 1.0)
+				_draw_pop(r.position + Vector2(32, 26), "icon_wrench")
+			_draw_bar(r.position + Vector2(12, 40), 40, job.progress(), Pal.GOLD)
+		elif job.kind == Job.Kind.UPGRADE:
+			for target: int in job.upgrade.closes:
+				var at := Vector2(24 * TILE, 11 * TILE - 10)
+				if target != IncidentData.Target.STOVE:
+					at = Vector2((26 if target == IncidentData.Target.WASHER else 28) * TILE, 18)
+				_draw_pop(at + Vector2(8, 14), "icon_wrench")
+				_draw_bar(at + Vector2(0, 14), 16, job.progress(), Pal.GOLD)
+
+
 func _draw_room_floor(room: Room) -> void:
 	var r := Rect2(Vector2(room.origin * TILE), Vector2(64, 48))
 	if room.soundproof():
 		for x: float in [0.0, 61.0]:
 			draw_rect(Rect2(r.position + Vector2(x, 0), Vector2(3, 48)), Pal.PAPER_DARK)
-	if room.blocked():
+	if room.incident != null and room.incident.data.blocks_room:
 		draw_rect(Rect2(r.position + Vector2(14, 20), Vector2(36, 22)), Pal.BLUE)
 		draw_rect(Rect2(r.position + Vector2(18, 23), Vector2(14, 2)), Pal.PAPER)
-	elif room.incident != null:
+	elif room.incident != null and not room.incident.data.noise:
 		draw_rect(r, Color(Pal.NIGHT, 0.6))
 	if selected_guest != null:
 		var color := fit_color(selected_guest, room)
@@ -293,7 +318,7 @@ func _draw_room_signs(sim: HotelSim, room: Room) -> void:
 	_text(plate + Vector2(8, 8), str(room.number), Pal.PAPER)
 
 	var center := Vector2(room.origin * TILE) + Vector2(32, 26)
-	if room.worker == null and room.can_be_cleaned():
+	if room.worker == null and room.can_be_cleaned() and not room.closed:
 		_draw_pop(center, "icon_broom")
 		if sim.staff.any(func(s: Staff) -> bool: return s.has_order(Staff.Task.CLEAN, room)):
 			_draw_pop(center + Vector2(15, 0), "icon_clock")
@@ -307,11 +332,17 @@ func _draw_room_signs(sim: HotelSim, room: Room) -> void:
 # --- Petits éléments --------------------------------------------------------------
 
 func _draw_night(sim: HotelSim) -> void:
-	var dark := clampf((sim.minute - 19.0 * 60.0) / 150.0, 0.0, 1.0)
+	# Tombe dès 19 h, se lève à partir de 5 h.
+	var dark := clampf((sim.minute - 19.0 * 60.0) / 150.0, 0.0, 1.0) * clampf((31.5 * 60.0 - sim.minute) / 150.0, 0.0, 1.0)
 	if sim.incidents.power_out():
 		dark = maxf(dark, 0.9)
 	if dark > 0.0:
-		draw_rect(Rect2(Vector2.ZERO, Vector2(HotelMap.SIZE * TILE)), Color(Pal.NIGHT, 0.42 * dark))
+		draw_rect(Rect2(Vector2.ZERO, Vector2(HotelMap.SIZE * TILE)), Color(Pal.NIGHT, (0.55 if sim.night else 0.42) * dark))
+	if sim.night:
+		for g in sim.guests:
+			if g.state == Guest.State.IN_ROOM and g.meal == Guest.Meal.NONE and g.room.incident == null:
+				var rise := fmod(_time * 4.0 + g.room.index * 3.0, 8.0)
+				_text((g.pos * TILE + Vector2(12, -8.0 - rise)).round(), "z", Pal.PAPER)
 
 
 func _draw_bar(at: Vector2, width: int, value: float, color: Color) -> void:
@@ -352,7 +383,7 @@ func pick(point: Vector2) -> Variant:
 		if incident.data.target == IncidentData.Target.LOBBY and _person_rect(incident).grow(3.0).has_point(point):
 			return incident
 	for s in sim.staff:
-		if _person_rect(s).has_point(point):
+		if not s.absent and _person_rect(s).has_point(point):
 			return s
 	var cell := Vector2i((point / TILE).floor())
 	for table in sim.restaurant.tables:
@@ -367,6 +398,15 @@ func pick(point: Vector2) -> Variant:
 	if HotelMap.tile(cell) == "S":
 		return &"stairs"
 	return &"lot" if HotelMap.floor_of(cell) == 1 and HotelMap.tile(cell) == "," else null
+
+
+## Emplacement de chambre sous un point, ou -1.
+func lot_at(point: Vector2) -> int:
+	var cell := Vector2i((point / TILE).floor())
+	for lot in Room.LOTS:
+		if Rect2i(Room.origin_for(lot), Vector2i(4, 3)).has_point(cell):
+			return lot
+	return -1
 
 
 func _person_rect(w: Walker) -> Rect2:

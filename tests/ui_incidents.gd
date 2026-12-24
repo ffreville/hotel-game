@@ -18,6 +18,8 @@ func _ready() -> void:
 	await _frames(3)
 	sim = GameState.sim
 	lou = sim.housekeeper()
+	# Sans poste, Lou peut réparer.
+	sim.set_post(lou, Staff.Post.NONE)
 	sim.message.connect(func(text: String, _important: bool) -> void: said = text)
 	sim.incidents.planned.clear()
 	await _press(main.overlay)
@@ -45,6 +47,13 @@ func _start(id: String, room: Room = null) -> Incident:
 	return incident
 
 
+## Clique, puis choisit l'action du menu. Une action grisée dit pourquoi.
+func _do(pos: Vector2, id: String = "") -> void:
+	var reason := await _act(main, pos, id)
+	if reason != "":
+		said = reason
+
+
 func _finish(limit: float = 150.0) -> void:
 	while not lou.queue.is_empty() and limit > 0.0:
 		sim.tick(1.0)
@@ -59,7 +68,7 @@ func _leak() -> void:
 	var leak := await _start("leak", room)
 	_check(said.contains("101"), "le joueur est prévenu : « %s »" % said)
 	await _shot("p1_fuite")
-	await _click(_room_point(room))
+	await _do(_room_point(room))
 	await _finish()
 	_check(sim.incidents.active.has(leak), "sans outils : « %s »" % said)
 	await _click(_room_point(room), MOUSE_BUTTON_RIGHT)
@@ -70,8 +79,8 @@ func _leak() -> void:
 	_check(g.room == room, "pas dans une chambre occupée")
 	await _click(_room_point(sim.rooms[3]))
 	_check(g.room == sim.rooms[3] and main.selected_guest == null, "relogé dans la 104")
-	await _click(TOOLS)
-	await _click(_room_point(room))
+	await _do(TOOLS)
+	await _do(_room_point(room))
 	await _finish()
 	_check(room.incident == null and lou.has_tools, "Lou prend les outils et répare")
 	_check(room.state == Room.State.DIRTY, "la 101 est à refaire")
@@ -83,7 +92,7 @@ func _bulb() -> void:
 	var room := sim.rooms[1]
 	await _start("bulb", room)
 	await _shot("p3_lumiere")
-	await _click(_room_point(room))
+	await _do(_room_point(room))
 	await _finish()
 	_check(room.incident == null and room.state == Room.State.OCCUPIED, "réparée sans déranger la réservation")
 
@@ -91,24 +100,24 @@ func _bulb() -> void:
 func _washer() -> void:
 	print("Lave-linge en panne")
 	await _start("washer")
-	await _click(WASHER)
+	await _do(WASHER)
 	_check(lou.queue[0]["task"] == Staff.Task.REPAIR, "clic sur la machine : réparer, pas laver")
 	await _shot("p4_lave_linge")
 	await _finish()
 	_check(sim.incidents.active.is_empty(), "réparé")
 	await _start("stove")
-	await _click(STOVE)
+	await _do(STOVE)
 	await _finish()
 	_check(sim.incidents.active.is_empty(), "le fourneau aussi")
 
 
 func _blackout() -> void:
 	print("Coupure de courant")
-	await _click(FUSE)
+	await _do(FUSE)
 	_check(lou.queue.is_empty(), "sans coupure, rien à faire au tableau")
 	await _start("blackout")
 	await _shot("p5_coupure")
-	await _click(FUSE)
+	await _do(FUSE)
 	await _finish()
 	_check(not sim.incidents.power_out(), "courant rétabli")
 
@@ -119,7 +128,7 @@ func _mouse() -> void:
 	sim.tick(20.0)
 	await _frames(2)
 	await _shot("p6_souris")
-	await _click(mouse.pos * 16.0 + Vector2(8, Hud.TOP + 8))
+	await _do(mouse.pos * 16.0 + Vector2(8, Hud.TOP + 8))
 	_check(lou.has_order(Staff.Task.REPAIR, mouse), "clic sur la souris : on la poursuit")
 	await _finish()
 	_check(not sim.incidents.active.has(mouse), "attrapée")
@@ -127,7 +136,7 @@ func _mouse() -> void:
 
 func _return_tools() -> void:
 	print("Reposer les outils")
-	await _click(TOOLS)
+	await _do(TOOLS)
 	await _finish()
 	_check(not lou.has_tools and sim.tools_available(), "la caisse est de retour")
 
@@ -145,7 +154,8 @@ func _all_at_once() -> void:
 		sim.today["reviews"].append({"title": "CRITIQUE", "stars": 2, "notes": ["repas jamais servi", "fuite dans la chambre"]})
 	_check(sim.incidents.active.size() == 6, "six problèmes en cours")
 	await _shot("p7_tout")
-	sim.tick(sim.DAY_END - sim.minute)
+	while not sim.day_over:
+		sim.tick(30.0)
 	await _frames(2)
 	_check(sim.day_over and main.overlay.visible, "le bilan s'affiche quand même")
 	await _shot("p8_bilan")

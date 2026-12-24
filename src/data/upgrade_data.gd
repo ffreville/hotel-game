@@ -1,6 +1,6 @@
 class_name UpgradeData
 extends Resource
-## Une amélioration vendue à la boutique du soir. Les effets s'additionnent ;
+## Une amélioration vendue à la boutique. Les effets s'additionnent ;
 ## une valeur à zéro ne change rien.
 
 @export var id: StringName
@@ -8,6 +8,8 @@ extends Resource
 @export var description: String = ""
 @export var icon: String = "icon_star"
 @export var price: int = 100
+## Heures de travaux ou de livraison. La chambre est fermée pendant ce temps.
+@export var hours: float = 4.0
 ## Vrai : s'achète chambre par chambre. Faux : pour tout l'hôtel.
 @export var per_room: bool = false
 ## Nombre d'achats possibles (par chambre si per_room).
@@ -28,3 +30,5 @@ extends Resource
 @export var plates: int = 0
 ## Multiplie la durée des cycles de lavage et de séchage.
 @export var machine_time: float = 1.0
+## Appareils arrêtés pendant la pose (IncidentData.Target).
+@export var closes: Array[int] = []

@@ -18,9 +18,22 @@ enum Task {
 	TOOLS,  ## Prendre ou reposer la caisse à outils.
 	REPAIR,  ## Régler une panne ou un imprévu.
 	BREAK,  ## Souffler à la machine à café.
+	TRASH,  ## Jeter les assiettes portées.
 }
 enum Skill { DESK, CLEAN, KITCHEN, REPAIR }
 
+## Poste occupé. Sans poste, on peut tout faire, mais sans le bonus de vitesse.
+## Même ordre que Skill, après NONE.
+enum Post { NONE, DESK, CLEAN, KITCHEN, REPAIR }
+
+const POST_NAMES: Array[String] = ["Sans poste", "Accueil", "Ménage", "Cuisine", "Entretien"]
+## Poste demandé par chaque ordre. Les autres sont ouverts à tout le monde.
+const TASK_POSTS: Dictionary = {
+	Task.DESK: Post.DESK, Task.SERVE: Post.DESK,
+	Task.TAKE: Post.CLEAN, Task.CLEAN: Post.CLEAN, Task.WASHER: Post.CLEAN, Task.DRYER: Post.CLEAN,
+	Task.COOK: Post.KITCHEN, Task.PLATES: Post.KITCHEN, Task.FEED: Post.KITCHEN, Task.CLEAR: Post.KITCHEN,
+	Task.TOOLS: Post.REPAIR, Task.REPAIR: Post.REPAIR,
+}
 const SKILL_NAMES: Array[String] = ["Accueil", "Ménage", "Cuisine", "Réparer"]
 ## Compétence utilisée par chaque travail sur place.
 const TASK_SKILLS: Dictionary = {
@@ -45,14 +58,16 @@ var has_tools: bool = false
 var work_left: float = 0.0
 var work_total: float = 0.0
 var status: String = ""
-## Forme, de 0 à 100. Seuls une pause et la nuit en rendent.
+## Forme, de 0 à 100. Seuls une pause et le repos de la nuit en rendent.
 var energy: float = ENERGY_MAX
 var character: TraitData = TraitData.new()
 ## Niveau de formation, par Skill.
 var skills: Array[int] = [0, 0, 0, 0]
 ## Salaire par jour d'une personne embauchée en cours de partie, sinon 0.
 var wage: int = 0
-var trained_tonight: bool = false
+## Parti en formation : ni visible, ni disponible.
+var absent: bool = false
+var post: Post = Post.NONE
 
 
 func _init(p_id: StringName, p_name: String, p_home: Vector2i) -> void:
@@ -68,6 +83,7 @@ static func from_data(data: StaffData, p_home: Vector2i) -> Staff:
 		s.character = data.character
 	s.skills = data.skills.duplicate()
 	s.wage = data.wage
+	s.post = data.post
 	return s
 
 
@@ -89,7 +105,20 @@ func duration(minutes: float, task: Task, rules: HotelRules) -> float:
 	if not TASK_SKILLS.has(task):
 		return minutes
 	var skill: Skill = TASK_SKILLS[task]
-	return minutes * character.work_time(skill) * pow(rules.training_time, skills[skill]) / speed(rules)
+	var bonus := rules.post_time if post == skill + 1 else 1.0
+	return minutes * bonus * character.work_time(skill) * pow(rules.training_time, skills[skill]) / speed(rules)
+
+
+## Vrai si son poste lui permet cet ordre.
+func allowed(task: Task, target: RefCounted = null) -> bool:
+	if post == Post.NONE or not TASK_POSTS.has(task):
+		return true
+	# Chacun peut reposer les outils qu'il porte, et régler ce qui n'en demande pas.
+	if task == Task.TOOLS and has_tools:
+		return true
+	if task == Task.REPAIR and target != null and not (target as Incident).data.needs_tools:
+		return true
+	return TASK_POSTS[task] == post
 
 
 func at(cell: Vector2i) -> bool:

@@ -7,9 +7,9 @@ extends Resource
 @export var week_days: int = 7
 @export var start_money: int = 300
 @export var start_reputation: float = 3.0
-## Salaires et charges, payés chaque soir.
+## Salaires et charges, payés chaque matin au bilan.
 @export var daily_costs: int = 180
-## Charges en plus, chaque soir, par chambre construite.
+## Charges en plus, chaque jour, par chambre construite.
 @export var room_upkeep: int = 10
 
 @export_group("Étoiles")
@@ -41,9 +41,15 @@ extends Resource
 ## Vitesse d'un employé à bout de forces.
 @export_range(0.1, 1.0) var exhausted_speed: float = 0.4
 @export var break_minutes: float = 20.0
-## Énergie rendue par une pause complète, puis par une nuit.
+## Énergie rendue par une pause complète, puis par une nuit de repos entière.
 @export var break_energy: float = 45.0
 @export var night_energy: float = 65.0
+
+@export_group("Postes")
+## Places par poste : sans poste (illimité), accueil, ménage, cuisine, entretien.
+@export var post_places: Array[int] = [99, 1, 2, 1, 1]
+## Durée du travail quand on fait celui de son poste.
+@export_range(0.1, 1.0) var post_time: float = 0.75
 
 @export_group("Équipe")
 @export var team_max: int = 4
@@ -51,8 +57,16 @@ extends Resource
 @export var training_max: int = 2
 ## Durée du travail multipliée par ceci à chaque niveau.
 @export_range(0.1, 1.0) var training_time: float = 0.8
-## Énergie dépensée par une soirée de formation.
+## Énergie dépensée par une formation, et durée de l'absence.
 @export var training_energy: float = 15.0
+@export var training_hours: float = 4.0
+## Délai avant l'arrivée d'une personne débutante, puis déjà formée.
+@export var hire_hours: float = 24.0
+@export var hire_hours_skilled: float = 48.0
+
+@export_group("Travaux")
+## Chantiers en même temps. Livraisons, formations et embauches ne comptent pas.
+@export var sites_max: int = 2
 
 @export_group("Linge")
 ## Parures en réserve, en plus de celles qui sont sur les lits.
@@ -96,6 +110,8 @@ extends Resource
 @export var refresh_penalty: float = 12.0
 
 @export_group("Imprévus")
+## Chance d'un événement de nuit, en plus des voisins bruyants.
+@export_range(0.0, 1.0) var night_chance: float = 0.5
 @export_range(0.0, 1.0) var critic_chance: float = 0.3
 ## Poids de l'avis d'un critique dans la réputation (0,15 pour les autres).
 @export_range(0.0, 1.0) var critic_weight: float = 0.4

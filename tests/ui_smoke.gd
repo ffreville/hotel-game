@@ -27,7 +27,7 @@ func _ready() -> void:
 	await _key(KEY_TAB)
 	_check(main.selected_staff == sim.cook(), "Tab passe de Lou à Noé")
 	await _key(KEY_TAB)
-	await _click(leaving.pos * 16.0 + Vector2(8, Hud.TOP + 6))
+	await _act_guest(main, leaving)
 	_check(sim.receptionist().has_order(Staff.Task.SERVE, leaving), "clic sur un départ : ordre d'encaisser")
 	await _shot("2_depart")
 	await _key(KEY_TAB)
@@ -35,19 +35,22 @@ func _ready() -> void:
 		sim.tick(1.0)
 	await _frames(2)
 	_check(room.state == Room.State.DIRTY, "la 101 est à faire après le départ")
-	await _click(Vector2(23.5 * 16, Hud.TOP + 12))
+	await _act(main, Vector2(23.5 * 16, Hud.TOP + 12))
 	_check(sim.housekeeper().has_order(Staff.Task.TAKE), "clic sur l'étagère : prendre des draps")
-	await _click(_room_point(room))
+	await _act(main, _room_point(room))
 	_check(sim.housekeeper().has_order(Staff.Task.CLEAN, room), "clic sur la chambre : ordre de ménage")
-	await _click(Vector2(27.5 * 16, Hud.TOP + 11.5 * 16))
+	await _act(main, Vector2(25.5 * 16, Hud.TOP + 1.7 * 16))
 	_check(sim.housekeeper().has_order(Staff.Task.DROP), "clic sur le bac : déposer le linge")
-	await _click(Vector2(26.5 * 16, Hud.TOP + 20))
+	await _act(main, Vector2(26.5 * 16, Hud.TOP + 20))
 	_check(sim.housekeeper().has_order(Staff.Task.WASHER), "clic sur le lave-linge : ordre de lessive")
 	await _key(KEY_TAB)
 	await _key(KEY_TAB)
 	_check(main.selected_staff == sim.receptionist(), "Tab fait le tour des trois employés")
-	await _click(_room_point(sim.rooms[1]))
-	_check(sim.receptionist().has_order(Staff.Task.CLEAN, sim.rooms[1]), "l'accueil peut aider au ménage")
+	_check(await _act(main, _room_point(sim.rooms[1])) == "poste Ménage", "à l'accueil, Camille ne fait pas le ménage")
+	sim.receptionist().clean_linen = 1
+	sim.set_post(sim.receptionist(), Staff.Post.NONE)
+	await _act(main, _room_point(sim.rooms[1]))
+	_check(sim.receptionist().has_order(Staff.Task.CLEAN, sim.rooms[1]), "sans poste, elle peut aider")
 	sim.tick(32.0)
 	await _shot("2_menage")
 
@@ -55,7 +58,7 @@ func _ready() -> void:
 		sim.tick(1.0)
 	sim.tick(8.0)
 	var g := sim.unassigned_guests()[0]
-	await _click(g.pos * 16.0 + Vector2(8, Hud.TOP + 6))
+	await _act_guest(main, g, "choose")
 	_check(main.selected_guest == g, "clic sur un client : sélection")
 	await _shot("3_attribution")
 	var target: Room = null
@@ -67,13 +70,13 @@ func _ready() -> void:
 
 	if target.state == Room.State.DIRTY:
 		# Souvent une famille : seule la 103 lui va, et elle n'est pas encore faite.
-		await _click_guest(g)
+		await _act_guest(main, g, "serve")
 		_check(not sim.receptionist().has_order(Staff.Task.SERVE, g), "%s : pas de clé pour la %d, encore sale" % [g.type.title, target.number])
 		await _key(KEY_ESCAPE)
 		target.state = Room.State.READY
 	await _shot("4_reserve")
-	await _click(g.pos * 16.0 + Vector2(8, Hud.TOP + 6))
-	_check(sim.receptionist().has_order(Staff.Task.SERVE, g), "second clic sur le client : remettre la clé")
+	await _act_guest(main, g, "serve")
+	_check(sim.receptionist().has_order(Staff.Task.SERVE, g), "menu du client : remettre la clé")
 	sim.tick(60.0)
 	_check(g.state == Guest.State.IN_ROOM, "le client est dans sa chambre")
 	await _shot("4_apres_midi")
@@ -81,19 +84,19 @@ func _ready() -> void:
 		sim.tick(5.0)
 		if sim.minute > 20.8 * 60.0 and sim.minute < 20.9 * 60.0:
 			await _shot("5_soir")
+		if sim.minute > 25.0 * 60.0 and sim.minute < 25.1 * 60.0:
+			await _shot("5_nuit")
 	await _frames(2)
-	_check(overlay.visible, "le bilan s'affiche le soir")
+	_check(overlay.visible, "le bilan s'affiche le matin")
 	await _shot("6_bilan")
 	await _press(overlay)
-	_check(main.shop.visible and sim.day == 1, "la boutique ouvre après le bilan")
-	await _press_named(main.shop, "Done")
+	_check(not main.shop.visible, "la boutique n'interrompt plus la partie")
 	_check(sim.day == 2 and not overlay.visible, "jour suivant")
 	while sim.day < 8:
 		sim.tick(60.0)
 		if sim.day_over:
 			while overlay.visible:
 				await _press(overlay)
-			await _press_named(main.shop, "Done")
 	_check(not overlay.visible and sim.week_number() == 2, "la partie continue après la semaine")
 	await _key(KEY_O)
 	_check(overlay.visible and GameState.paused, "touche O : objectifs, le temps s'arrête")

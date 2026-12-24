@@ -55,7 +55,7 @@ func _checkout() -> void:
 	var reviews: int = sim.totals["reviews"]
 	var money := sim.money
 	var bill := g.bill
-	await _click_guest(g)
+	await _act_guest(main, g, "serve")
 	sim.tick(25.0)
 	_check(g.state == Guest.State.LEAVING or g.state == Guest.State.GONE, "le client est encaissé et s'en va")
 	_check(bill > 0 and sim.money >= money + bill, "sa note de %d € est encaissée" % bill)
@@ -67,7 +67,7 @@ func _checkout() -> void:
 func _reserve_and_key() -> void:
 	print("Réserver, puis remettre la clé")
 	var g := await _arrive(NEWLYWEDS)
-	await _click_guest(g)
+	await _act_guest(main, g, "choose")
 	_check(main.selected_guest == g, "client sélectionné")
 	await _shot("c2_reserver")
 	await _click(_room_point(sim.rooms[3]))
@@ -76,7 +76,7 @@ func _reserve_and_key() -> void:
 	await _click(_room_point(sim.rooms[5]))
 	_check(g.room == sim.rooms[5], "la 106 est réservée")
 	await _shot("c3_cle")
-	await _click_guest(g)
+	await _act_guest(main, g, "serve")
 	sim.tick(40.0)
 	_check(g.state == Guest.State.IN_ROOM and sim.rooms[5].state == Room.State.OCCUPIED, "clé remise, client installé")
 
@@ -84,10 +84,10 @@ func _reserve_and_key() -> void:
 func _dirty_room() -> void:
 	print("Réserver une chambre encore sale")
 	var g := await _arrive(SALESMAN)
-	await _click_guest(g)
+	await _act_guest(main, g, "choose")
 	await _click(_room_point(sim.rooms[0]))
 	_check(g.room == sim.rooms[0], "la 101 sale peut être réservée")
-	await _click_guest(g)
+	_check(await _act_guest(main, g, "serve") == "chambre pas prête", "la clé est grisée dans le menu")
 	_check(sim.receptionist().queue.is_empty(), "pas de clé tant qu'elle est sale")
 	await _shot("c4_chambre_sale")
 	await _key(KEY_ESCAPE)
@@ -96,7 +96,7 @@ func _dirty_room() -> void:
 	while sim.rooms[0].state == Room.State.DIRTY and g.state == Guest.State.LOBBY:
 		sim.tick(1.0)
 	await _frames(2)
-	await _click_guest(g)
+	await _act_guest(main, g, "serve")
 	sim.tick(40.0)
 	_check(g.state == Guest.State.IN_ROOM, "chambre faite, clé remise, client installé")
 
@@ -104,7 +104,7 @@ func _dirty_room() -> void:
 func _change_room() -> void:
 	print("Changer la chambre")
 	var g := await _arrive(TRUCKER)
-	await _click_guest(g)
+	await _act_guest(main, g, "choose")
 	await _click(_room_point(sim.rooms[3]))
 	await _click_guest(g, MOUSE_BUTTON_RIGHT)
 	_check(main.selected_guest == g, "clic droit : le client est resélectionné")
@@ -116,7 +116,7 @@ func _change_room() -> void:
 func _refuse() -> void:
 	print("Refuser un client")
 	var g := await _arrive(FAMILY)
-	await _click_guest(g)
+	await _act_guest(main, g, "choose")
 	await _shot("c6_refuser")
 	var button: Button = main.hud._refuse
 	_check(button.is_visible_in_tree(), "le bouton Refuser est visible")

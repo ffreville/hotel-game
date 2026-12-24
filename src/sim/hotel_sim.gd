@@ -7,9 +7,15 @@ signal message(text: String, important: bool)
 ## Événement à faire entendre (voir SoundBox.SOUNDS).
 signal cue(sound: StringName)
 signal day_ended(report: Dictionary)
+signal night_started
+## Quelque chose réveille l'équipe en pleine nuit.
+signal night_call
 
 const DAY_START: float = 7.0 * 60.0
+## Les clients vont dormir. La nuit se joue jusqu'à NIGHT_END (7 h, compté
+## à la suite : 31 h), puis vient le bilan.
 const DAY_END: float = 22.0 * 60.0
+const NIGHT_END: float = 31.0 * 60.0
 const MAX_STEP: float = 0.5
 ## Reste de cycle que l'employé accepte d'attendre devant une machine.
 const MACHINE_WAIT: float = 20.0
@@ -25,6 +31,8 @@ var guests: Array[Guest] = []
 
 var day: int = 1
 var minute: float = DAY_START
+var night: bool = false
+## Bilan du matin affiché : le temps attend start_next_day().
 var day_over: bool = false
 
 var money: int
@@ -37,6 +45,7 @@ var restaurant: Restaurant = Restaurant.new()
 var incidents: Incidents
 var shop: Shop
 var team: Team
+var works: Works = Works.new()
 var rating: Rating
 ## Un critique de guide fait partie des arrivées du jour. Son avis pèse lourd.
 var critic_today: bool = false
@@ -115,6 +124,8 @@ func assign(guest: Guest, room: Room) -> String:
 		return "Ce client n'attend pas de chambre."
 	if room.guest == guest:
 		return ""
+	if room.closed:
+		return "La %d est en travaux." % room.number
 	if room.guest != null:
 		return "La %d est déjà prise." % room.number
 	if guest.type.party_size > room.type.capacity:
@@ -154,7 +165,7 @@ func relocate(guest: Guest, room: Room) -> String:
 
 
 func can_be_relocated(guest: Guest) -> bool:
-	return guest.state == Guest.State.IN_ROOM and guest.room.incident != null
+	return guest.state == Guest.State.IN_ROOM and guest.room.incident != null and not guest.room.incident.data.noise
 
 
 func refuse(guest: Guest) -> void:
@@ -169,6 +180,21 @@ func refuse(guest: Guest) -> void:
 ## Ajoute un ordre à la file. `target` dépend de la tâche : Room, Guest,
 ## DiningTable, Incident ou rien. Renvoie "" si c'est fait, sinon la raison.
 func order(who: Staff, task: Staff.Task, target: RefCounted = null) -> String:
+	var reason := order_refusal(who, task, target)
+	if reason == "":
+		# Un ordre interrompt le retour au repos.
+		if who.queue.is_empty():
+			who.path = []
+		who.queue.append({"task": task, "target": target})
+	return reason
+
+
+## Pourquoi cet ordre est impossible, ou "".
+func order_refusal(who: Staff, task: Staff.Task, target: RefCounted = null) -> String:
+	if who.absent:
+		return "%s est en formation." % who.name
+	if not who.allowed(task, target):
+		return "Il faut le poste %s, ou aucun poste." % Staff.POST_NAMES[Staff.TASK_POSTS[task]]
 	if who.queue.size() >= Staff.QUEUE_MAX:
 		return "%s a déjà %d ordres." % [who.name, Staff.QUEUE_MAX]
 	var refusal := _refusal(task, target)
@@ -180,7 +206,25 @@ func order(who: Staff, task: Staff.Task, target: RefCounted = null) -> String:
 		for s in staff:
 			if s.has_order(task, target):
 				return "%s s'en occupe déjà." % s.name
-	who.queue.append({"task": task, "target": target})
+	return ""
+
+
+## Personnes à ce poste.
+func at_post(post: Staff.Post) -> Array[Staff]:
+	return staff.filter(func(s: Staff) -> bool: return s.post == post)
+
+
+## Change de poste tout de suite. Les ordres que le nouveau poste interdit
+## sont annulés. Renvoie "" si c'est fait, sinon la raison.
+func set_post(who: Staff, post: Staff.Post) -> String:
+	if who.post == post:
+		return ""
+	if at_post(post).size() >= rules.post_places[post]:
+		return "Plus de place à ce poste."
+	who.post = post
+	for i in range(who.queue.size() - 1, -1, -1):
+		if not who.allowed(who.queue[i]["task"], who.queue[i]["target"]):
+			cancel_order(who, i)
 	return ""
 
 
@@ -189,6 +233,8 @@ func _refusal(task: Staff.Task, target: RefCounted) -> String:
 		Staff.Task.CLEAN:
 			if target == null or not (target as Room).can_be_cleaned():
 				return "Rien à faire dans cette chambre."
+			if (target as Room).closed:
+				return "La %d est en travaux." % (target as Room).number
 			if (target as Room).blocked():
 				return "Il faut d'abord réparer la %d." % (target as Room).number
 		Staff.Task.SERVE:
@@ -251,7 +297,7 @@ func needs_on(level: int) -> int:
 		if room.level() != level:
 			continue
 		var hungry := room.guest != null and room.guest.meal_in_room and Restaurant.can_be_fed(room.guest)
-		if room.incident != null or hungry or (room.can_be_cleaned() and room.worker == null):
+		if room.incident != null or hungry or (room.can_be_cleaned() and room.worker == null and not room.closed):
 			count += 1
 	if level == 0:
 		for g in guests:
@@ -283,7 +329,7 @@ func unassigned_guests() -> Array[Guest]:
 
 
 static func clock(at_minute: float) -> String:
-	var m := int(at_minute)
+	var m := int(at_minute) % (24 * 60)
 	@warning_ignore("integer_division")
 	return "%dh%02d" % [m / 60, m % 60]
 
@@ -300,10 +346,11 @@ func tick(dt: float) -> void:
 func _step(dt: float) -> void:
 	minute += dt
 	incidents.step(self, dt)
-	if incidents.out_of_order(IncidentData.Target.WASHER) == "" and washer.tick(dt):
+	works.step(self, dt)
+	if out_of_order(IncidentData.Target.WASHER) == "" and washer.tick(dt):
 		message.emit("Lavage terminé.", false)
 		cue.emit(&"done")
-	if incidents.out_of_order(IncidentData.Target.DRYER) == "" and dryer.tick(dt):
+	if out_of_order(IncidentData.Target.DRYER) == "" and dryer.tick(dt):
 		message.emit("Séchage terminé.", false)
 		cue.emit(&"done")
 	for s in staff:
@@ -311,13 +358,25 @@ func _step(dt: float) -> void:
 	for g: Guest in guests.duplicate():
 		_step_guest(g, dt)
 	guests = guests.filter(func(g: Guest) -> bool: return g.state != Guest.State.GONE)
-	if minute >= DAY_END:
+	if minute >= NIGHT_END:
 		_end_day()
+	elif minute >= DAY_END and not night:
+		_begin_night()
+
+
+## Raison pour laquelle un appareil ne marche pas, ou "".
+func out_of_order(target: IncidentData.Target) -> String:
+	var job := works.closing(target)
+	if job != null:
+		return "en travaux, encore %s." % job.time_left()
+	return incidents.out_of_order(target)
 
 
 # --- Personnel ------------------------------------------------------------------
 
 func _step_staff(s: Staff, dt: float) -> void:
+	if s.absent:
+		return
 	if s.moving():
 		s.advance(dt * s.speed(rules) / (rules.minutes_per_tile * s.character.walk_time))
 		_tire(s, dt)
@@ -335,6 +394,11 @@ func _step_staff(s: Staff, dt: float) -> void:
 			_finish_work(s)
 		return
 	if s.queue.is_empty():
+		if night:
+			if _go(s, s.home, "va se reposer"):
+				s.status = "se repose"
+				s.energy = minf(Staff.ENERGY_MAX, s.energy + dt * rules.night_energy / (NIGHT_END - DAY_END))
+			return
 		s.status = "à l'accueil" if s.at_desk() else "attend"
 		return
 	match s.queue[0]["task"]:
@@ -368,6 +432,8 @@ func _step_staff(s: Staff, dt: float) -> void:
 			_step_clear(s, s.queue[0]["target"])
 		Staff.Task.BREAK:
 			_step_break(s)
+		Staff.Task.TRASH:
+			_step_trash(s)
 
 
 func _tire(s: Staff, dt: float) -> void:
@@ -479,7 +545,7 @@ func _step_clean(s: Staff, room: Room) -> void:
 	if not room.can_be_cleaned():
 		_end_order(s)
 	elif room.blocked():
-		_fail(s, "il faut d'abord réparer la %d." % room.number)
+		_fail(s, "la %d est en travaux." % room.number if room.closed else "il faut d'abord réparer la %d." % room.number)
 	elif s.clean_linen == 0:
 		_fail(s, "il me faut des draps, clique l'étagère.")
 	elif s.dirty_linen >= rules.carry_dirty:
@@ -525,7 +591,7 @@ func _step_dryer(s: Staff) -> void:
 
 ## Abandonne l'ordre si l'appareil ne marche pas.
 func _broken(s: Staff, target: IncidentData.Target) -> bool:
-	var reason := incidents.out_of_order(target)
+	var reason := out_of_order(target)
 	if reason != "":
 		_fail(s, reason)
 	return reason != ""
@@ -580,6 +646,17 @@ func _step_plates(s: Staff) -> void:
 		var taken := mini(rules.carry_plates - s.plates, restaurant.plates)
 		s.plates += taken
 		restaurant.plates -= taken
+		_end_order(s)
+
+
+## Ce qui est jeté disparaît pour de bon.
+func _step_trash(s: Staff) -> void:
+	if s.plates == 0:
+		_fail(s, "rien à jeter.")
+	elif _go(s, HotelMap.TRASH_SPOT, "va à la poubelle"):
+		message.emit("%s a jeté %d assiette(s)." % [s.name, s.plates], false)
+		cue.emit(&"clean")
+		s.plates = 0
 		_end_order(s)
 
 
@@ -704,7 +781,7 @@ func _step_guest(g: Guest, dt: float) -> void:
 		Guest.State.AT_TABLE:
 			restaurant.step(self, g, dt)
 		Guest.State.IN_ROOM:
-			if restaurant.step(self, g, dt):
+			if restaurant.step(self, g, dt) or night:
 				return
 			if g.checkout_minute >= 0.0 and minute >= g.checkout_minute:
 				_start_checkout(g)
@@ -846,7 +923,8 @@ func _settle(g: Guest, room: Room) -> void:
 func _plan_day() -> void:
 	var free: Array[Room] = []
 	for room in rooms:
-		if room.guest == null:
+		# Une chambre en travaux compte si elle rouvre avant l'après-midi.
+		if room.guest == null and (not room.closed or works.on_room(room).left < 8.0 * 60.0):
 			free.append(room)
 	for g in guests:
 		restaurant.plan_breakfast(self, g)
@@ -907,13 +985,54 @@ func _pick_type(free: Array[Room]) -> GuestTypeData:
 	return picked
 
 
-func _end_day() -> void:
-	day_over = true
-	serving = null
+## 22 h : le hall et le restaurant ferment, tout le monde va dormir. L'équipe
+## finit ses ordres, puis se repose.
+func _begin_night() -> void:
+	night = true
 	restaurant.close(self)
+	_send_to_bed()
+	for g in guests:
+		g.calmed = false
+	incidents.plan_night(self)
+	cue.emit(&"evening")
+	night_started.emit()
+
+
+func _send_to_bed() -> void:
+	serving = null
 	for g: Guest in guests.duplicate():
 		_put_to_bed(g)
 	guests = guests.filter(func(g: Guest) -> bool: return g.state == Guest.State.IN_ROOM)
+	# Plus personne à servir : ces ordres n'ont plus d'objet.
+	for s in staff:
+		for i in range(s.queue.size() - 1, -1, -1):
+			if s.queue[i]["task"] in [Staff.Task.SERVE, Staff.Task.FEED, Staff.Task.CLEAR]:
+				cancel_order(s, i)
+
+
+## Saute ce qui reste de la nuit, sans événement : l'équipe range et dort.
+func _sleep_through() -> void:
+	incidents.planned.clear()
+	for s in staff:
+		if not s.absent:
+			drop_everything(s)
+			s.teleport(s.home)
+			s.energy = minf(Staff.ENERGY_MAX, s.energy + rules.night_energy)
+	if out_of_order(IncidentData.Target.WASHER) == "":
+		washer.minutes_left = 0.0
+	if out_of_order(IncidentData.Target.DRYER) == "":
+		dryer.minutes_left = 0.0
+	works.step(self, NIGHT_END - DAY_END)
+	minute = NIGHT_END
+
+
+## 7 h : nuits à payer, charges, étoiles et bilan.
+func _end_day() -> void:
+	if not night:
+		_begin_night()
+		_sleep_through()
+	day_over = true
+	_send_to_bed()
 	for room in rooms:
 		room.bad_night = false
 	for g in guests:
@@ -924,30 +1043,82 @@ func _end_day() -> void:
 			g.note("voisins bruyants")
 			today["noise"] += 1
 			g.room.bad_night = true
+	for s in staff:
+		for i in range(s.queue.size() - 1, -1, -1):
+			var incident := s.queue[i]["target"] as Incident
+			if incident != null and incident.data.noise:
+				cancel_order(s, i)
 	incidents.night(self)
 	today["costs"] = daily_costs()
 	money -= today["costs"]
 	_close_week()
 	today["promoted"] = rating.close_day(self)
-	for s in staff:
-		s.queue.clear()
-		s.work_left = 0.0
-		dirty_bin += s.dirty_linen
-		shelf += s.clean_linen
-		s.dirty_linen = 0
-		s.clean_linen = 0
-		s.plates = 0
-		s.has_tools = false
-		s.teleport(s.home)
-		s.status = ""
-		s.energy = minf(Staff.ENERGY_MAX, s.energy + rules.night_energy)
-		s.trained_tonight = false
-	for room in rooms:
-		room.worker = null
-		room.progress = 0.0
 	team.new_offers(self)
-	cue.emit(&"evening")
 	day_ended.emit(report())
+
+
+## Annule les ordres et range ce que la personne porte.
+func drop_everything(s: Staff) -> void:
+	while not s.queue.is_empty():
+		cancel_order(s, 0)
+	s.path = []
+	dirty_bin += s.dirty_linen
+	shelf += s.clean_linen
+	s.dirty_linen = 0
+	s.clean_linen = 0
+	s.plates = 0
+	s.has_tools = false
+	s.status = ""
+
+
+## Un meuble a pu apparaître : personne ne reste coincé dedans.
+func step_aside() -> void:
+	for s in staff:
+		if map.blocked(Vector2i(s.pos.round())):
+			s.teleport(s.home)
+			s.work_left = 0.0
+		elif s.path.any(map.blocked):
+			# Son ordre recalculera le chemin.
+			s.path = []
+
+
+# --- Événements de nuit -----------------------------------------------------------
+
+## Un voyageur sonne, s'il reste une chambre prête pour lui.
+func late_arrival() -> void:
+	var free := rooms.filter(func(r: Room) -> bool: return r.guest == null and r.state == Room.State.READY and not r.blocked())
+	free.sort_custom(func(a: Room, b: Room) -> bool: return a.type.capacity < b.type.capacity)
+	var type := _pick_type(free)
+	if type == null:
+		return
+	var g := Guest.new(type)
+	_expect_more(g)
+	g.nights = 1
+	g.nights_left = 1
+	g.arrival_minute = minute
+	# Fatigué par la route : il ne fera pas de bruit.
+	g.calmed = true
+	g.teleport(HotelMap.ENTRANCE)
+	guests.append(g)
+	_join_lobby(g)
+	message.emit("%s : arrivée en pleine nuit !" % type.title, true)
+	cue.emit(&"arrival")
+	night_call.emit()
+
+
+## Un client réveillé demande un repas dans sa chambre.
+func night_hunger() -> void:
+	var awake := guests.filter(func(g: Guest) -> bool: return g.state == Guest.State.IN_ROOM and g.meal == Guest.Meal.NONE)
+	if awake.is_empty():
+		return
+	var g: Guest = awake[incidents.rng.randi_range(0, awake.size() - 1)]
+	g.meal = Guest.Meal.WAITING
+	g.meal_is_dinner = true
+	g.meal_in_room = true
+	g.meal_waited = 0.0
+	message.emit("%d : une petite faim, room service !" % g.room.number, true)
+	cue.emit(&"bell")
+	night_call.emit()
 
 
 ## Salaires, chambres construites et train de vie d'un hôtel étoilé.
@@ -1013,7 +1184,13 @@ func _put_to_bed(g: Guest) -> void:
 
 func _noisy_neighbour(room: Room) -> bool:
 	return rooms.any(func(r: Room) -> bool:
-		return r.guest != null and r.guest.type.noisy and room.hears(r))
+		return r.guest != null and r.guest.type.noisy and not r.guest.calmed and room.hears(r))
+
+
+## Vrai si le client de cette chambre empêche un voisin de dormir.
+func disturbs(room: Room) -> bool:
+	return room.guest != null and room.guest.type.noisy and rooms.any(func(r: Room) -> bool:
+		return r.guest != null and r.guest.type.light_sleeper and r.hears(room))
 
 
 func report() -> Dictionary:
@@ -1035,12 +1212,8 @@ func start_next_day() -> void:
 		week = _empty_week()
 	day += 1
 	minute = DAY_START
+	night = false
 	day_over = false
-	# Les machines en état ont eu toute la nuit pour finir.
-	if incidents.out_of_order(IncidentData.Target.WASHER) == "":
-		washer.minutes_left = 0.0
-	if incidents.out_of_order(IncidentData.Target.DRYER) == "":
-		dryer.minutes_left = 0.0
 	_reset_today()
 	_plan_day()
 

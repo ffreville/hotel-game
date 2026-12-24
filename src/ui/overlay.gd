@@ -67,16 +67,18 @@ func _ask_restart(button: Button) -> void:
 
 func show_intro() -> void:
 	_open("Complet ce soir")
-	_line("Mène ton hôtel jusqu'à cinq étoiles. Rien ne se fait sans toi : choisis un employé (Tab), puis clique.")
-	_line("ARRIVÉE : clique le client, puis une chambre. Quand son numéro est doré, reclique le client pour lui remettre la clé.")
-	_line("DÉPART : clique le client à la pièce d'or pour l'encaisser.")
-	_line("MÉNAGE : clique l'étagère pour prendre des draps, la chambre à faire, puis le bac pour déposer le linge sale.")
-	_line("LINGE : clique le lave-linge pour laver, encore pour passer au sèche-linge, puis le sèche-linge pour ranger.")
-	_line("REPAS : clique le fourneau, puis le passe pour prendre les assiettes, puis le client à table ou sa chambre s'il a sonné. Clique une table sale pour la débarrasser.")
-	_line("PANNES : clique la caisse à outils, puis le problème. Clic droit sur une chambre en panne : reloger son client.")
-	_line("FATIGUE : la barre sous un employé montre sa forme. Clique la machine à café pour une pause.")
-	_line("Les ordres s'ajoutent à la file. Clique un ordre pour l'annuler.")
-	_line("Espace : pause. 1, 2, 3 : vitesse. E : étage. O : objectifs. M : son. Clic droit sur un client : changer sa chambre.", Pal.PAPER_DARK)
+	_line("Mène ton hôtel jusqu'à cinq étoiles. Choisis un employé (Tab), clique un endroit, puis une action dans le menu.")
+	_line("POSTES : clique l'icône sur la carte d'un employé. À son poste il va plus vite ; sans poste il fait tout.")
+	_line("ARRIVÉE : choisis la chambre du client. Quand son numéro est doré, remets-lui la clé.")
+	_line("DÉPART : encaisse le client à la pièce d'or.")
+	_line("MÉNAGE : prends des draps à l'étagère, fais la chambre, puis dépose le linge sale au bac, juste à côté.")
+	_line("LINGE : lave, passe au sèche-linge, puis range les draps secs.")
+	_line("REPAS : cuisine, prends les assiettes sur le passe, sers à table ou en chambre, puis débarrasse.")
+	_line("PANNES : prends la caisse à outils, puis clique le problème.")
+	_line("FATIGUE : surveille la barre de chacun, le café la remonte.")
+	_line("BOUTIQUE : ouverte tout le temps, mais travaux et embauches prennent des heures.")
+	_line("NUIT : le bouton ×20 l'accélère. Elle ralentit seule en cas de problème.")
+	_line("Espace : pause. 1, 2, 3 : vitesse. E : étage. B : boutique. O : objectifs. M : son.", Pal.PAPER_DARK)
 	_confirm("Ouvrir l'hôtel")
 
 
@@ -148,6 +150,6 @@ func show_goals(sim: HotelSim) -> void:
 func show_resume(sim: HotelSim) -> void:
 	_open("Complet ce soir")
 	_box.add_child(GoalList.stars_row(sim.rating.stars))
-	_line("Ta partie t'attend : jour %d, %s." % [sim.day, "le soir, à la boutique" if sim.day_over else HotelSim.clock(sim.minute)])
+	_line("Ta partie t'attend : jour %d, %s." % [sim.day, "au petit matin" if sim.day_over else HotelSim.clock(sim.minute)])
 	_line("En caisse : %d €    Réputation : %.1f sur 5" % [sim.money, sim.reputation])
 	_confirm("Continuer", true)

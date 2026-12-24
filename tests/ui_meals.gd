@@ -41,6 +41,13 @@ func _ready() -> void:
 	get_tree().quit(1 if _failures > 0 else 0)
 
 
+## Clique, puis choisit l'action du menu. Une action grisée dit pourquoi.
+func _do(pos: Vector2, id: String = "") -> void:
+	var reason := await _act(main, pos, id)
+	if reason != "":
+		said = reason
+
+
 func _finish(limit: float = 120.0) -> void:
 	while not noe.queue.is_empty() and limit > 0.0:
 		sim.tick(1.0)
@@ -50,19 +57,19 @@ func _finish(limit: float = 120.0) -> void:
 
 func _cook_and_take() -> void:
 	print("Cuisiner et prendre les assiettes")
-	await _click(PASS)
+	await _do(PASS)
 	await _finish()
 	_check(noe.plates == 0, "rien de prêt : « %s »" % said)
-	await _click(STOVE)
+	await _do(STOVE)
 	sim.tick(8.0)
 	await _shot("r1_cuisine")
 	await _finish()
 	_check(sim.restaurant.plates == 2, "deux assiettes sur le passe")
-	await _click(STOVE)
+	await _do(STOVE)
 	await _finish()
 	_check(sim.restaurant.plates == 4, "puis quatre")
 	await _shot("r2_passe")
-	await _click(PASS)
+	await _do(PASS)
 	await _finish()
 	_check(noe.plates == 2 and sim.restaurant.plates == 2, "Noé en prend deux")
 
@@ -73,11 +80,11 @@ func _serve_table() -> void:
 	_check(g.state == Guest.State.AT_TABLE, "le client est à table")
 	var bill := g.bill
 	await _shot("r3_a_table")
-	await _click_guest(g)
+	await _do(_guest_point(g))
 	_check(noe.has_order(Staff.Task.FEED, g), "clic sur le client : ordre de servir")
 	await _finish()
 	_check(g.meal == Guest.Meal.EATING and g.bill > bill, "il mange, +%d € sur sa note" % (g.bill - bill))
-	await _click_guest(g)
+	await _do(_guest_point(g))
 	_check(noe.queue.is_empty(), "on ne sert pas deux fois")
 
 
@@ -87,7 +94,7 @@ func _room_service() -> void:
 	_check(g.state == Guest.State.IN_ROOM and g.meal == Guest.Meal.WAITING, "le client a sonné depuis la %d" % g.room.number)
 	# Les deux fournées ont pris presque toute sa patience : on la lui rend.
 	g.meal_waited = 0.0
-	await _click(_room_point(g.room))
+	await _do(_room_point(g.room))
 	_check(noe.has_order(Staff.Task.FEED, g), "clic sur la chambre : room service")
 	await _finish()
 	_check(g.meal == Guest.Meal.EATING and noe.plates == 0, "servi en chambre")
@@ -101,7 +108,7 @@ func _clear() -> void:
 		sim.tick(1.0)
 	await _frames(2)
 	await _shot("r5_debarrasser")
-	await _click(Vector2(table.cell * 16) + Vector2(8, 10 + Hud.TOP))
+	await _do(Vector2(table.cell * 16) + Vector2(8, 10 + Hud.TOP))
 	_check(noe.has_order(Staff.Task.CLEAR, table), "clic sur la table : débarrasser")
 	await _finish()
 	_check(table.available(), "la table est libre")

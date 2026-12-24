@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
 logs="$(mktemp -d)"
 trap 'rm -rf "$logs"' EXIT
-screens="ui_smoke ui_clients ui_cleaning ui_meals ui_incidents ui_shop ui_floor ui_sound ui_staff ui_stars"
+screens="ui_smoke ui_clients ui_cleaning ui_meals ui_incidents ui_shop ui_floor ui_sound ui_staff ui_stars ui_posts"
 
 "$GODOT" --headless --path . --import >/dev/null 2>&1
 
@@ -19,10 +19,15 @@ for screen in $screens; do
 	pids+=($!)
 done
 
+# Un test bloqué dans une boucle ne s'arrête pas seul.
+( sleep 90; kill "${pids[@]}" 2>/dev/null ) >/dev/null 2>&1 &
+guard=$!
+
 status=0
 for pid in "${pids[@]}"; do
 	wait "$pid" || status=1
 done
+kill "$guard" 2>/dev/null
 cat "$logs"/*
 for screen in $screens; do
 	# Sans cette ligne, le test s'est interrompu avant la fin.

@@ -9,12 +9,13 @@ var _world: Node2D
 var hud: Hud
 var overlay: Overlay
 var shop: ShopPanel
+var menu: ActionMenu
 var selected_staff: Staff
 var selected_guest: Guest
 var _hovered: Variant = null
-## Écrans du soir encore à montrer, entre le bilan et la boutique.
+## Écrans du matin encore à montrer après le bilan.
 var _screens: Array[Callable] = []
-## La partie était en pause avant l'écran des objectifs.
+## La partie était en pause avant l'écran des objectifs ou la boutique.
 var _was_paused: bool = false
 
 
@@ -30,17 +31,24 @@ func _ready() -> void:
 	_world.add_child(view)
 	hud = Hud.new()
 	add_child(hud)
-	hud.staff_picked.connect(func(who: Staff) -> void: selected_staff = who)
+	hud.staff_picked.connect(_pick_staff)
+	hud.post_pressed.connect(func(who: Staff) -> void:
+		selected_staff = who
+		_show_posts(who))
 	hud.refuse_pressed.connect(_refuse_selected)
 	hud.level_pressed.connect(switch_level)
 	hud.sound_pressed.connect(sounds.toggle)
 	hud.goals_pressed.connect(_show_goals)
+	hud.shop_pressed.connect(_open_shop)
+	menu = ActionMenu.new()
+	menu.chosen.connect(_on_action)
+	add_child(menu)
 	overlay = Overlay.new()
 	overlay.confirmed.connect(_on_overlay_confirmed)
 	overlay.restart_pressed.connect(_new_game)
 	add_child(overlay)
 	shop = ShopPanel.new()
-	shop.closed.connect(_next_day)
+	shop.closed.connect(_close_shop)
 	shop.changed.connect(GameState.save)
 	add_child(shop)
 	if _seed() < 0 and GameState.resume():
@@ -76,12 +84,16 @@ func _attach() -> void:
 	show_level(0)
 	selected_staff = GameState.sim.housekeeper()
 	GameState.sim.day_ended.connect(_on_day_ended)
+	GameState.sim.night_started.connect(_on_night_started)
+	GameState.sim.night_call.connect(_on_night_call)
 	GameState.sim.cue.connect(sounds.play)
 	hud.setup(GameState.sim)
 
 
 func _process(delta: float) -> void:
 	var sim := GameState.sim
+	if not sim.staff.has(selected_staff):
+		selected_staff = sim.housekeeper()
 	if selected_guest != null and not _can_be_placed(selected_guest):
 		selected_guest = null
 	_hovered = null
@@ -93,6 +105,11 @@ func _process(delta: float) -> void:
 	view.hovered_room = _hovered as Room if _hovered is Room else null
 	hud.show_level(sim, level)
 	hud.show_sound(sounds.enabled)
+	if menu.visible:
+		if _panel_open():
+			menu.close()
+		else:
+			menu.update(ActionList.title(selected_staff, menu.target), ActionList.for_target(sim, selected_staff, menu.target))
 	hud.refresh(sim, selected_staff, selected_guest, _hovered, delta)
 
 
@@ -106,6 +123,7 @@ func _panel_open() -> bool:
 
 
 func show_level(value: int) -> void:
+	menu.close()
 	level = value
 	_world.position = Vector2(0, Hud.TOP - level * HotelMap.FLOOR_ROWS * HotelView.TILE)
 
@@ -120,8 +138,11 @@ func _over_map(point: Vector2) -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _panel_open():
+		if shop.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_B, KEY_ESCAPE]:
+			_close_shop()
 		return
 	if event is InputEventMouseButton and event.pressed:
+		menu.close()
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			selected_guest = null
 			var target: Variant = view.pick(event.position - _world.position) if _over_map(event.position) else null
@@ -130,7 +151,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if target is Guest and _can_be_placed(target as Guest):
 				selected_guest = target
 		elif event.button_index == MOUSE_BUTTON_LEFT and _over_map(event.position):
-			_click(view.pick(event.position - _world.position))
+			_click(view.pick(event.position - _world.position), event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		_key(event.keycode)
 
@@ -143,80 +164,84 @@ func _key(key: Key) -> void:
 			hud.set_speed(key - KEY_0)
 		KEY_E:
 			switch_level()
+		KEY_B:
+			_open_shop()
 		KEY_O:
 			_show_goals()
 		KEY_M:
 			sounds.toggle()
 		KEY_ESCAPE:
-			selected_guest = null
+			if menu.visible:
+				menu.close()
+			else:
+				selected_guest = null
 		KEY_TAB:
 			var all := GameState.sim.staff
 			selected_staff = all[(all.find(selected_staff) + 1) % all.size()]
 
 
-func _click(target: Variant) -> void:
+## Clic sur la carte : choisit un employé, attribue une chambre au client
+## sélectionné, ou ouvre le menu des actions possibles à cet endroit.
+func _click(target: Variant, at: Vector2) -> void:
 	var sim := GameState.sim
 	var error := ""
-	if target is Guest:
-		var g := target as Guest
-		if Restaurant.can_be_fed(g):
+	if target is Staff:
+		_pick_staff(target as Staff)
+	elif target is Room and selected_guest != null:
+		if selected_guest.state == Guest.State.IN_ROOM:
+			error = sim.relocate(selected_guest, target as Room)
+		else:
+			error = sim.assign(selected_guest, target as Room)
+		if error == "":
 			selected_guest = null
-			error = sim.order(selected_staff, Staff.Task.FEED, g)
-		elif g.state == Guest.State.AT_TABLE:
-			error = "Ce client est en train de manger."
-		elif g.state != Guest.State.LOBBY:
-			error = "Ce client est déjà au comptoir."
-		elif g != selected_guest and sim.can_be_served(g):
-			selected_guest = null
-			error = sim.order(selected_staff, Staff.Task.SERVE, g)
-		else:
-			selected_guest = null if g == selected_guest else g
-	elif target is Staff:
-		selected_staff = target
-	elif target is Room:
-		if selected_guest != null:
-			if selected_guest.state == Guest.State.IN_ROOM:
-				error = sim.relocate(selected_guest, target as Room)
-			else:
-				error = sim.assign(selected_guest, target as Room)
-			if error == "":
-				selected_guest = null
-		else:
-			error = _click_room(target as Room)
-	elif target is Incident:
-		error = sim.order(selected_staff, Staff.Task.REPAIR, target as Incident)
-	elif target is DiningTable:
-		error = sim.order(selected_staff, Staff.Task.CLEAR, target as DiningTable)
-	elif target is StringName:
-		var incident := Hud.zone_incident(target)
-		var tasks := {&"desk": Staff.Task.DESK, &"shelf": Staff.Task.TAKE, &"bin": Staff.Task.DROP, &"tools": Staff.Task.TOOLS,
-			&"stove": Staff.Task.COOK, &"pass": Staff.Task.PLATES, &"washer": Staff.Task.WASHER, &"dryer": Staff.Task.DRYER, &"coffee": Staff.Task.BREAK}
-		if incident != null:
-			error = sim.order(selected_staff, Staff.Task.REPAIR, incident)
-		elif target == &"stairs":
-			switch_level()
-		elif target == &"lot":
-			error = "Ici, on construit le soir, à la boutique."
-		elif target == &"fuse":
-			error = "Le courant marche très bien."
-		else:
-			error = sim.order(selected_staff, tasks[target])
+	elif target is StringName and target == &"stairs":
+		switch_level()
+	elif target is StringName and target == &"lot":
+		_open_shop(view.lot_at(at - _world.position))
 	else:
 		selected_guest = null
-		return
+		if target == null:
+			return
+		var actions := ActionList.for_target(sim, selected_staff, target)
+		if actions.is_empty():
+			error = ActionList.nothing(target)
+		else:
+			menu.open(at, target, ActionList.title(selected_staff, target), actions)
+	_answer(error)
+
+
+func _answer(error: String) -> void:
 	sounds.play(&"click" if error == "" else &"error")
 	if error != "":
 		hud.show_message(error, true)
 
 
-## Le plus urgent d'abord : room service, puis panne, puis ménage.
-func _click_room(room: Room) -> String:
+## Un premier clic choisit l'employé, un second ouvre le choix du poste.
+func _pick_staff(who: Staff) -> void:
+	if who == selected_staff:
+		_show_posts(who)
+	selected_staff = who
+
+
+func _show_posts(who: Staff) -> void:
+	menu.open(get_viewport().get_mouse_position(), who, ActionList.title(who, who), ActionList.for_target(GameState.sim, who, who))
+
+
+func _on_action(entry: Dictionary) -> void:
 	var sim := GameState.sim
-	if room.guest != null and room.guest.meal_in_room and Restaurant.can_be_fed(room.guest) and not selected_staff.has_tools:
-		return sim.order(selected_staff, Staff.Task.FEED, room.guest)
-	if room.incident != null:
-		return sim.order(selected_staff, Staff.Task.REPAIR, room.incident)
-	return sim.order(selected_staff, Staff.Task.CLEAN, room)
+	var target: RefCounted = entry["target"]
+	var error := ""
+	menu.close()
+	if entry["task"] >= 0:
+		error = sim.order(selected_staff, entry["task"], target)
+	elif entry["id"] == &"choose":
+		if _can_be_placed(target as Guest):
+			selected_guest = target
+	elif entry["id"] == &"refuse":
+		sim.refuse(target as Guest)
+	elif target is Staff:
+		error = sim.set_post(target as Staff, String(entry["id"]).trim_prefix("post").to_int() as Staff.Post)
+	_answer(error)
 
 
 func _refuse_selected() -> void:
@@ -253,7 +278,7 @@ func _on_overlay_confirmed() -> void:
 	GameState.playing = true
 	overlay.visible = false
 	if sim.day_over:
-		shop.open(sim)
+		_next_day()
 		return
 	GameState.paused = _was_paused
 	_was_paused = false
@@ -261,10 +286,34 @@ func _on_overlay_confirmed() -> void:
 
 
 func _next_day() -> void:
-	shop.visible = false
 	GameState.sim.start_next_day()
-	hud.show_team(GameState.sim)
-	if not GameState.sim.staff.has(selected_staff):
-		selected_staff = GameState.sim.housekeeper()
+	GameState.speed = 1.0
 	GameState.paused = false
 	GameState.save()
+
+
+## Le jeu attend pendant les achats. `lot` : emplacement à montrer, ou -1.
+func _open_shop(lot: int = -1) -> void:
+	if _panel_open():
+		return
+	_was_paused = GameState.paused
+	GameState.paused = true
+	shop.open(GameState.sim, lot)
+
+
+func _close_shop() -> void:
+	shop.visible = false
+	GameState.paused = _was_paused
+	_was_paused = false
+	GameState.save()
+
+
+func _on_night_started() -> void:
+	selected_guest = null
+	GameState.speed = 1.0
+	hud.show_message("La nuit tombe. ×20 pour l'accélérer.", true)
+
+
+## Fin de l'accéléré : il se passe quelque chose.
+func _on_night_call() -> void:
+	GameState.speed = 1.0

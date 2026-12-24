@@ -3,6 +3,9 @@ extends PanelContainer
 ## Carte d'un employé : ce qu'il fait et sa file d'ordres.
 
 signal picked(who: Staff)
+signal post_pressed(who: Staff)
+
+const POST_ICONS: Array[String] = ["icon_anyone", "icon_bell", "icon_broom", "icon_plate", "icon_wrench"]
 
 var who: Staff
 var _compact: bool
@@ -10,6 +13,7 @@ var _status: Label
 ## Parures propres, sales et assiettes portées : icône et nombre, cachés à zéro.
 var _carried: Array[Control] = []
 var _chips: Array[Button] = []
+var _post: Button
 
 
 ## `compact` : à quatre, les cartes perdent leur portrait pour tenir en largeur.
@@ -50,6 +54,13 @@ func _init(p_who: Staff, compact: bool = false) -> void:
 	var chips := HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 1)
 	column.add_child(chips)
+	_post = PixelTheme.button("", func() -> void: post_pressed.emit(who))
+	_post.name = "Post"
+	_post.tooltip_text = "Changer de poste"
+	_post.add_theme_stylebox_override("normal", PixelTheme.box(Pal.PANEL_LIGHT, Pal.GOLD, 1, 0))
+	_post.add_theme_stylebox_override("hover", PixelTheme.box(Pal.INK, Pal.GOLD, 1, 0))
+	_post.add_theme_stylebox_override("pressed", PixelTheme.box(Pal.INK, Pal.GOLD, 1, 0))
+	chips.add_child(_post)
 	for i in Staff.QUEUE_MAX:
 		var chip := PixelTheme.button("", func() -> void: GameState.sim.cancel_order(who, i))
 		chip.tooltip_text = "Annuler cet ordre"
@@ -61,7 +72,14 @@ func _init(p_who: Staff, compact: bool = false) -> void:
 
 func refresh(selected: bool) -> void:
 	add_theme_stylebox_override("panel", PixelTheme.box(Pal.PANEL, Pal.GOLD if selected else Pal.INK, 3, 2))
-	_status.text = who.status
+	# Sans ordre, la carte rappelle le poste.
+	if who.absent:
+		_status.text = "Formation %s" % GameState.sim.works.training(who).time_left()
+	elif who.queue.is_empty():
+		_status.text = "Se repose" if GameState.sim.night else Staff.POST_NAMES[who.post]
+	else:
+		_status.text = who.status
+	_post.icon = Sprites.texture(POST_ICONS[who.post])
 	queue_redraw()
 	var counts: Array[int] = [who.clean_linen, who.dirty_linen, who.plates, 1 if who.has_tools else 0]
 	for i in counts.size():
@@ -93,6 +111,7 @@ static func _order_label(order: Dictionary) -> String:
 		Staff.Task.WASHER: return "Lav"
 		Staff.Task.DRYER: return "Séc"
 		Staff.Task.BREAK: return "Caf"
+		Staff.Task.TRASH: return "Pou"
 	return "Acc"
 
 

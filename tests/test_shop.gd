@@ -1,12 +1,20 @@
 extends TestCase
-## Tests de la boutique du soir.
+## Tests de la boutique : achats, travaux et ce qu'ils changent.
 
 
 func _sim(money: int = 1000) -> HotelSim:
 	var sim := HotelSim.new(HotelRules.new(), Catalog.room_types(), Catalog.guest_types(), 1, [], Catalog.upgrade_types())
 	sim._end_day()
 	sim.money = money
+	# Les limites de chantiers ont leur test dans test_works.gd.
+	sim.rules.sites_max = 99
 	return sim
+
+
+## Attend la fin de tout ce qui est commandé.
+func _finish(sim: HotelSim) -> void:
+	while not sim.works.jobs.is_empty():
+		sim.works.step(sim, 60.0)
 
 
 func _upgrade(sim: HotelSim, id: StringName) -> UpgradeData:
@@ -35,24 +43,23 @@ func test_purchase_costs_money_once() -> void:
 	check(sim.shop.buy(sim, bath) != "", "il faut choisir une chambre")
 
 
-func test_refused_without_money_or_during_the_day() -> void:
+func test_refused_without_money() -> void:
 	var sim := _sim(10)
 	var linen := _upgrade(sim, &"linen")
 	check(sim.shop.buy(sim, linen) != "", "trop cher")
 	check_eq(sim.money, 10, "rien n'est payé")
 	sim.money = 1000
 	sim.start_next_day()
-	check(sim.shop.buy(sim, linen) != "", "fermé en journée")
-	sim._end_day()
-	check(sim.shop.is_open(sim), "ouvert tous les soirs")
+	check_eq(sim.shop.buy(sim, linen), "", "ouvert en pleine journée")
 
 
 func test_bed_raises_standing_and_price() -> void:
 	var sim := _sim()
 	var bed := _upgrade(sim, &"bed")
-	var g := _guest(sim, 3)
-	var before := g.stay_price(sim.rooms[3])
 	check_eq(sim.shop.buy(sim, bed, sim.rooms[3]), "", "achat")
+	_finish(sim)
+	var g := _guest(sim, 3)
+	var before := mini(sim.rooms[3].type.price, g.type.budget)
 	check_eq(sim.rooms[3].standing(), 2, "standing")
 	check_eq(g.stay_price(sim.rooms[3]), before + bed.night_fee, "supplément payé même à budget serré")
 	check(sim.shop.buy(sim, bed, sim.rooms[5]) != "", "la suite est déjà au maximum")
@@ -62,6 +69,7 @@ func test_walls_stop_noise_both_ways() -> void:
 	for insulated: int in [0, 1]:
 		var sim := _sim()
 		sim.shop.buy(sim, _upgrade(sim, &"walls"), sim.rooms[insulated])
+		_finish(sim)
 		sim.start_next_day()
 		sim.guests.clear()
 		_guest(sim, 0, true)
@@ -87,11 +95,14 @@ func test_hotel_upgrades() -> void:
 	for i in 3:
 		check_eq(sim.shop.buy(sim, _upgrade(sim, &"linen")), "", "parure %d" % i)
 	check(sim.shop.buy(sim, _upgrade(sim, &"linen")) != "", "pas de quatrième")
+	_finish(sim)
 	check_eq(sim.linen_total(), linen + 3, "trois parures de plus")
 	var wash := sim.rules.wash_minutes
 	sim.shop.buy(sim, _upgrade(sim, &"machines"))
+	_finish(sim)
 	check_eq(sim.rules.wash_minutes, wash / 2.0, "lavage deux fois plus court")
 	sim.shop.buy(sim, _upgrade(sim, &"stove"))
+	_finish(sim)
 	sim.start_next_day()
 	sim.guests.clear()
 	sim.order(sim.cook(), Staff.Task.COOK)
@@ -102,14 +113,14 @@ func test_hotel_upgrades() -> void:
 func test_purchases_do_not_leak_into_the_next_game() -> void:
 	var sim := Catalog.new_sim(1)
 	var wash := Catalog.RULES.wash_minutes
-	sim.day_over = true
 	sim.money = 1000
 	sim.shop.buy(sim, _upgrade(sim, &"machines"))
+	_finish(sim)
 	check_eq(Catalog.RULES.wash_minutes, wash, "les règles communes n'ont pas bougé")
 	check_eq(Catalog.new_sim(1).rules.wash_minutes, wash, "la partie suivante repart de zéro")
 
 
-func test_built_room_opens_the_next_day() -> void:
+func test_built_room_opens_after_the_works() -> void:
 	var sim := _sim()
 	var type := Catalog.DOUBLE
 	var linen := sim.linen_total()
@@ -117,6 +128,8 @@ func test_built_room_opens_the_next_day() -> void:
 	check(sim.shop.build(sim, 0, type) != "", "pas sur une chambre existante")
 	check_eq(sim.shop.build(sim, 7, type), "", "construction")
 	check(sim.shop.build(sim, 7, type) != "", "un seul chantier par emplacement")
+	check(sim.room_at(7) == null, "pas encore là")
+	_finish(sim)
 	var room := sim.room_at(7)
 	check_eq(room.number, 202, "numéro")
 	check_eq(sim.money, 1000 - type.build_price, "payée")
@@ -129,6 +142,7 @@ func test_built_room_opens_the_next_day() -> void:
 func test_everyone_can_use_the_stairs() -> void:
 	var sim := _sim()
 	sim.shop.build(sim, 8, Catalog.SINGLE)
+	_finish(sim)
 	sim.start_next_day()
 	sim.guests.clear()
 	var room := sim.room_at(8)
@@ -145,6 +159,7 @@ func test_everyone_can_use_the_stairs() -> void:
 func test_needs_are_counted_per_floor() -> void:
 	var sim := _sim()
 	sim.shop.build(sim, 6, Catalog.SINGLE)
+	_finish(sim)
 	sim.start_next_day()
 	sim.guests.clear()
 	check_eq(sim.needs_on(0) + sim.needs_on(1), 0, "rien à faire")
@@ -162,5 +177,6 @@ func test_noise_stays_on_its_floor() -> void:
 	var sim := _sim()
 	sim.shop.build(sim, 6, Catalog.SINGLE)
 	sim.shop.build(sim, 7, Catalog.SINGLE)
+	_finish(sim)
 	check(sim.room_at(6).hears(sim.room_at(7)), "201 et 202 sont voisines")
 	check(not sim.rooms[5].hears(sim.room_at(6)), "106 et 201 non")

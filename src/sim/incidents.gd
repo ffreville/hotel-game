@@ -20,7 +20,7 @@ func _init(p_types: Array[IncidentData], seed_value: int) -> void:
 
 func plan_day(day: int) -> void:
 	planned.clear()
-	var options := types.filter(func(t: IncidentData) -> bool: return t.first_day <= day)
+	var options := types.filter(func(t: IncidentData) -> bool: return t.first_day <= day and t.moment != IncidentData.Moment.NIGHT)
 	if options.is_empty():
 		return
 	var weights := PackedFloat32Array()
@@ -36,11 +36,33 @@ func plan_day(day: int) -> void:
 	planned.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["minute"] < b["minute"])
 
 
+## Voisins bruyants, et parfois un imprévu. Sans panne au catalogue (tests),
+## la nuit est calme.
+func plan_night(sim: HotelSim) -> void:
+	if types.is_empty():
+		return
+	for t in types:
+		if t.noise:
+			for room in sim.rooms:
+				if sim.disturbs(room):
+					planned.append({"minute": rng.randf_range(22.3 * 60.0, 24.5 * 60.0), "data": t, "room": room})
+	if sim.day >= 2 and rng.randf() < sim.rules.night_chance:
+		var event := {"minute": rng.randf_range(22.5 * 60.0, 27.0 * 60.0), "data": null, "what": &"late"}
+		var options := types.filter(func(t: IncidentData) -> bool: return t.moment == IncidentData.Moment.ANY and t.first_day <= sim.day)
+		var pick := rng.randi_range(0, options.size() + 1)
+		if pick < options.size():
+			event["data"] = options[pick]
+		elif pick == options.size():
+			event["what"] = &"hungry"
+		planned.append(event)
+	planned.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["minute"] < b["minute"])
+
+
 ## Déclenche une panne. Renvoie null si elle n'a nulle part où se produire.
 func start(sim: HotelSim, data: IncidentData, room: Room = null) -> Incident:
 	var incident := Incident.new(data)
 	if data.target == IncidentData.Target.ROOM:
-		var free := sim.rooms.filter(func(r: Room) -> bool: return r.incident == null and r.worker == null)
+		var free := sim.rooms.filter(func(r: Room) -> bool: return r.incident == null and r.worker == null and not r.closed)
 		if room == null and not free.is_empty():
 			room = free[rng.randi_range(0, free.size() - 1)]
 		if room == null or room.incident != null:
@@ -54,6 +76,8 @@ func start(sim: HotelSim, data: IncidentData, room: Room = null) -> Incident:
 	active.append(incident)
 	sim.message.emit("%s !" % incident.label(), true)
 	sim.cue.emit(&"alert")
+	if sim.night:
+		sim.night_call.emit()
 	return incident
 
 
@@ -64,6 +88,13 @@ func on_target(target: IncidentData.Target) -> Incident:
 		if incident.data.target == target:
 			return incident
 	return null
+
+
+## Panne liée à une zone cliquable (HotelMap.CLICK_ZONES), ou null.
+func in_zone(zone: StringName) -> Incident:
+	var targets := {&"washer": IncidentData.Target.WASHER, &"dryer": IncidentData.Target.DRYER,
+		&"stove": IncidentData.Target.STOVE, &"fuse": IncidentData.Target.FUSE}
+	return on_target(targets[zone]) if targets.has(zone) else null
 
 
 func power_out() -> bool:
@@ -81,11 +112,18 @@ func out_of_order(target: IncidentData.Target) -> String:
 
 func step(sim: HotelSim, dt: float) -> void:
 	while not planned.is_empty() and planned[0]["minute"] <= sim.minute:
-		start(sim, planned.pop_front()["data"])
+		var event: Dictionary = planned.pop_front()
+		if event["data"] != null:
+			start(sim, event["data"], event.get("room"))
+		elif event["what"] == &"hungry":
+			sim.night_hunger()
+		else:
+			sim.late_arrival()
 	for incident in active:
 		if incident.data.target == IncidentData.Target.LOBBY and incident.worker == null:
 			_scurry(sim, incident, dt)
-		if incident.data.drain > 0.0:
+		# La nuit, les clients dorment : seule compte la panne encore là au matin.
+		if incident.data.drain > 0.0 and not sim.night:
 			for g in sim.guests:
 				if affects(incident, g):
 					g.satisfaction -= incident.data.drain * dt
@@ -118,6 +156,8 @@ func fix(sim: HotelSim, incident: Incident) -> void:
 	sim.today["repairs"] += incident.data.cost
 	sim.today["fixed"] += 1
 	if incident.room != null:
+		if incident.data.noise and incident.room.guest != null:
+			incident.room.guest.calmed = true
 		incident.room.incident = null
 		# Après une fuite, la chambre est à refaire.
 		if incident.data.blocks_room and incident.room.state == Room.State.READY:
@@ -127,12 +167,15 @@ func fix(sim: HotelSim, incident: Incident) -> void:
 	sim.cue.emit(&"fixed")
 
 
-## Une nuit de plus avec la panne.
+## Au matin : effet des pannes restées toute la nuit. Le bruit, lui, s'arrête.
 func night(sim: HotelSim) -> void:
 	for incident in active:
-		incident.worker = null
 		if incident.data.night_penalty > 0.0:
 			for g in sim.guests:
 				if affects(incident, g):
 					g.satisfaction -= incident.data.night_penalty
 					g.note(incident.data.complaint)
+	for incident: Incident in active.filter(func(i: Incident) -> bool: return i.data.noise):
+		incident.room.incident = null
+		incident.room = null
+		active.erase(incident)

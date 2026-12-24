@@ -22,6 +22,8 @@ var needs_refresh: bool = false
 var worker: Staff = null
 var progress: float = 0.0
 var incident: Incident = null
+## Fermée pour travaux.
+var closed: bool = false
 var upgrades: Array[UpgradeData] = []
 ## La dernière nuit a été gâchée par un voisin bruyant.
 var bad_night: bool = false
@@ -100,9 +102,9 @@ func price() -> int:
 	return type.price + night_fee()
 
 
-## Inhabitable tant que la panne n'est pas réparée.
+## Inhabitable : en travaux, ou panne pas encore réparée.
 func blocked() -> bool:
-	return incident != null and incident.data.blocks_room
+	return closed or incident != null and incident.data.blocks_room
 
 
 func can_be_cleaned() -> bool:
