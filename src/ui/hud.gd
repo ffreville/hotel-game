@@ -327,6 +327,9 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 			_info_text.text = "En formation, retour dans %s." % GameState.sim.works.training(who).time_left()
 			return
 		_info_text.text = "%s : %s\n%s" % [who.character.title, who.character.description, skills_text(who)]
+	elif hovered is Mess:
+		_info_title.text = (hovered as Mess).title()
+		_info_text.text = "Dégoûte les clients qui passent. Clique : %s nettoie." % selected_staff.name
 	elif hovered is HotelCat:
 		_cat_info(hovered as HotelCat, selected_staff)
 	elif hovered is Incident:

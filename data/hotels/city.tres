@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="HotelData" format=3]
+
+[ext_resource type="Script" path="res://src/data/hotel_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/hotels/city_rules.tres" id="2"]
+[ext_resource type="Resource" path="res://data/upgrades/mat.tres" id="3"]
+[ext_resource type="Resource" path="res://data/upgrades/bins.tres" id="4"]
+[ext_resource type="Resource" path="res://data/upgrades/scrubber.tres" id="5"]
+[ext_resource type="Script" path="res://src/data/upgrade_data.gd" id="6"]
+
+[resource]
+script = ExtResource("1")
+id = &"city"
+title = "Le Crassebourg"
+short = "Crassebourg"
+text = "Une ville où tout le monde salit tout. But : garder l'hôtel propre."
+picture = "hotel_city"
+rules = ExtResource("2")
+theme = "_city"
+needs = &"inn"
+needs_finished = true
+needs_text = "Restaure d'abord l'auberge."
+restorations = Array[ExtResource("6")]([ExtResource("3"), ExtResource("4"), ExtResource("5")])
+clean_goal = 250
+clean_nights = 15
+goal_stars = 4
+page = "Propreté"
+goal_title = "Garder l'hôtel propre, sans date limite :"
+done_title = "Hôtel impeccable !"
+done_text = "Le seul endroit propre de Crassebourg, c'est chez toi. Toute la ville en parle."
+open_text = "Ouvrir l'hôtel"
+story = Array[String](["Bienvenue à Crassebourg, la ville la plus sale du pays. Ses habitants sont tes clients.", "SALETÉS : boue, déchets, nourriture, et pire encore. Clique une saleté, puis « Nettoyer ».", "Chaque saleté dégoûte les clients qui passent à côté : leur avis baisse.", "Un paillasson, des poubelles et une autolaveuse aident : boutique, onglet Propreté.", "Pas de date limite. Un soir est propre s'il reste une saleté au plus à 22 h."])

@@ -60,6 +60,7 @@ var rating: Rating
 var regulars: Regulars = Regulars.new()
 var requests: Requests = Requests.new()
 var leisure: Leisure = Leisure.new()
+var filth: Filth = Filth.new()
 ## Null tant qu'on ne l'a pas adopté (voir Shop).
 var cat: HotelCat = null
 ## Ce que seuls les succès regardent (voir Achievements) : nom -> nombre.
@@ -87,6 +88,7 @@ func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: 
 	regulars.rng.seed = seed_value
 	requests.rng.seed = hash([seed_value, "requests"])
 	leisure.rng.seed = hash([seed_value, "leisure"])
+	filth.rng.seed = hash([seed_value, "filth"])
 	money = rules.start_money
 	reputation = rules.start_reputation
 	shelf = rules.spare_linen
@@ -127,6 +129,7 @@ func dispose() -> void:
 		room.worker = null
 	for table in restaurant.tables:
 		table.guest = null
+	filth.active.clear()
 	for incident in incidents.active:
 		incident.room = null
 		incident.worker = null
@@ -353,6 +356,9 @@ func _refusal(task: Staff.Task, target: RefCounted) -> String:
 		Staff.Task.COINS:
 			if leisure.coins == 0:
 				return "Rien à relever dans les machines."
+		Staff.Task.MOP:
+			if target == null or not filth.active.has(target as Mess):
+				return "C'est déjà propre."
 		Staff.Task.CAT:
 			if cat == null or cat.fed:
 				return "Le chat a déjà mangé aujourd'hui."
@@ -543,6 +549,8 @@ func _step_staff(s: Staff, dt: float) -> void:
 			_step_taxi(s, s.queue[0]["target"])
 		Staff.Task.CAT:
 			_step_cat(s)
+		Staff.Task.MOP:
+			_step_mop(s, s.queue[0]["target"])
 		Staff.Task.DRINK:
 			_step_drink(s, s.queue[0]["target"])
 		Staff.Task.COINS:
@@ -852,6 +860,13 @@ func _step_cat(s: Staff) -> void:
 		_work(s, rules.cat_minutes, "nourrit le chat")
 
 
+func _step_mop(s: Staff, mess: Mess) -> void:
+	if not filth.active.has(mess):
+		_end_order(s)
+	elif _go(s, mess.cell, "va nettoyer"):
+		_work(s, Mess.MINUTES[mess.kind] * rules.mop_time, "nettoie le sol")
+
+
 func _finish_work(s: Staff) -> void:
 	match s.queue[0]["task"]:
 		Staff.Task.CLEAN:
@@ -905,6 +920,8 @@ func _finish_work(s: Staff) -> void:
 				leisure.serve(self, s.queue[0]["target"])
 		Staff.Task.COINS:
 			leisure.collect(self)
+		Staff.Task.MOP:
+			filth.clean(self, s.queue[0]["target"])
 		Staff.Task.REPAIR:
 			incidents.fix(self, s.queue[0]["target"])
 	_end_order(s)
@@ -951,8 +968,10 @@ func _check_in(g: Guest) -> void:
 
 func _step_guest(g: Guest, dt: float) -> void:
 	if g.moving():
+		filth.walk(self, g)
 		g.advance(dt / rules.minutes_per_tile)
 		return
+	g.strolling = false
 	match g.state:
 		Guest.State.EXPECTED:
 			if minute >= g.arrival_minute:
@@ -1235,6 +1254,7 @@ func _begin_night() -> void:
 	restaurant.close(self)
 	leisure.close(self)
 	requests.evening(self)
+	filth.evening(self)
 	_send_to_bed()
 	if rooms.all(func(r: Room) -> bool: return r.guest != null):
 		add_record("full")
@@ -1311,6 +1331,7 @@ func _end_day() -> void:
 		add_record("streak")
 	_close_week()
 	today["promoted"] = rating.close_day(self)
+	Restoration.check(self)
 	team.new_offers(self)
 	day_ended.emit(report())
 

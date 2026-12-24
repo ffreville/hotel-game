@@ -17,6 +17,17 @@ extends Resource
 ## Clients attendus le jour de l'ouverture.
 @export var opening_guests: int = 3
 
+@export_group("Saletés")
+## Chance d'en laisser une à chaque trajet d'un client.
+@export_range(0.0, 1.0) var mess_chance: float = 0.05
+@export var mess_first_day: int = 2
+@export var mess_max: int = 12
+## Satisfaction perdue par saleté croisée, et nombre qui compte par client.
+@export var mess_penalty: float = 4.0
+@export var mess_seen_max: int = 4
+## Multiplie la durée du nettoyage.
+@export var mop_time: float = 1.0
+
 @export_group("Auberge")
 ## Part de la dette prise chaque matin en intérêts.
 @export_range(0.0, 0.1) var debt_interest: float = 0.0

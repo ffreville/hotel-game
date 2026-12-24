@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="HotelRules" format=3]
+
+[ext_resource type="Script" path="res://src/data/hotel_rules.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+clean_minutes = 50.0
+spare_linen = 3
+standing_penalty = 28.0
+noise_penalty = 35.0
+start_money = 400
+daily_costs = 140
+start_reputation = 2.5
+mess_chance = 0.5
+mess_first_day = 1
+mess_max = 16

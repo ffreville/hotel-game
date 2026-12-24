@@ -35,6 +35,8 @@ func _draw() -> void:
 	for room in sim.rooms:
 		_draw_room_floor(room)
 	_draw_flat_decor(sim)
+	for mess in sim.filth.active:
+		draw_texture(Sprites.texture(Mess.SPRITES[mess.kind]), Vector2(mess.cell * TILE))
 
 	# Tout ce qui a une hauteur, trié du fond vers l'avant.
 	var items: Array[Dictionary] = []
@@ -484,7 +486,7 @@ func _text(at: Vector2, text: String, color: Color) -> void:
 
 # --- Souris -----------------------------------------------------------------------
 
-## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room, DiningTable, Incident (souris), HotelCat,
+## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room, DiningTable, Incident (souris), HotelCat, Mess,
 ## StringName d'une zone (HotelMap.CLICK_ZONES, &"lot", une pièce : &"bar", ou &"no_bar" sans elle) ou null.
 func pick(point: Vector2) -> Variant:
 	var sim := GameState.sim
@@ -503,6 +505,9 @@ func pick(point: Vector2) -> Variant:
 		if not s.absent and _person_rect(s).has_point(point):
 			return s
 	var cell := Vector2i((point / TILE).floor())
+	for mess in sim.filth.active:
+		if mess.cell == cell:
+			return mess
 	for table in sim.restaurant.tables:
 		if table.cell == cell:
 			return table if sim.serves_meals() else &"no_kitchen"

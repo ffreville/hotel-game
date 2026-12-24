@@ -18,6 +18,8 @@ static func make(seed_value: int) -> HotelSim:
 	var rules: HotelRules = Catalog.RULES.duplicate()
 	rules.start_money = 100
 	rules.daily_costs = 240
+	# Pas de saleté surprise au milieu d'un test (voir test_filth.gd).
+	rules.mess_chance = 0.0
 	var sim := HotelSim.new(rules, Catalog.room_types(), Catalog.guest_types(), seed_value, Catalog.incident_types(), Catalog.upgrade_types(), crew(), Catalog.candidates(), Catalog.star_levels())
 	for room in sim.rooms.slice(0, 3):
 		for type in sim.guest_types:

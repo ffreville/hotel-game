@@ -3,9 +3,9 @@ class_name GoalList
 ## des objectifs.
 
 
-## Ce qui reste à remettre en état dans un hôtel en ruine.
+## But propre à cet hôtel à thème.
 static func restoration(box: Container, sim: HotelSim) -> void:
-	box.add_child(PixelTheme.label("Restaurer l'auberge, sans date limite :" if sim.record("restored") == 0 else "Auberge restaurée !", Pal.GOLD))
+	box.add_child(PixelTheme.label(sim.hotel.goal_title if sim.record("restored") == 0 else sim.hotel.done_title, Pal.GOLD))
 	for goal in Restoration.goals(sim):
 		box.add_child(_goal_row(goal))
 

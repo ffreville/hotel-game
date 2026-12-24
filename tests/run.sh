@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
 logs="$(mktemp -d)"
 trap 'rm -rf "$logs"' EXIT
-screens="ui_smoke ui_clients ui_regulars ui_care ui_cleaning ui_meals ui_incidents ui_shop ui_floor ui_sound ui_staff ui_stars ui_actions ui_rooms ui_title ui_guide ui_inn"
+screens="ui_smoke ui_clients ui_regulars ui_care ui_cleaning ui_meals ui_incidents ui_shop ui_floor ui_sound ui_staff ui_stars ui_actions ui_rooms ui_title ui_guide ui_inn ui_city"
 
 "$GODOT" --headless --path . --import >/dev/null 2>&1
 

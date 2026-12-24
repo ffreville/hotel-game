@@ -16,6 +16,8 @@ static func for_target(sim: HotelSim, who: Staff, target: Variant) -> Array[Dict
 	elif target is DiningTable:
 		if (target as DiningTable).dirty:
 			_order(out, sim, who, &"clear", "Débarrasser la table", Staff.Task.CLEAR, target as DiningTable)
+	elif target is Mess:
+		_order(out, sim, who, &"mop", "Nettoyer : %s" % (target as Mess).title().to_lower(), Staff.Task.MOP, target as Mess)
 	elif target is HotelCat:
 		_order(out, sim, who, &"cat", "Nourrir le chat · %d €" % sim.rules.cat_food, Staff.Task.CAT, sim.cat)
 		_add(out, &"movecat", "Envoyer le chat au service" if sim.cat.in_hall else "Appeler le chat dans le hall", "", -1, sim.cat)

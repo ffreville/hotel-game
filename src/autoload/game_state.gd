@@ -34,6 +34,8 @@ func new_game(seed_value: int = -1, hotel: HotelData = Catalog.CLASSIC) -> void:
 ## Un hôtel à thème s'ouvre en allant assez loin dans un autre. Les parties et
 ## succès d'avant les hôtels à thème comptent aussi.
 func hotel_open(hotel: HotelData) -> bool:
+	if hotel.needs_finished:
+		return achievements.finished.has(hotel.needs)
 	if hotel.needs == &"" or achievements.best(hotel.needs) >= hotel.needs_stars:
 		return true
 	if hotel.needs == Catalog.CLASSIC.id and (achievements.unlocked.has(&"palace") or hotel.needs_stars <= 3 and achievements.unlocked.has(&"trio")):

@@ -1,6 +1,6 @@
 class_name Restoration
-## Remise en état d'un hôtel en ruine : ce qui reste à faire, et la dette.
-## Sans date limite. Un hôtel qui n'est pas en ruine n'a rien à y faire.
+## But propre à un hôtel à thème, sans date limite : le remettre en état et
+## payer sa dette, ou le garder propre. Le classique n'en a pas.
 
 
 ## Vrai si ce lieu sert : jamais fermé dans un hôtel en bon état.
@@ -10,6 +10,10 @@ static func done(sim: HotelSim, id: StringName) -> bool:
 
 static func goals(sim: HotelSim) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if sim.hotel.clean_goal > 0:
+		_goal(out, "Saletés nettoyées", sim.record("mopped"), sim.hotel.clean_goal)
+		_goal(out, "Soirs propres", sim.record("clean_nights"), sim.hotel.clean_nights)
+		_goal(out, "Étoiles", sim.rating.stars, sim.hotel.goal_stars)
 	if not sim.hotel.ruined():
 		return out
 	var works := sim.hotel.restorations.filter(func(u: UpgradeData) -> bool: return sim.shop.has(u.id)).size()
@@ -24,9 +28,9 @@ static func _goal(out: Array[Dictionary], text: String, value: int, target: int)
 
 
 ## À appeler quand un chantier finit ou que la dette baisse. Une seule fois
-## par partie, l'hôtel est déclaré restauré.
+## par partie, l'hôtel est déclaré terminé (« restored »).
 static func check(sim: HotelSim) -> void:
-	if sim.record("restored") == 0 and sim.hotel.ruined() and goals(sim).all(func(g: Dictionary) -> bool: return g["done"]):
+	if sim.record("restored") == 0 and sim.hotel.page != "" and goals(sim).all(func(g: Dictionary) -> bool: return g["done"]):
 		sim.add_record("restored")
 		sim.celebrate = true
 

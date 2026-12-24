@@ -4,6 +4,7 @@ class_name Catalog
 const RULES: HotelRules = preload("res://data/rules.tres")
 const CLASSIC: HotelData = preload("res://data/hotels/classic.tres")
 const INN: HotelData = preload("res://data/hotels/inn.tres")
+const CITY: HotelData = preload("res://data/hotels/city.tres")
 const SINGLE: RoomTypeData = preload("res://data/rooms/single.tres")
 const DOUBLE: RoomTypeData = preload("res://data/rooms/double.tres")
 const FAMILY: RoomTypeData = preload("res://data/rooms/family.tres")
@@ -12,7 +13,7 @@ const SUITE: RoomTypeData = preload("res://data/rooms/suite.tres")
 
 ## Hôtels à thème, dans l'ordre où ils se débloquent.
 static func hotels() -> Array[HotelData]:
-	return [CLASSIC, INN]
+	return [CLASSIC, INN, CITY]
 
 
 ## Une sauvegarde d'avant les hôtels à thème est celle du classique.

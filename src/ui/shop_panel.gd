@@ -41,7 +41,7 @@ func open(sim: HotelSim, at_lot: int = -1, at_wing: StringName = &"") -> void:
 	_sim = sim
 	lot = 0
 	wing = at_wing
-	page = Page.RESTORE if sim.hotel.ruined() and at_lot < 0 and (at_wing == &"" or at_wing == &"kitchen") else Page.HOTEL
+	page = Page.RESTORE if sim.hotel.page != "" and at_lot < 0 and (at_wing == &"" or at_wing == &"kitchen") else Page.HOTEL
 	if at_wing == &"kitchen":
 		wing = &""
 	# On montre d'abord une chambre où le bruit a gâché la nuit.
@@ -86,10 +86,10 @@ func _pages() -> Control:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 3)
 	var pages: Array[Page] = [Page.HOTEL, Page.DECOR, Page.STAFF, Page.WORKS, Page.STARS, Page.REGULARS]
-	if _sim.hotel.ruined():
+	if _sim.hotel.page != "":
 		pages.push_front(Page.RESTORE)
 	for p in pages:
-		var b := PixelTheme.button(["Hôtel", "Personnel", "Travaux %d" % _sim.works.jobs.size(), "Étoiles", "Habitués", "Objets", "Auberge"][p], _show_page.bind(p))
+		var b := PixelTheme.button(["Hôtel", "Personnel", "Travaux %d" % _sim.works.jobs.size(), "Étoiles", "Habitués", "Objets", _sim.hotel.page][p], _show_page.bind(p))
 		b.name = ["PageHotel", "PageStaff", "PageWorks", "PageStars", "PageRegulars", "PageDecor", "PageRestore"][p]
 		b.toggle_mode = true
 		b.custom_minimum_size = Vector2(50, 0)
@@ -118,13 +118,15 @@ func _add_hotel() -> void:
 		_add_upgrades()
 
 
-# --- Auberge ----------------------------------------------------------------------
+# --- But de l'hôtel ----------------------------------------------------------------------
 
 func _add_restoration() -> void:
 	GoalList.restoration(_box, _sim)
-	_box.add_child(PixelTheme.label("Grands travaux", Pal.GOLD))
+	_box.add_child(PixelTheme.label("Grands travaux" if _sim.hotel.ruined() else "Matériel", Pal.GOLD))
 	for upgrade in _sim.hotel.restorations:
 		_box.add_child(_row(upgrade, null))
+	if not _sim.hotel.ruined():
+		return
 	_box.add_child(PixelTheme.label("Chambres : clique une ruine sur la carte, ou choisis-la dans l'onglet Hôtel.", Pal.PAPER_DARK))
 	if _sim.debt == 0:
 		_box.add_child(PixelTheme.label("Dette : tout est remboursé !", Pal.GREEN))

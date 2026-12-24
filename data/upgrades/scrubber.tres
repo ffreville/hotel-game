@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"scrubber"
+title = "Autolaveuse"
+description = "Le sol se nettoie deux fois plus vite."
+icon = "icon_mop"
+price = 220
+hours = 6.0
+restoration = true
+delivery = true
+mop_time = 0.5

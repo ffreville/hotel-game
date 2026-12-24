@@ -27,8 +27,10 @@ const LIST: Array[Dictionary] = [
 	{"id": &"friend", "title": "Vieil ami", "text": "Reçois 4 fois le même habitué.", "goal": 4},
 	{"id": &"care", "title": "Aux petits soins", "text": "Réponds à 10 demandes de clients.", "goal": 10},
 	{"id": &"cat", "title": "Ronron", "text": "Nourris le chat 7 jours.", "goal": 7},
+	{"id": &"mop", "title": "Serpillière d'or", "text": "Nettoie 50 saletés.", "goal": 50},
 	{"id": &"debt", "title": "Sans dette", "text": "Rends tout à la banque de l'auberge."},
 	{"id": &"inn", "title": "Comme neuve", "text": "Restaure toute l'auberge."},
+	{"id": &"city", "title": "Ville propre", "text": "Atteins le but du Crassebourg."},
 	{"id": &"palace", "title": "Palace", "text": "Obtiens la cinquième étoile.", "goal": 5},
 ]
 
@@ -72,11 +74,12 @@ func progress_in(sim: HotelSim) -> Array[HotelData]:
 	if sim.rating.stars > before:
 		stars[String(id)] = sim.rating.stars
 		for data in Catalog.hotels():
-			if data.needs == id and before < data.needs_stars and sim.rating.stars >= data.needs_stars:
+			if data.needs == id and not data.needs_finished and before < data.needs_stars and sim.rating.stars >= data.needs_stars:
 				fresh.append(data)
-	var over := sim.record("restored") > 0 if sim.hotel.ruined() else sim.rating.stars == Rating.MAX
+	var over := sim.record("restored") > 0 if sim.hotel.page != "" else sim.rating.stars == Rating.MAX
 	if over and not finished.has(id):
 		finished.append(id)
+		fresh.append_array(Catalog.hotels().filter(func(d: HotelData) -> bool: return d.needs == id and d.needs_finished))
 	elif sim.rating.stars <= before:
 		return fresh
 	_save()
@@ -109,6 +112,7 @@ static func progress(sim: HotelSim, id: StringName) -> int:
 		&"week": return sim.record("streak")
 		# Une équipe agrandie avant l'arrivée des succès compte aussi.
 		&"trio": return sim.rating.stars if maxi(sim.record("crew"), sim.staff.size()) <= 3 else -1
+		&"mop": return sim.record("mopped")
 		&"care": return sim.record("requests")
 		&"cat": return sim.record("cat_days")
 		&"twelve": return sim.rooms.size()
@@ -139,7 +143,8 @@ static func reached(sim: HotelSim, id: StringName) -> bool:
 		&"critic": return sim.record("critic") >= 4
 		&"wing": return sim.rooms.any(func(r: Room) -> bool: return r.wing() > 0)
 		&"debt": return sim.hotel.debt > 0 and sim.debt == 0
-		&"inn": return sim.record("restored") > 0
+		&"inn": return sim.record("restored") > 0 and sim.hotel.id == &"inn"
+		&"city": return sim.record("restored") > 0 and sim.hotel.id == &"city"
 		&"home": return sim.record("welcomed") > 0
 		&"expert": return sim.staff.any(func(s: Staff) -> bool: return s.skills.max() >= sim.rules.training_max)
 	return false

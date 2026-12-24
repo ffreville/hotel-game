@@ -34,6 +34,9 @@ extends Resource
 @export var delivery: bool = false
 ## Objet visible dans l'hôtel, vendu dans l'onglet Objets (voir HotelView).
 @export var decor: bool = false
+## Multiplie les saletés laissées, et la durée pour les nettoyer.
+@export var mess_rate: float = 1.0
+@export var mop_time: float = 1.0
 ## Satisfaction gagnée à l'arrivée, et à chaque repas servi.
 @export var welcome: float = 0.0
 @export var meal_joy: float = 0.0

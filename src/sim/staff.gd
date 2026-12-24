@@ -25,13 +25,14 @@ enum Task {
 	CAT,  ## Nourrir le chat.
 	DRINK,  ## Servir un verre au bar.
 	COINS,  ## Relever les pièces de la salle de jeux.
+	MOP,  ## Nettoyer une saleté au sol.
 }
 enum Skill { DESK, CLEAN, KITCHEN, REPAIR }
 
 const SKILL_NAMES: Array[String] = ["Accueil", "Ménage", "Cuisine", "Réparer"]
 ## Compétence utilisée par chaque travail sur place.
 const TASK_SKILLS: Dictionary = {
-	Task.CLEAN: Skill.CLEAN, Task.WASHER: Skill.CLEAN, Task.DRYER: Skill.CLEAN,
+	Task.CLEAN: Skill.CLEAN, Task.WASHER: Skill.CLEAN, Task.DRYER: Skill.CLEAN, Task.MOP: Skill.CLEAN,
 	Task.SERVE: Skill.DESK, Task.TAXI: Skill.DESK, Task.DRINK: Skill.DESK, Task.COOK: Skill.KITCHEN, Task.CLEAR: Skill.KITCHEN,
 	Task.REPAIR: Skill.REPAIR,
 }
@@ -42,7 +43,7 @@ const QUEUE_MAX: int = 6
 var id: StringName
 var name: String
 var home: Vector2i
-## File : {"task": Task, "target": Room, Guest, DiningTable, Incident, Request, HotelCat ou null,
+## File : {"task": Task, "target": Room, Guest, DiningTable, Incident, Request, HotelCat, Mess ou null,
 ## "own": vrai s'il l'a choisi lui-même}. La première entrée est en cours.
 var queue: Array[Dictionary] = []
 var clean_linen: int = 0

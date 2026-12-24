@@ -184,6 +184,8 @@ static func _make(type: StringName, sim: HotelSim) -> Object:
 		&"Rating": return sim.rating
 		&"Works": return sim.works
 		&"Leisure": return sim.leisure
+		&"Filth": return sim.filth
+		&"Mess": return Mess.new()
 		&"Regulars": return sim.regulars
 		&"Regular": return Regular.new()
 		&"Requests": return sim.requests

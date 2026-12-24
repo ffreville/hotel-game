@@ -55,7 +55,13 @@ func test_each_condition() -> void:
 		&"care": func(s: HotelSim) -> void: s.records["requests"] = 10,
 		&"cat": func(s: HotelSim) -> void: s.records["cat_days"] = 7,
 		&"debt": func(s: HotelSim) -> void: s.hotel = Catalog.INN,
-		&"inn": func(s: HotelSim) -> void: s.records["restored"] = 1,
+		&"mop": func(s: HotelSim) -> void: s.records["mopped"] = 50,
+		&"inn": func(s: HotelSim) -> void:
+			s.hotel = Catalog.INN
+			s.records["restored"] = 1,
+		&"city": func(s: HotelSim) -> void:
+			s.hotel = Catalog.CITY
+			s.records["restored"] = 1,
 		&"palace": func(s: HotelSim) -> void: s.rating.stars = 5,
 	}
 	check_eq(cases.size(), Achievements.LIST.size(), "chaque succès a son cas")

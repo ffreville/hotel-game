@@ -59,7 +59,7 @@ func show_intro(rules_only: bool = false) -> void:
 	_line("MÉNAGE : prends des draps à l'étagère, fais la chambre, puis dépose le linge sale au bac, juste à côté.")
 	_line("LINGE : lave, passe au sèche-linge, puis range les draps secs.")
 	_line("REPAS : cuisine, prends les assiettes sur le passe, sers à table ou en chambre, puis débarrasse.")
-	_line("PANNES : prends les outils, puis clique le problème. FATIGUE : un café.")
+	_line("PANNES : prends les outils, puis clique le problème. SOL SALE : clique la saleté. FATIGUE : un café.")
 	_line("BOUTIQUE : ouverte tout le temps, même pour bâtir un bar. « Former », sur une carte, rend plus rapide.")
 	_line("NUIT : le bouton ×20 l'accélère. Elle ralentit seule en cas de problème.")
 	_line("CARTE : fais-la glisser, molette ou Z pour le zoom. Les icônes à gauche mènent à ce qui t'attend.")
@@ -74,21 +74,24 @@ func show_hotel(hotel: HotelData) -> void:
 	for text in hotel.story:
 		_line(text)
 	_line("Les règles du jeu sont dans le menu (Échap).", Pal.PAPER_DARK)
-	_confirm("Ouvrir l'auberge")
+	_confirm(hotel.open_text)
 
 
 func show_restored(sim: HotelSim) -> void:
-	_open("Auberge restaurée !")
-	_line("Les %d chambres sont en état, les grands travaux sont finis et la banque n'attend plus rien." % sim.rooms.size())
+	_open(sim.hotel.done_title)
+	_line(sim.hotel.done_text)
+	for hotel in Catalog.hotels():
+		if hotel.needs == sim.hotel.id and hotel.needs_finished:
+			_line("Nouvel hôtel débloqué : %s. Il t'attend dans « Nouvelle partie »." % hotel.title, Pal.GOLD)
 	_line("Il t'a fallu %d jours. En caisse : %d €. Réputation : %s sur 5." % [sim.day, sim.money, Rating.note_text(sim.reputation)], Pal.GREEN)
-	_line("La partie continue : l'auberge peut encore gagner des étoiles." if sim.rating.stars < Rating.MAX else "La partie continue aussi longtemps que tu veux.")
+	_line("La partie continue : il reste des étoiles à gagner." if sim.rating.stars < Rating.MAX else "La partie continue aussi longtemps que tu veux.")
 	_confirm("Continuer")
 
 
 func show_report(r: Dictionary) -> void:
 	_open("Bilan du jour %d" % r["day"])
 	_line("Séjours encaissés : %d €    Charges : -%d €    Lessive : -%d €    Cuisine : -%d €" % [r["income"], r["costs"], r["laundry"], r["food"]])
-	_line("Repas servis : %d    Ratés : %d" % [r["meals"], r["meals_missed"]], Pal.ORANGE if r["meals_missed"] > 0 else Pal.PAPER)
+	_line("Repas servis : %d    Ratés : %d%s" % [r["meals"], r["meals_missed"], "    Saletés nettoyées : %d" % r["mopped"] if r.get("mopped", 0) > 0 else ""], Pal.ORANGE if r["meals_missed"] > 0 else Pal.PAPER)
 	_line("Résultat : %+d €%s" % [r["net"], "    Achats et formations : -%d €" % r["invested"] if r["invested"] > 0 else ""], Pal.GREEN if r["net"] >= 0 else Pal.RED)
 	_line("En caisse : %d €%s" % [r["money"], ". Tu peux continuer, mais plus rien acheter en boutique." if r["money"] < 0 else ""], Pal.GREEN if r["money"] >= 0 else Pal.RED)
 	if r.get("repaid", 0) > 0:
@@ -127,7 +130,7 @@ func show_star(sim: HotelSim) -> void:
 	if sim.rating.stars == Rating.MAX:
 		_line("Ton hôtel est un palace. Continue aussi longtemps que tu veux !", Pal.GREEN)
 	for hotel in Catalog.hotels():
-		if hotel.needs == sim.hotel.id and hotel.needs_stars == sim.rating.stars:
+		if hotel.needs == sim.hotel.id and not hotel.needs_finished and hotel.needs_stars == sim.rating.stars:
 			_line("Nouvel hôtel débloqué : %s. Il t'attend dans « Nouvelle partie »." % hotel.title, Pal.GREEN)
 	_line("Nouveautés :", Pal.GOLD)
 	for text in sim.rating.opens(sim, sim.rating.stars):
@@ -153,8 +156,8 @@ func show_week(sim: HotelSim) -> void:
 
 func show_goals(sim: HotelSim) -> void:
 	_open("Objectifs")
-	if sim.hotel.ruined():
+	if sim.hotel.page != "":
 		GoalList.restoration(_box, sim)
-	GoalList.fill(_box, sim, not sim.hotel.ruined())
+	GoalList.fill(_box, sim, sim.hotel.page == "")
 	_confirm("Retour au jeu")
 	closable = true

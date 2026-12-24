@@ -146,12 +146,12 @@ func _hotel_card(hotel: HotelData) -> Control:
 	box.add_child(PixelTheme.label(hotel.title, Pal.GOLD if free else Pal.PAPER_DARK))
 	var text := PixelTheme.label(hotel.text, Pal.PAPER)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.custom_minimum_size = Vector2(150, 30)
+	text.custom_minimum_size = Vector2(130, 30)
 	box.add_child(text)
 	var best := GameState.achievements.best(hotel.id)
 	var state := "Pas encore joué."
 	if not free:
-		state = "Il faut %d étoiles dans %s." % [hotel.needs_stars, Catalog.hotel(hotel.needs).title]
+		state = hotel.lock_text(Catalog.hotel(hotel.needs))
 	elif GameState.achievements.finished.has(hotel.id):
 		state = "Terminé ! %d étoile%s." % [best, "s" if best > 1 else ""]
 	elif best > 0:
@@ -202,7 +202,7 @@ func _achievements() -> void:
 	if counting:
 		_note("Les compteurs sont ceux de la partie ouverte : jour %d." % GameState.sim.day)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 0)
 	_box.add_child(grid)

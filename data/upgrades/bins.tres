@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"bins"
+title = "Poubelles partout"
+description = "Encore un quart en moins."
+icon = "icon_trash"
+price = 140
+hours = 3.0
+restoration = true
+delivery = true
+mess_rate = 0.75

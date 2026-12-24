@@ -94,6 +94,8 @@ func install(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> void:
 	sim.rules.meal_joy += upgrade.meal_joy
 	sim.rules.hall_wait *= upgrade.hall_wait
 	sim.rules.tip_jar += upgrade.tip_jar
+	sim.rules.mess_chance *= upgrade.mess_rate
+	sim.rules.mop_time *= upgrade.mop_time
 
 
 ## Chambres possibles à cet emplacement. Une ruine garde son type d'origine.

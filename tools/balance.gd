@@ -12,7 +12,7 @@ const DECISION_STEP: float = 2.0
 
 ## « hôtelier sans pièces » : ni bar ni salle de jeux, pour mesurer leur effet.
 var no_wings: bool = false
-## Dernier argument « auberge » : joue l'hôtel à restaurer.
+## Dernier argument « auberge » ou « ville » : joue cet hôtel à thème.
 var hotel: HotelData = Catalog.CLASSIC
 
 
@@ -21,6 +21,8 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty() and args[0].is_valid_int():
 		games = args[0].to_int()
+	if args.has("ville"):
+		hotel = Catalog.CITY
 	if args.has("auberge"):
 		hotel = Catalog.INN
 	var bots: Dictionary = {
@@ -64,6 +66,8 @@ func _initialize() -> void:
 		var purrs := 0.0
 		# Parties passées au moins un matin sous zéro.
 		var red := 0
+		var mopped := 0.0
+		var clean_nights := 0.0
 		var restored_days: Array[int] = []
 		var welcomed := 0.0
 		var star_days := {2: [], 3: [], 4: [], 5: []}
@@ -113,6 +117,8 @@ func _initialize() -> void:
 			asked += sim.record("requests")
 			drinks += sim.record("drinks")
 			coins += sim.record("coins")
+			mopped += sim.record("mopped")
+			clean_nights += sim.record("clean_nights")
 			purrs += sim.record("cat_days")
 			book += sim.regulars.book.size()
 			welcomed += sim.record("welcomed")
@@ -121,9 +127,10 @@ func _initialize() -> void:
 		print("%-20s %8.0f %8.2f %8.2f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f" % [
 			bot_name, sum["money"] / n, sum["stars"] / n, sum["rep"] / n,
 			sum["lost"] / n, sum["reviews"] / n, sum["noise"] / n, sum["meals"] / n, sum["missed"] / n, sum["fixed"] / n, sum["broken"] / n] + _star_text(star_days, games))
-		if hotel.ruined():
+		if hotel.page != "":
 			restored_days.sort()
-			print("  auberge restaurée : %s" % [restored_days])
+			print("  but atteint : %s" % [restored_days])
+		print("  saletés nettoyées : %.1f, soirs propres : %.1f" % [mopped / n, clean_nights / n])
 		print("  demandes réussies : %.1f, chat nourri : %.1f jours, dans le rouge : %d%%" % [asked / n, purrs / n, 100.0 * red / n])
 		print("  verres servis : %.1f, pièces relevées : %.0f €" % [drinks / n, coins / n])
 		print("  habitués : %.1f au carnet, %.1f retours réussis" % [book / n, welcomed / n])
@@ -276,6 +283,10 @@ func _shop_owner(sim: HotelSim, hires: bool) -> void:
 						continue
 					if spare.call(upgrade.price):
 						sim.shop.buy(sim, upgrade, room)
+	if hotel == Catalog.CITY:
+		for upgrade in hotel.restorations:
+			if spare.call(upgrade.price):
+				sim.shop.buy(sim, upgrade)
 	if hotel.ruined():
 		# D'abord ce qui rapporte, la dette avec ce qui reste.
 		for upgrade in hotel.restorations:
@@ -480,7 +491,20 @@ func _laundry(sim: HotelSim, who: Staff) -> void:
 		_give(sim, who, Staff.Task.WASHER)
 
 
+## La saleté libre la plus proche.
+func _mop(sim: HotelSim, who: Staff) -> void:
+	if not who.queue.is_empty() or sim.night:
+		return
+	var best: Mess = null
+	for mess in sim.filth.active:
+		if not sim.staff.any(func(s: Staff) -> bool: return s.has_order(Staff.Task.MOP, mess)) and (best == null or who.pos.distance_to(mess.cell) < who.pos.distance_to(best.cell)):
+			best = mess
+	if best != null:
+		_give(sim, who, Staff.Task.MOP, best)
+
+
 func _clean(sim: HotelSim, who: Staff) -> void:
+	_mop(sim, who)
 	if not who.queue.is_empty():
 		return
 	var work := sim.rooms.any(func(r: Room) -> bool: return r.can_be_cleaned() and not r.blocked())

@@ -116,6 +116,8 @@ static func _jobs(sim: HotelSim, who: Staff) -> Array[Dictionary]:
 		_add(out, sim, who, Staff.Task.COINS, null, 34.0, Leisure.COINS_SPOT)
 	if sim.cat != null and not sim.cat.fed:
 		_add(out, sim, who, Staff.Task.CAT, sim.cat, 45.0, Vector2i(sim.cat.pos.round()))
+	for mess in sim.filth.active:
+		_add(out, sim, who, Staff.Task.MOP, mess, 60.0, mess.cell)
 	_linen(out, sim, who)
 	return out
 

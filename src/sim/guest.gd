@@ -39,6 +39,12 @@ var extra_fee: int = 0
 var spot: int = -1
 ## Vient à l'improviste : personne ne l'attend, il n'est pas annoncé.
 var surprise: bool = false
+## Saletés : en trajet, cases restantes quand il en laissera une (-1 : aucune),
+## laquelle, et combien l'ont déjà dégoûté.
+var strolling: bool = false
+var mess_after: int = -1
+var mess_kind: int = 0
+var messes_seen: int = 0
 ## Heures de la journée en cours (séjour) : -1 si sans objet.
 var out_minute: float = -1.0
 var back_minute: float = -1.0

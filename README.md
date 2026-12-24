@@ -13,8 +13,11 @@ servir les repas, ne jamais manquer de draps propres, et mener l'hôtel jusqu'à
 |---|---|---|
 | Le Classique | tout de suite | cinq étoiles |
 | L'auberge à restaurer | à 3 étoiles dans le Classique | restaurer 9 chambres, la cuisine, le toit et la façade, et rembourser 2500 € |
+| Le Crassebourg | une fois l'auberge restaurée | nettoyer 250 saletés, réussir 15 soirs propres et avoir 4 étoiles |
 
-Aucun n'a de date limite. `tools/balance.gd` accepte « auberge » en dernier argument.
+Aucun n'a de date limite. `tools/balance.gd` accepte « auberge » ou « ville » en dernier argument.
+
+Dans tous les hôtels, un client peut salir le sol (boue, vomi, pipi, nourriture, déchets) : rare ailleurs, constant au Crassebourg. Voir `src/sim/filth.gd` et le groupe « Saletés » de `src/data/hotel_rules.gd`.
 
 ## Lancer
 
