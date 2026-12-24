@@ -1,7 +1,7 @@
 class_name Staff
 extends Walker
-## Un employé et sa file d'ordres. Sans ordre, il reste où il est : chaque
-## action vient d'un clic du joueur.
+## Un employé et sa file d'ordres. Autonome (`auto`), il choisit lui-même quoi
+## faire quand sa file est vide (Initiative). Sinon, il attend les clics du joueur.
 
 enum Task {
 	CLEAN,  ## Faire ou rafraîchir une chambre (il faut porter une parure propre).
@@ -42,7 +42,8 @@ const QUEUE_MAX: int = 6
 var id: StringName
 var name: String
 var home: Vector2i
-## File : {"task": Task, "target": Room, Guest, DiningTable, Incident, Request, HotelCat ou null}. La première entrée est en cours.
+## File : {"task": Task, "target": Room, Guest, DiningTable, Incident, Request, HotelCat ou null,
+## "own": vrai s'il l'a choisi lui-même}. La première entrée est en cours.
 var queue: Array[Dictionary] = []
 var clean_linen: int = 0
 var dirty_linen: int = 0
@@ -59,6 +60,9 @@ var character: TraitData = TraitData.new()
 var skills: Array[int] = [0, 0, 0, 0]
 ## Salaire par jour d'une personne embauchée en cours de partie, sinon 0.
 var wage: int = 0
+## Enchaîne seul ses tâches. `idle` : minutes passées sans ordre.
+var auto: bool = false
+var idle: float = 0.0
 ## Parti en formation : ni visible, ni disponible.
 var absent: bool = false
 ## Skill où elle va plus vite, ou -1. Tout le monde peut tout faire.
@@ -117,7 +121,12 @@ func at_desk() -> bool:
 
 
 func has_order(task: Task, target: RefCounted = null) -> bool:
-	for order in queue:
-		if order["task"] == task and order["target"] == target:
-			return true
-	return false
+	return find_order(task, target) >= 0
+
+
+## Place de cet ordre dans la file, ou -1.
+func find_order(task: Task, target: RefCounted = null) -> int:
+	for i in queue.size():
+		if queue[i]["task"] == task and queue[i]["target"] == target:
+			return i
+	return -1

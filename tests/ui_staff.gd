@@ -89,5 +89,40 @@ func _ready() -> void:
 	GameState.paused = true
 	_check(sim.staff.size() == 3 and main.selected_staff == lou, "retour à trois, Lou est choisi")
 	_check(main.hud._cards.size() == 3, "trois cartes")
+	print("Employés autonomes")
+	var cam := sim.receptionist()
+	for who in sim.staff:
+		sim.drop_everything(who)
+		who.energy = 100.0
+		sim.set_auto(who, false)
+	sim.incidents.active.clear()
+	for room in sim.rooms:
+		room.incident = null
+		if room.guest == null:
+			room.state = Room.State.DIRTY
+	sim.shelf = 4
+	await _press_named(main.hud._cards[1], "Auto")
+	_check(lou.auto and not main.menu.visible, "« Auto » sur la carte de Lou")
+	sim.tick(1.0)
+	await _frames(2)
+	_check(not lou.queue.is_empty(), "Lou choisit une tâche : %s" % lou.status)
+	await _shot("s8_auto")
+	var room: Room = null
+	for o in lou.queue:
+		room = o["target"] as Room
+	_check(room != null, "une chambre à faire")
+	main.selected_staff = cam
+	cam.clean_linen = 1
+	await _click(_room_point(room))
+	_check(main.menu.entries[0]["text"].ends_with("(au lieu de Lou)"), "le menu prévient : « %s »" % main.menu.entries[0]["text"])
+	await _shot("s9_reprendre")
+	await _press_named(main.menu, "Act_clean")
+	sim.tick(1.0)
+	_check(cam.has_order(Staff.Task.CLEAN, room) and not lou.has_order(Staff.Task.CLEAN, room), "Camille prend la chambre")
+	_check(not lou.queue.is_empty(), "Lou fait autre chose : %s" % lou.status)
+	main.selected_staff = lou
+	await _key(KEY_A)
+	_check(not lou.auto, "A : Lou attend de nouveau tes ordres")
+	_check(_overflow(main.hud).is_empty(), "les cartes tiennent : %s" % [_overflow(main.hud)])
 	print("ui_staff : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)

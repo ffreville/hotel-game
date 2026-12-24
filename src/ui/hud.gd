@@ -4,6 +4,7 @@ extends Control
 
 signal staff_picked(who: Staff)
 signal train_pressed(who: Staff)
+signal auto_pressed(who: Staff)
 signal refuse_pressed
 signal zoom_pressed
 ## Notification cliquée : la case à montrer.
@@ -172,6 +173,7 @@ func show_team(sim: HotelSim) -> void:
 		var card := StaffCard.new(s, sim.staff.size() > 3)
 		card.picked.connect(staff_picked.emit)
 		card.train_pressed.connect(train_pressed.emit)
+		card.auto_pressed.connect(auto_pressed.emit)
 		_cards_box.add_child(card)
 		_cards.append(card)
 

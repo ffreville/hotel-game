@@ -151,19 +151,28 @@ static func _order(out: Array[Dictionary], sim: HotelSim, who: Staff, id: String
 		reason = "chambre pas prête"
 	else:
 		reason = _missing(sim, who, task, target)
+		if reason != "" and who.auto:
+			# Autonome : va chercher seul ce qui lui manque.
+			var first := Initiative.needs(sim, who, task, target)
+			if not first.is_empty() and Initiative.can_prepare(sim, who, first, true):
+				reason = ""
 		if reason == "":
 			reason = sim.order_refusal(who, task, target)
+	var before := sim.replaced(who, task, target)
+	if before != null and reason == "":
+		text += " (au lieu de %s)" % before.name
 	_add(out, id, text, reason, task, target)
 
 
 ## Ce qui ferait échouer l'ordre une fois sur place, en comptant ce que les
 ## ordres déjà en file vont apporter.
 static func _missing(sim: HotelSim, who: Staff, task: Staff.Task, target: RefCounted) -> String:
+	var kept := sim.kept_orders(who)
 	var queued := func(t: Staff.Task) -> int:
-		return who.queue.filter(func(o: Dictionary) -> bool: return o["task"] == t).size()
+		return kept.filter(func(o: Dictionary) -> bool: return o["task"] == t).size()
 	var rules := sim.rules
 	# Avec d'autres ordres avant, la situation aura changé : on laisse essayer.
-	var now := who.queue.is_empty()
+	var now := kept.is_empty()
 	match task:
 		Staff.Task.CLEAN:
 			if who.clean_linen + queued.call(Staff.Task.TAKE) * rules.carry_clean - queued.call(Staff.Task.CLEAN) <= 0:

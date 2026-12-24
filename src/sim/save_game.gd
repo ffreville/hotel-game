@@ -5,9 +5,9 @@ class_name SaveGame
 ## numéro, car chambres, clients et employés se référencent en boucle.
 
 ## À augmenter si une ancienne sauvegarde ne peut plus être relue.
-const VERSION: int = 4
+const VERSION: int = 5
 ## Versions encore lisibles (voir decode).
-const READABLE: Array[int] = [1, 2, 3, 4]
+const READABLE: Array[int] = [1, 2, 3, 4, 5]
 ## Ce qui vient du catalogue ou se reconstruit : jamais dans le fichier.
 const SKIPPED: Dictionary = {
 	&"HotelSim": ["rules", "guest_types", "map"],
@@ -135,6 +135,9 @@ static func decode(data: Dictionary) -> HotelSim:
 			sim.map.open_wing(wing)
 	if data["version"] < 4:
 		_leave_the_old_building(sim)
+	if data["version"] < 5:
+		for who in sim.staff.slice(1):
+			who.auto = true
 	sim.step_aside()
 	return sim
 

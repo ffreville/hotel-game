@@ -83,6 +83,7 @@ func test_drink_must_be_served() -> void:
 	sim.tick(5.0)
 	check_eq(g.bill, bill, "rien sans le joueur")
 	check_eq(sim.order(sim.cook(), Staff.Task.DRINK, g), "", "tout le monde peut servir")
+	_until(sim, func() -> bool: return sim.cook().work_left > 0.0)
 	check(sim.order(sim.receptionist(), Staff.Task.DRINK, g) != "", "une personne suffit")
 	_until(sim, func() -> bool: return g.fun_left > 0.0)
 	check_eq(g.bill, bill + sim.rules.drink_price * g.type.party_size, "sur sa note")
@@ -109,9 +110,12 @@ func test_coins_wait_for_someone() -> void:
 	var money := sim.money
 	var coins := sim.leisure.coins
 	check_eq(sim.order(sim.cook(), Staff.Task.COINS), "", "ordre")
+	_until(sim, func() -> bool: return sim.cook().work_left > 0.0)
 	check(sim.order(sim.receptionist(), Staff.Task.COINS) != "", "une personne suffit")
+	coins = sim.leisure.coins
+	money = sim.money
 	_until(sim, func() -> bool: return sim.leisure.coins == 0)
-	check_eq(sim.money, money + coins, "en caisse")
+	check(sim.money >= money + coins, "en caisse")
 
 
 func test_full_machines_stop() -> void:

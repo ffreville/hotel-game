@@ -58,6 +58,7 @@ convient, orange : plaintes, rouge : impossible).
 | Molette, ou touche Z | Agrandit ou dézoome |
 | Icône à gauche | Notification : montre l'endroit, un par un s'il y en a plusieurs |
 | Touche O, ou clic sur l'étoile en haut | Objectifs de la prochaine étoile (O ou Échap les referme) |
+| Touche A, ou « Auto » sur une carte | La personne enchaîne seule ses tâches, ou attend tes ordres |
 | Touche M | Coupe ou remet le son |
 | Espace, 1, 2, 3 | Pause, vitesses ×1, ×2, ×4 (×20 la nuit) |
 | Touche B, bouton Boutique, ou clic sur un emplacement vide | Boutique, personnel et travaux en cours (le temps s'arrête) |
@@ -67,6 +68,20 @@ convient, orange : plaintes, rouge : impossible).
 Tout le monde peut tout faire. Chacun a une spécialité (accueil, ménage, cuisine ou
 réparations), montrée par l'icône de sa carte : ce travail-là lui prend 30 % de temps en
 moins. Réglages : `specialty` (`data/staff/`) et `specialty_time` (`src/data/hotel_rules.gd`).
+
+## Employés autonomes
+
+Une personne embauchée enchaîne seule ses tâches : bouton « Auto » de sa carte, ou touche A.
+La première personne attend tes clics, mais on peut aussi la passer en « Auto ».
+
+- Après 4 minutes sans ordre (`initiative_minutes`), elle choisit la tâche la plus utile,
+  de préférence dans sa spécialité et près d'elle, et va chercher seule draps, assiettes ou outils.
+- Personne ne prend une tâche déjà dans la file d'un autre.
+- Tes ordres passent devant ses idées. Si tu donnes sa tâche à quelqu'un d'autre avant
+  qu'elle l'ait commencée, elle en change aussitôt. Marcher ne compte pas comme commencer.
+- Le choix des chambres, les achats, les formations et la place du chat restent au joueur.
+
+Règles et priorités : `src/sim/initiative.gd`.
 
 ## Départ et équipe
 

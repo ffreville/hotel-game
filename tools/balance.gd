@@ -40,6 +40,10 @@ func _initialize() -> void:
 		"entraide": _bot_alone,
 		"seul": _bot_alone,
 		"seul puis deux": _bot_alone,
+		"autonome": _bot_lead,
+		"tout autonome": _bot_rooms,
+		"hôtelier autonome": _bot_lead,
+		"hôtelier tout autonome": _bot_rooms,
 	}
 	if args.size() > 1:
 		bots = {args[1]: bots.get(args[1], _bot_careful)}
@@ -65,9 +69,12 @@ func _initialize() -> void:
 				# La nuit, l'équipe dort sauf en cas de besoin.
 				if not sim.night or _woken(sim):
 					# Avant l'arrivée des renforts, on fait tout soi-même.
-					var play: Callable = _bot_alone if sim.staff.size() == 1 and bot_name != "passif" else bots[bot_name]
+					var play: Callable = _bot_alone if sim.staff.size() == 1 and bot_name != "passif" and not bot_name.contains("tout auto") else bots[bot_name]
 					play.call(sim)
 				_hire(sim, bot_name)
+				# Les bots d'avant font tout à la main.
+				for s in sim.staff:
+					s.auto = bot_name.ends_with("autonome") and (s != sim.staff[0] or bot_name.contains("tout"))
 				# Achats quand les chambres sont vides : après les départs.
 				if (sim.minute > 10.5 * 60.0 and sim.minute < 13.0 * 60.0) or bot_name.begins_with("hôtelier"):
 					_shop(sim, bot_name)
@@ -117,6 +124,12 @@ func _star_text(star_days: Dictionary, games: int) -> String:
 	return out
 
 
+## Un ordre du joueur reprend la tâche d'un autre : les bots ne le font pas.
+func _give(sim: HotelSim, who: Staff, task: Staff.Task, target: RefCounted = null) -> void:
+	if sim.replaced(who, task, target) == null:
+		sim.order(who, task, target)
+
+
 # --- Bots -----------------------------------------------------------------------
 
 ## Vrai si quelque chose demande l'équipe en pleine nuit.
@@ -150,6 +163,31 @@ func _bot_alone(sim: HotelSim) -> void:
 			_clean(sim, s)
 
 
+## L'équipe se débrouille ; le joueur ne fait que choisir les chambres.
+func _bot_rooms(sim: HotelSim) -> void:
+	_relocate(sim)
+	_assign(sim, true)
+
+
+## En plus, il occupe Camille lui-même.
+func _bot_lead(sim: HotelSim) -> void:
+	_bot_rooms(sim)
+	var lead := sim.receptionist()
+	if lead.queue.is_empty() and lead.tired(sim.rules):
+		_give(sim, lead, Staff.Task.BREAK)
+	for g in sim.guests:
+		if sim.can_be_served(g):
+			_give(sim, lead, Staff.Task.SERVE, g)
+	_leisure_one(sim, lead)
+	if not sim.night:
+		_clean(sim, lead)
+
+
+func _leisure_one(sim: HotelSim, who: Staff) -> void:
+	if who.queue.is_empty() and not sim.leisure.waiting(sim).is_empty():
+		_give(sim, who, Staff.Task.DRINK, sim.leisure.waiting(sim)[0])
+
+
 func _bot_passive(_sim: HotelSim) -> void:
 	pass
 
@@ -178,7 +216,7 @@ func _bot_careful(sim: HotelSim) -> void:
 func _breaks(sim: HotelSim) -> void:
 	for s in sim.staff:
 		if s.queue.is_empty() and s.tired(sim.rules):
-			sim.order(s, Staff.Task.BREAK)
+			_give(sim, s, Staff.Task.BREAK)
 
 
 ## La personne embauchée fait le ménage avec Lou.
@@ -257,16 +295,16 @@ func _bot_team(sim: HotelSim) -> void:
 func _serve(sim: HotelSim) -> void:
 	for r in sim.requests.active:
 		if r.open(sim.minute):
-			sim.order(sim.housekeeper() if r.kind == Request.Kind.PILLOW else sim.receptionist(), r.task(), r)
+			_give(sim, sim.housekeeper() if r.kind == Request.Kind.PILLOW else sim.receptionist(), r.task(), r)
 	if sim.cat != null:
 		if not sim.cat.fed and not sim.night and sim.housekeeper().queue.size() < 2:
-			sim.order(sim.housekeeper(), Staff.Task.CAT, sim.cat)
+			_give(sim, sim.housekeeper(), Staff.Task.CAT, sim.cat)
 		var sneezer := sim.guests.any(func(g: Guest) -> bool: return g.allergic and not g.sneezed and g.state <= Guest.State.AT_DESK and g.arrival_minute < sim.minute + 30.0)
 		if sim.cat.in_hall == sneezer:
 			sim.move_cat()
 	for g in sim.guests:
 		if sim.can_be_served(g):
-			sim.order(sim.receptionist(), Staff.Task.SERVE, g)
+			_give(sim, sim.receptionist(), Staff.Task.SERVE, g)
 	_leisure(sim)
 
 
@@ -277,9 +315,9 @@ func _leisure(sim: HotelSim) -> void:
 			continue
 		var thirsty := sim.leisure.waiting(sim).filter(func(g: Guest) -> bool: return not sim.staff.any(func(s: Staff) -> bool: return s.has_order(Staff.Task.DRINK, g)))
 		if not thirsty.is_empty():
-			sim.order(who, Staff.Task.DRINK, thirsty[0])
+			_give(sim, who, Staff.Task.DRINK, thirsty[0])
 		elif sim.leisure.coins * 2 >= sim.rules.coins_max:
-			sim.order(who, Staff.Task.COINS)
+			_give(sim, who, Staff.Task.COINS)
 
 
 ## Noé cuisine un peu d'avance, sert, puis débarrasse.
@@ -289,18 +327,18 @@ func _kitchen(sim: HotelSim, who: Staff) -> void:
 	var hungry := sim.guests.filter(Restaurant.can_be_fed)
 	hungry.sort_custom(func(a: Guest, b: Guest) -> bool: return a.meal_waited > b.meal_waited)
 	if who.plates > 0 and not hungry.is_empty():
-		sim.order(who, Staff.Task.FEED, hungry[0])
+		_give(sim, who, Staff.Task.FEED, hungry[0])
 		return
 	var soon := sim.guests.filter(func(g: Guest) -> bool:
 		return g.meal == Guest.Meal.WAITING or (g.meal == Guest.Meal.PLANNED and g.meal_minute < sim.minute + 30.0)).size()
 	if who.plates == 0 and sim.restaurant.plates > 0 and not hungry.is_empty():
-		sim.order(who, Staff.Task.PLATES)
+		_give(sim, who, Staff.Task.PLATES)
 	elif sim.restaurant.plates + who.plates < soon and sim.out_of_order(IncidentData.Target.STOVE) == "":
-		sim.order(who, Staff.Task.COOK)
+		_give(sim, who, Staff.Task.COOK)
 	else:
 		for table in sim.restaurant.tables:
 			if table.dirty:
-				sim.order(who, Staff.Task.CLEAR, table)
+				_give(sim, who, Staff.Task.CLEAR, table)
 				return
 
 
@@ -310,13 +348,13 @@ func _repair(sim: HotelSim, who: Staff) -> void:
 		return
 	if sim.incidents.active.is_empty():
 		if who.has_tools:
-			sim.order(who, Staff.Task.TOOLS)
+			_give(sim, who, Staff.Task.TOOLS)
 		return
 	var urgent := sim.incidents.active.duplicate()
 	urgent.sort_custom(func(a: Incident, b: Incident) -> bool: return a.data.drain > b.data.drain)
 	if urgent[0].data.needs_tools and not who.has_tools:
-		sim.order(who, Staff.Task.TOOLS)
-	sim.order(who, Staff.Task.REPAIR, urgent[0])
+		_give(sim, who, Staff.Task.TOOLS)
+	_give(sim, who, Staff.Task.REPAIR, urgent[0])
 
 
 ## Reloge les clients d'une chambre inhabitable si une autre est prête.
@@ -404,13 +442,13 @@ func _laundry(sim: HotelSim, who: Staff) -> void:
 	var washer_ok := sim.out_of_order(IncidentData.Target.WASHER) == ""
 	var dryer_ok := sim.out_of_order(IncidentData.Target.DRYER) == ""
 	if dryer_ok and sim.dryer.done():
-		sim.order(who, Staff.Task.DRYER)
+		_give(sim, who, Staff.Task.DRYER)
 	elif not washer_ok:
 		return
 	elif sim.dryer.empty() and sim.washer.done():
-		sim.order(who, Staff.Task.WASHER)
+		_give(sim, who, Staff.Task.WASHER)
 	elif sim.washer.empty() and sim.dirty_bin >= 2:
-		sim.order(who, Staff.Task.WASHER)
+		_give(sim, who, Staff.Task.WASHER)
 
 
 func _clean(sim: HotelSim, who: Staff) -> void:
@@ -418,11 +456,11 @@ func _clean(sim: HotelSim, who: Staff) -> void:
 		return
 	var work := sim.rooms.any(func(r: Room) -> bool: return r.can_be_cleaned() and not r.blocked())
 	if who.dirty_linen >= sim.rules.carry_dirty or (who.dirty_linen > 0 and (who.clean_linen == 0 or not work)):
-		sim.order(who, Staff.Task.DROP)
+		_give(sim, who, Staff.Task.DROP)
 		return
 	if who.clean_linen == 0:
 		if work and sim.shelf > 0:
-			sim.order(who, Staff.Task.TAKE)
+			_give(sim, who, Staff.Task.TAKE)
 		return
 	# D'abord les chambres promises, puis les vides, puis les séjours.
 	var best: Room = null
@@ -435,4 +473,4 @@ func _clean(sim: HotelSim, who: Staff) -> void:
 			best_rank = rank
 			best = room
 	if best != null:
-		sim.order(who, Staff.Task.CLEAN, best)
+		_give(sim, who, Staff.Task.CLEAN, best)

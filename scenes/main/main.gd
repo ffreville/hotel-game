@@ -51,6 +51,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.staff_picked.connect(_pick_staff)
 	hud.train_pressed.connect(_show_training)
+	hud.auto_pressed.connect(_toggle_auto)
 	hud.refuse_pressed.connect(_refuse_selected)
 	hud.zoom_pressed.connect(switch_zoom)
 	hud.look_pressed.connect(look_at_cell)
@@ -370,6 +371,8 @@ func _key(key: Key) -> void:
 			_open_shop()
 		KEY_O:
 			_show_goals()
+		KEY_A:
+			_toggle_auto(selected_staff)
 		KEY_M:
 			sounds.toggle()
 		KEY_ESCAPE:
@@ -382,6 +385,12 @@ func _key(key: Key) -> void:
 		KEY_TAB:
 			var all := GameState.sim.staff
 			selected_staff = all[(all.find(selected_staff) + 1) % all.size()]
+
+
+## Autonome ou non : enchaîne seul ses tâches, ou attend les clics.
+func _toggle_auto(who: Staff) -> void:
+	GameState.sim.set_auto(who, not who.auto)
+	hud.show_message("%s enchaîne ses tâches sans attendre." % who.name if who.auto else "%s attend tes ordres." % who.name, false)
 
 
 ## Clic sur la carte : choisit un employé, attribue une chambre au client
@@ -435,7 +444,7 @@ func _on_action(entry: Dictionary) -> void:
 	var error := ""
 	menu.close()
 	if entry["task"] >= 0:
-		error = sim.order(selected_staff, entry["task"], target)
+		error = sim.ask(selected_staff, entry["task"], target)
 	elif entry["id"] == &"choose":
 		if _can_be_placed(target as Guest):
 			selected_guest = target

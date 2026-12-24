@@ -94,7 +94,8 @@ func _play(seed_value: int, alone: bool) -> void:
 			continue
 		await _follow(step)
 	_check(not sim.guided and sim.day == Guide.LAST_DAY + 1, "le guide va jusqu'au bout (jour %d, %d essais)" % [sim.day, tries])
-	var missing := Guide.STEPS.map(func(s: Dictionary) -> StringName: return s["id"]).filter(func(id: StringName) -> bool: return not seen.has(id) and not (alone and id == &"team"))
+	# Le renfort fait seul une partie du travail : ces gestes ne sont plus à montrer.
+	var missing := Guide.STEPS.map(func(s: Dictionary) -> StringName: return s["id"]).filter(func(id: StringName) -> bool: return not seen.has(id) and ((id != &"team") if alone else (id in [&"welcome", &"costs", &"hire", &"team", &"room", &"shop", &"night", &"end"])))
 	_check(sim.staff.size() == (1 if alone else 3), "équipe de %d" % sim.staff.size())
 	_check(missing.is_empty(), "toutes les étapes ont été montrées, sauf : %s" % [missing])
 	_check(sim.today["reviews"].size() >= 0 and sim.totals["reviews"] >= 1, "des clients sont partis contents")

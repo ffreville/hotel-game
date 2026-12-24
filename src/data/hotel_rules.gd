@@ -51,6 +51,8 @@ extends Resource
 ## Durée du travail quand c'est la spécialité de la personne.
 @export_range(0.1, 1.0) var specialty_time: float = 0.7
 @export var team_max: int = 4
+## Un employé autonome attend ce temps sans ordre avant de choisir une tâche.
+@export var initiative_minutes: float = 4.0
 @export var small_team: int = 3
 @export var training_price: int = 50
 @export var training_max: int = 2

@@ -4,6 +4,7 @@ extends PanelContainer
 
 signal picked(who: Staff)
 signal train_pressed(who: Staff)
+signal auto_pressed(who: Staff)
 
 ## Par Staff.Skill.
 const SKILL_ICONS: Array[String] = ["icon_bell", "icon_broom", "icon_plate", "icon_wrench"]
@@ -16,6 +17,7 @@ var _carried: Array[Control] = []
 var _chips: Array[Button] = []
 var _specialty: TextureRect
 var _train: Button
+var _auto: Button
 
 
 ## `compact` : à quatre, les cartes perdent leur portrait pour tenir en largeur.
@@ -58,6 +60,15 @@ func _init(p_who: Staff, compact: bool = false) -> void:
 	column.add_child(chips)
 	_specialty = PixelTheme.icon(specialty_icon(who.specialty))
 	chips.add_child(_specialty)
+	_auto = PixelTheme.button("Auto", func() -> void: auto_pressed.emit(who))
+	_auto.name = "Auto"
+	_auto.toggle_mode = true
+	_auto.tooltip_text = "Enchaîne ses tâches (A)"
+	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		_auto.add_theme_stylebox_override(state, PixelTheme.box(Pal.GREEN if state.ends_with("pressed") else Pal.PANEL_LIGHT, Pal.GOLD if state.begins_with("hover") else Pal.INK, 2, 0))
+	for color: String in ["font_pressed_color", "font_hover_pressed_color"]:
+		_auto.add_theme_color_override(color, Pal.INK)
+	chips.add_child(_auto)
 	_train = PixelTheme.button("Former", func() -> void: train_pressed.emit(who))
 	_train.name = "Train"
 	_train.add_theme_stylebox_override("normal", PixelTheme.box(Pal.PANEL_LIGHT, Pal.INK, 2, 0))
@@ -81,7 +92,12 @@ func refresh(selected: bool) -> void:
 		_status.text = "Se repose" if GameState.sim.night else Staff.specialty_name(who.specialty)
 	else:
 		_status.text = who.status
-	_train.visible = who.queue.is_empty() and not who.absent
+	# Ce qu'il a choisi seul se lit au-dessus : seuls tes ordres ont une case.
+	var mine := range(who.queue.size()).filter(func(i: int) -> bool: return not who.queue[i].get("own", false))
+	_auto.visible = not who.absent and (who.auto or mine.is_empty())
+	_auto.set_pressed_no_signal(who.auto)
+	_train.visible = mine.is_empty() and not who.absent
+	_specialty.visible = not (_compact and _auto.visible and not mine.is_empty())
 	queue_redraw()
 	var counts: Array[int] = [who.clean_linen, who.dirty_linen, who.plates, 1 if who.has_tools else 0]
 	for i in counts.size():
@@ -92,8 +108,9 @@ func refresh(selected: bool) -> void:
 		if _compact and counts[i] == 1:
 			_carried[i * 2 + 1].visible = false
 	for i in _chips.size():
-		# Trois ordres tiennent dans la carte ; les suivants restent en file.
-		_chips[i].visible = i < who.queue.size() and i < 3
+		# Trois ordres tiennent dans la carte, ou deux à côté d'« Auto » ; les
+		# suivants restent en file.
+		_chips[i].visible = i in mine.slice(0, 2 if _auto.visible else 3)
 		if _chips[i].visible:
 			_chips[i].text = _order_label(who.queue[i])
 

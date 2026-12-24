@@ -112,6 +112,8 @@ func hire(sim: HotelSim, data: StaffData) -> String:
 
 func welcome(sim: HotelSim, data: StaffData) -> void:
 	var who := Staff.from_data(data, _free_rest(sim, data))
+	# Le renfort se débrouille seul ; la première personne attend tes clics.
+	who.auto = true
 	sim.staff.append(who)
 	sim.records["crew"] = maxi(sim.record("crew"), sim.staff.size())
 	sim.rules.daily_costs += data.wage

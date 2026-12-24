@@ -207,9 +207,20 @@ func refuse(guest: Guest) -> void:
 
 ## Ajoute un ordre à la file. `target` dépend de la tâche : Room, Guest,
 ## DiningTable, Incident ou rien. Renvoie "" si c'est fait, sinon la raison.
+## C'est la main du joueur : elle passe avant ce que l'équipe a choisi seule, et
+## reprend une tâche à qui ne l'a pas encore commencée.
 func order(who: Staff, task: Staff.Task, target: RefCounted = null) -> String:
 	var reason := order_refusal(who, task, target)
 	if reason == "":
+		var before := replaced(who, task, target)
+		if before != null:
+			_hand_over(before, who, task, target)
+		_drop_own(who)
+		for mine in who.queue:
+			if mine.get("own", false) and mine["task"] == task and mine["target"] == target:
+				# Déjà commencé de lui-même : c'est maintenant un ordre.
+				mine["own"] = false
+				return ""
 		# Un ordre interrompt le retour au repos.
 		if who.queue.is_empty():
 			who.path = []
@@ -221,18 +232,87 @@ func order(who: Staff, task: Staff.Task, target: RefCounted = null) -> String:
 func order_refusal(who: Staff, task: Staff.Task, target: RefCounted = null) -> String:
 	if who.absent:
 		return "%s est en formation." % who.name
-	if who.queue.size() >= Staff.QUEUE_MAX:
+	if kept_orders(who).size() >= Staff.QUEUE_MAX:
 		return "%s a déjà %d ordres." % [who.name, Staff.QUEUE_MAX]
 	var refusal := _refusal(task, target)
 	if task == Staff.Task.BREAK and who.energy > Staff.ENERGY_MAX - 5.0:
 		refusal = "%s est en pleine forme." % who.name
 	if refusal != "":
 		return refusal
-	if target != null:
+	if target != null or task == Staff.Task.COINS:
 		for s in staff:
-			if s.has_order(task, target):
+			var i := s.find_order(task, target)
+			if i >= 0 and (started(s, i) if s != who else not s.queue[i].get("own", false)):
 				return "%s s'en occupe déjà." % s.name
 	return ""
+
+
+## Ordre du joueur, avec ce qu'il faut d'abord si la personne est autonome :
+## elle va chercher seule draps, assiettes ou outils.
+func ask(who: Staff, task: Staff.Task, target: RefCounted = null) -> String:
+	var reason := order_refusal(who, task, target)
+	if reason != "":
+		return reason
+	var mine := who.find_order(task, target)
+	if who.auto and (mine < 0 or not started(who, mine)):
+		var first := Initiative.needs(self, who, task, target)
+		if Initiative.can_prepare(self, who, first, true) and kept_orders(who).size() + first.size() < Staff.QUEUE_MAX:
+			for need in first:
+				order(who, need)
+	return order(who, task, target)
+
+
+## Le travail est entamé : on ne peut plus le reprendre. Marcher ne compte pas.
+func started(s: Staff, index: int) -> bool:
+	if index != 0:
+		return false
+	var target: RefCounted = s.queue[0]["target"]
+	return s.work_left > 0.0 or (target is Guest and target == serving) or (target is Request and (target as Request).fetched)
+
+
+## Ce qui reste dans la file quand le joueur donne un ordre.
+func kept_orders(s: Staff) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in s.queue.size():
+		if started(s, i) or not s.queue[i].get("own", false):
+			out.append(s.queue[i])
+	return out
+
+
+## Celui à qui cet ordre reprendrait la tâche, ou null.
+func replaced(who: Staff, task: Staff.Task, target: RefCounted) -> Staff:
+	for s in staff:
+		var i := s.find_order(task, target)
+		if s == who or i < 0 or started(s, i):
+			continue
+		if target != null or task == Staff.Task.COINS or (task in Initiative.ALONE and s.queue[i].get("own", false)):
+			return s
+	return null
+
+
+## Il laisse la place et choisit tout de suite autre chose.
+func _hand_over(s: Staff, to: Staff, task: Staff.Task, target: RefCounted) -> void:
+	var i := s.find_order(task, target)
+	if s.queue[i].get("own", false):
+		_drop_own(s)
+	else:
+		cancel_order(s, i)
+	s.idle = rules.initiative_minutes
+	message.emit("%s prend la place de %s." % [to.name, s.name], false)
+
+
+## Oublie ce que la personne avait choisi seule et pas encore commencé.
+func _drop_own(s: Staff) -> void:
+	for i in range(s.queue.size() - 1, -1, -1):
+		if s.queue[i].get("own", false) and not started(s, i):
+			cancel_order(s, i)
+
+
+func set_auto(who: Staff, value: bool) -> void:
+	who.auto = value
+	who.idle = rules.initiative_minutes
+	if not value:
+		_drop_own(who)
 
 
 func _refusal(task: Staff.Task, target: RefCounted) -> String:
@@ -268,8 +348,6 @@ func _refusal(task: Staff.Task, target: RefCounted) -> String:
 		Staff.Task.COINS:
 			if leisure.coins == 0:
 				return "Rien à relever dans les machines."
-			if staff.any(func(s: Staff) -> bool: return s.has_order(Staff.Task.COINS)):
-				return "Quelqu'un s'en occupe déjà."
 		Staff.Task.CAT:
 			if cat == null or cat.fed:
 				return "Le chat a déjà mangé aujourd'hui."
@@ -362,6 +440,7 @@ func _step(dt: float) -> void:
 	if out_of_order(IncidentData.Target.DRYER) == "" and dryer.tick(dt):
 		message.emit("Séchage terminé.", false)
 		cue.emit(&"done")
+	Initiative.step(self, dt)
 	for s in staff:
 		_step_staff(s, dt)
 	for g: Guest in guests.duplicate():
@@ -463,7 +542,7 @@ func _step_staff(s: Staff, dt: float) -> void:
 func _tire(s: Staff, dt: float) -> void:
 	var before := s.energy
 	s.energy = maxf(0.0, s.energy - dt * rules.fatigue_per_minute * s.character.fatigue)
-	if before >= rules.tired_below and s.tired(rules):
+	if before >= rules.tired_below and s.tired(rules) and not s.auto:
 		message.emit("%s fatigue et ralentit : une pause café ?" % s.name, true)
 
 
@@ -492,6 +571,10 @@ func _work(s: Staff, minutes: float, status: String) -> void:
 
 
 func _fail(s: Staff, text: String) -> void:
+	if s.queue[0].get("own", false):
+		# Son idée ne marche plus : il en cherche une autre, sans déranger.
+		_drop_own(s)
+		return
 	message.emit("%s : %s" % [s.name, text], true)
 	cue.emit(&"error")
 	_end_order(s)

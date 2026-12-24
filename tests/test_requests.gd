@@ -34,8 +34,8 @@ func test_pillow_goes_by_the_shelf() -> void:
 	var before := r.guest.satisfaction
 	var money := sim.money
 	check_eq(sim.order(sim.housekeeper(), Staff.Task.PILLOW, r), "", "ordre donné")
-	check(sim.order(sim.receptionist(), Staff.Task.PILLOW, r) != "", "pas à l'accueil, ni à deux")
 	_until(sim, func() -> bool: return r.fetched)
+	check(sim.order(sim.receptionist(), Staff.Task.PILLOW, r) != "", "pas à deux")
 	check(sim.housekeeper().at(HotelMap.SHELF_SPOT), "pris sur l'étagère")
 	_until(sim, func() -> bool: return sim.requests.active.is_empty())
 	check(r.guest.satisfaction > before, "client content")

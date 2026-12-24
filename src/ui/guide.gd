@@ -8,10 +8,10 @@ extends Control
 ## la personne qui peut le faire est montrée d'abord. `info` : rien à faire, un
 ## bouton Suivant.
 const STEPS: Array[Dictionary] = [
-	{"id": &"welcome", "info": true, "text": "Bienvenue ! L'hôtel est vide, et Camille est sans équipe. Rien ne se fait sans toi : clique un endroit, puis une action."},
+	{"id": &"welcome", "info": true, "text": "Bienvenue ! L'hôtel est vide, et Camille est sans équipe. Au début, tout passe par toi : clique un endroit, puis une action."},
 	{"id": &"costs", "info": true, "text": "Tu as %d €. Les clients paient en partant. Chaque matin à 7 h, %d € de charges sont pris : gardes-en assez !"},
 	{"id": &"hire", "info": true, "text": "Besoin d'aide ? Boutique (B), puis Personnel. Lou et Noé arrivent 2 h après l'embauche. Chaque salaire s'ajoute aux charges."},
-	{"id": &"team", "info": true, "text": "Du renfort ! Clique une carte pour choisir qui agit. Tout le monde peut tout faire ; l'icône montre ce qui va plus vite."},
+	{"id": &"team", "info": true, "text": "Du renfort, qui enchaîne seul ses tâches (« Auto »). Toi, tu choisis les chambres. Tes ordres passent toujours devant."},
 	{"id": &"room", "text": "Un nouveau client ! Clique-le, « Choisir sa chambre », puis une chambre verte, sans balai. Orange : il se plaindra."},
 	{"id": &"key", "task": Staff.Task.SERVE, "text": "Numéro doré : sa chambre est prête. Clique le client et remets la clé."},
 	{"id": &"shop", "info": true, "text": "La boutique (B) est toujours ouverte. Les travaux durent des heures : « arrêt » veut dire inutilisable."},
