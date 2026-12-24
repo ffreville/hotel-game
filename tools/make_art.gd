@@ -70,6 +70,8 @@ const ICONS: Dictionary = {
 	"icon_bulb": ["...oooo...", "..oyyyyo..", ".oyyyyyyo.", ".oywyyyyo.", ".oywyyyyo.", "..oyyyyo..", "...oyyo...", "...owwo...", "...owwo...", "....oo...."],
 	"icon_bolt": [".....ooo..", "....oyyo..", "...oyyo...", "..oyyo....", ".oyyyooo..", ".ooooyyo..", "....oyo...", "...oyo....", "..oyo.....", "..oo......"],
 	"icon_mouse": ["..........", ".oo....oo.", "omno..onmo", "onnoooonno", ".onnnnnno.", ".onownono.", ".onnnnnno.", "..onrrno..", "...onno...", "....oo...."],
+	"icon_kid": ["..oooooo..", ".oyyyyyyo.", "oyyyyyyyyo", "oywwwwwwyo", "owowwwwowo", "owwwwwwwwo", "owowwwwowo", "owwoooowwo", ".owwwwwwo.", "..oooooo.."],
+	"icon_pool": ["..........", "..oo......", ".owwo.....", ".owwo.ooo.", "..ooo...o.", ".bb..bb..b", "b..bb..bb.", "..........", ".bb..bb..b", "b..bb..bb."],
 	"icon_mop": ["........oo", ".......oyo", "......oyo.", ".....oyo..", "....oyo...", "..oooo....", ".owbwbo...", "owbwbwo...", "owobowo...", ".o.o.o...."],
 	"icon_trash": ["...oooo...", "oooooooooo", "ommmmmmmmo", "oooooooooo", ".onmnnmno.", ".onmnnmno.", ".onmnnmno.", ".onmnnmno.", ".onmnnmno.", "..oooooo.."],
 	"icon_question": ["..........", "...oooo...", "..orrrro..", "..oroorro.", "...o.orro.", "....orro..", "....oro...", "....ooo...", "....oro...", "....ooo..."],
@@ -349,6 +351,75 @@ func _themes() -> void:
 	_rect(bricks, 0, 13, 16, 3, Color("5a4560"))
 	_save(bricks, "wall_face_city")
 	_messes()
+	_resort()
+
+
+## Le resort : sable, turquoise, murs blancs, et la piscine.
+func _resort() -> void:
+	_portrait("hotel_resort", Color("fff8e7"), Color("3fa7a0"), false, false, true)
+	var sand := _new(16, 16, Color("f0d9a8"))
+	_rect(sand, 0, 15, 16, 1, Color("dcc08a"))
+	_rect(sand, 15, 0, 1, 16, Color("dcc08a"))
+	_rect(sand, 4, 5, 2, 1, Color("fae9c4"))
+	_save(sand, "floor_lobby_resort")
+	var carpet := _new(16, 16, Color("e08a6a"))
+	for p: Vector2i in [Vector2i(3, 3), Vector2i(11, 11)]:
+		_rect(carpet, p.x, p.y - 1, 1, 3, Color("f5b89a"))
+		_rect(carpet, p.x - 1, p.y, 3, 1, Color("f5b89a"))
+	_save(carpet, "floor_corridor_resort")
+	var check := _new(16, 16, Color("fff8e7"))
+	_rect(check, 0, 0, 8, 8, Color("7cc4bc"))
+	_rect(check, 8, 8, 8, 8, Color("7cc4bc"))
+	_save(check, "floor_restaurant_resort")
+	var white := _new(16, 16, Color("fff8e7"))
+	_rect(white, 0, 0, 16, 4, Color("453347"))
+	_rect(white, 0, 4, 16, 1, Color("d9d2c8"))
+	_rect(white, 0, 13, 16, 3, Color("3fa7a0"))
+	_save(white, "wall_face_resort")
+	var deck := _new(16, 16, Color("e6dcc8"))
+	_rect(deck, 0, 7, 16, 1, Color("cbbfa6"))
+	_rect(deck, 0, 15, 16, 1, Color("cbbfa6"))
+	_rect(deck, 7, 0, 1, 7, Color("cbbfa6"))
+	_rect(deck, 15, 8, 1, 7, Color("cbbfa6"))
+	_save(deck, "floor_pool")
+	var pump := _new(16, 22)
+	_box(pump, 1, 4, 14, 18, Color("8fa9b5"))
+	_disc(pump, 8, 11, 3.5, Color("fff8e7"))
+	_rect(pump, 8, 9, 1, 3, Color("d9484f"))
+	_rect(pump, 3, 18, 10, 1, Color("5c7583"))
+	_box(pump, 4, 0, 4, 5, Color("3fa7a0"))
+	_save(pump, "pool_pump")
+	var chair := _new(16, 16)
+	_box(chair, 2, 1, 12, 14, Color("fff8e7"))
+	for y: int in [5, 8, 11]:
+		_rect(chair, 3, y, 10, 2, Color("d9484f"))
+	_box(chair, 4, 2, 8, 3, Color("f2b84b"))
+	_save(chair, "deck_chair")
+	var parasol := _new(16, 30)
+	_rect(parasol, 7, 10, 2, 19, Color("8a5a3c"))
+	_disc(parasol, 8, 8, 7.5, INK)
+	_disc(parasol, 8, 8, 6.5, Color("d9484f"))
+	_rect(parasol, 6, 2, 4, 8, Color("fff8e7"))
+	_rect(parasol, 0, 10, 16, 6, Color.TRANSPARENT)
+	_rect(parasol, 1, 9, 14, 1, INK)
+	_rect(parasol, 7, 10, 2, 19, Color("8a5a3c"))
+	_save(parasol, "parasol")
+	_puddle("mess_water", Color("7fc4e0"), Color("fff8e7"), Color("a9dcee"))
+	var broken := _new(16, 16)
+	_rect(broken, 2, 8, 11, 5, Color("5a3825"))
+	for p: Vector2i in [Vector2i(1, 6), Vector2i(6, 11), Vector2i(12, 7), Vector2i(10, 12)]:
+		_box(broken, p.x, p.y, 4, 3, Color("c2714a"))
+	_rect(broken, 5, 4, 3, 5, Color("4c7350"))
+	_rect(broken, 8, 6, 3, 2, Color("7bab70"))
+	_save(broken, "damage_broken")
+	var pen := _new(16, 16)
+	for p: Vector2i in [Vector2i(2, 6), Vector2i(3, 5), Vector2i(4, 6), Vector2i(3, 7), Vector2i(3, 8), Vector2i(2, 10), Vector2i(4, 10)]:
+		_rect(pen, p.x, p.y, 1, 1, Color("d9484f"))
+	for i in 7:
+		_rect(pen, 7 + i, 7 + (i % 3), 1, 2, Color("4a5f8f"))
+	_rect(pen, 8, 11, 6, 1, Color("9b5fa5"))
+	_rect(pen, 12, 5, 2, 2, Color("e8873a"))
+	_save(pen, "damage_drawing")
 
 
 ## Les saletés au sol (Mess.SPRITES).
@@ -387,8 +458,8 @@ func _puddle(sprite_name: String, fill: Color, shine: Color, bits: Color) -> voi
 
 ## Façade vue de face, pour l'écran de sélection. En ruine : volets
 ## condamnés, trou dans le toit, lierre.
-func _portrait(sprite_name: String, wall: Color, roof: Color, old: bool, dirty: bool = false) -> void:
-	var img := _new(150, 62, Color("a3a08e") if dirty else Color("f4c9a0") if not old else Color("9db1ba"))
+func _portrait(sprite_name: String, wall: Color, roof: Color, old: bool, dirty: bool = false, sunny: bool = false) -> void:
+	var img := _new(150, 62, Color("a3a08e") if dirty else Color("9fd8e8") if sunny else Color("f4c9a0") if not old else Color("9db1ba"))
 	_rect(img, 0, 50, 150, 12, Color("4c7350"))
 	_disc(img, 128, 12, 6, Color("fff8e7"))
 	_box(img, 25, 22, 100, 34, wall)
@@ -413,6 +484,14 @@ func _portrait(sprite_name: String, wall: Color, roof: Color, old: bool, dirty: 
 		_box(img, 55, 34, 41, 7, Color("d9484f"))
 		for i in 5:
 			_rect(img, 60 + 7 * i, 36, 3, 3, Color("f2b84b"))
+	if sunny:
+		_rect(img, 0, 50, 150, 12, Color("f0d9a8"))
+		_box(img, 34, 56, 82, 8, Color("6fb8d9"))
+		for x: int in [27, 121]:
+			_rect(img, x, 28, 2, 26, Color("8a5a3c"))
+			for i in 7:
+				_rect(img, x - i, 26 + absi(i - 3) / 2, 1, 3, Color("4c7350"))
+				_rect(img, x + 1 + i, 26 + absi(i - 3) / 2, 1, 3, Color("65915f"))
 	if dirty:
 		# Immeubles, sacs-poubelle et flaques.
 		_rect(img, 0, 50, 150, 12, Color("7d7a72"))

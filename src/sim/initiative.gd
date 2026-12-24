@@ -5,7 +5,7 @@ class_name Initiative
 ## Les chambres des clients, les achats et les formations restent au joueur.
 
 ## Tâches qu'une seule personne fait à la fois, même sans cible.
-const ALONE: Array[Staff.Task] = [Staff.Task.WASHER, Staff.Task.DRYER, Staff.Task.COOK, Staff.Task.TOOLS, Staff.Task.COINS]
+const ALONE: Array[Staff.Task] = [Staff.Task.WASHER, Staff.Task.DRYER, Staff.Task.COOK, Staff.Task.TOOLS, Staff.Task.COINS, Staff.Task.POOL]
 ## Compétence des gestes que Staff.TASK_SKILLS ne compte pas.
 const OTHER_SKILLS: Dictionary = {Staff.Task.FEED: Staff.Skill.KITCHEN, Staff.Task.PILLOW: Staff.Skill.CLEAN}
 ## Quelqu'un dont c'est la spécialité, ou qui a déjà le nécessaire en main, passe avant.
@@ -116,6 +116,11 @@ static func _jobs(sim: HotelSim, who: Staff) -> Array[Dictionary]:
 		_add(out, sim, who, Staff.Task.COINS, null, 34.0, Leisure.COINS_SPOT)
 	if sim.cat != null and not sim.cat.fed:
 		_add(out, sim, who, Staff.Task.CAT, sim.cat, 45.0, Vector2i(sim.cat.pos.round()))
+	for kid in sim.kids.active:
+		if kid.stoppable():
+			_add(out, sim, who, Staff.Task.KID, kid, 90.0, Vector2i(kid.pos.round()))
+	if sim.leisure.murky(sim):
+		_add(out, sim, who, Staff.Task.POOL, null, 73.0, HotelMap.POOL_SPOT)
 	for mess in sim.filth.active:
 		_add(out, sim, who, Staff.Task.MOP, mess, 60.0, mess.cell)
 	_linen(out, sim, who)

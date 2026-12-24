@@ -18,6 +18,8 @@ static func for_target(sim: HotelSim, who: Staff, target: Variant) -> Array[Dict
 			_order(out, sim, who, &"clear", "Débarrasser la table", Staff.Task.CLEAR, target as DiningTable)
 	elif target is Mess:
 		_order(out, sim, who, &"mop", "Nettoyer : %s" % (target as Mess).title().to_lower(), Staff.Task.MOP, target as Mess)
+	elif target is Kid:
+		_order(out, sim, who, &"kid", "L'arrêter", Staff.Task.KID, target as Kid)
 	elif target is HotelCat:
 		_order(out, sim, who, &"cat", "Nourrir le chat · %d €" % sim.rules.cat_food, Staff.Task.CAT, sim.cat)
 		_add(out, &"movecat", "Envoyer le chat au service" if sim.cat.in_hall else "Appeler le chat dans le hall", "", -1, sim.cat)
@@ -40,6 +42,8 @@ static func nothing(target: Variant) -> String:
 		return "Cette table n'est pas à débarrasser."
 	if target is StringName and target == &"bar":
 		return "Personne à servir. On vient au bar de 17 h à 21 h."
+	if target is StringName and target == &"pool":
+		return "L'eau est claire. On se baigne de 9 h 30 à 19 h."
 	if target is StringName and target == &"games":
 		return "Les machines sont vides. On vient jouer de 14 h à 21 h."
 	return "Le courant marche très bien." if target is StringName and target == &"fuse" else "Rien à faire ici."
@@ -53,6 +57,8 @@ static func title(who: Staff, target: Variant) -> String:
 		return "%s · chambre %d" % [who.name, (target as Room).number]
 	if target is HotelCat:
 		return "%s · le chat" % who.name
+	if target is Kid:
+		return "%s · un enfant" % who.name
 	if target is Guest:
 		return "%s · %s" % [who.name, (target as Guest).title()]
 	if target is DiningTable:
@@ -123,6 +129,9 @@ static func _zone(out: Array[Dictionary], sim: HotelSim, who: Staff, zone: Strin
 		&"pass": _order(out, sim, who, zone, "Prendre des assiettes", Staff.Task.PLATES)
 		&"tools": _order(out, sim, who, zone, "Reposer les outils" if who.has_tools else "Prendre les outils", Staff.Task.TOOLS)
 		&"coffee": _order(out, sim, who, zone, "Faire une pause café", Staff.Task.BREAK)
+		&"pool":
+			if sim.leisure.pool_dirt > 0.0:
+				_order(out, sim, who, zone, "Traiter l'eau · %d €" % sim.rules.pool_cost, Staff.Task.POOL)
 		&"bar":
 			for g in sim.leisure.waiting(sim):
 				_drink(out, sim, who, g)

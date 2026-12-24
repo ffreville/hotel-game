@@ -31,6 +31,8 @@ const LIST: Array[Dictionary] = [
 	{"id": &"debt", "title": "Sans dette", "text": "Rends tout à la banque de l'auberge."},
 	{"id": &"inn", "title": "Comme neuve", "text": "Restaure toute l'auberge."},
 	{"id": &"city", "title": "Ville propre", "text": "Atteins le but du Crassebourg."},
+	{"id": &"nanny", "title": "Baby-sitter", "text": "Évite 30 bêtises d'enfants.", "goal": 30},
+	{"id": &"resort", "title": "Grandes vacances", "text": "Atteins le but du Resort."},
 	{"id": &"palace", "title": "Palace", "text": "Obtiens la cinquième étoile.", "goal": 5},
 ]
 
@@ -112,6 +114,7 @@ static func progress(sim: HotelSim, id: StringName) -> int:
 		&"week": return sim.record("streak")
 		# Une équipe agrandie avant l'arrivée des succès compte aussi.
 		&"trio": return sim.rating.stars if maxi(sim.record("crew"), sim.staff.size()) <= 3 else -1
+		&"nanny": return sim.record("kids")
 		&"mop": return sim.record("mopped")
 		&"care": return sim.record("requests")
 		&"cat": return sim.record("cat_days")
@@ -144,6 +147,7 @@ static func reached(sim: HotelSim, id: StringName) -> bool:
 		&"wing": return sim.rooms.any(func(r: Room) -> bool: return r.wing() > 0)
 		&"debt": return sim.hotel.debt > 0 and sim.debt == 0
 		&"inn": return sim.record("restored") > 0 and sim.hotel.id == &"inn"
+		&"resort": return sim.record("restored") > 0 and sim.hotel.id == &"resort"
 		&"city": return sim.record("restored") > 0 and sim.hotel.id == &"city"
 		&"home": return sim.record("welcomed") > 0
 		&"expert": return sim.staff.any(func(s: Staff) -> bool: return s.skills.max() >= sim.rules.training_max)

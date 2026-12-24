@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="IncidentData" format=3]
+
+[ext_resource type="Script" path="res://src/data/incident_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"drawing"
+title = "Feutre sur le mur"
+complaint = "murs gribouillés"
+target = 6
+icon = "icon_broom"
+work_minutes = 10.0
+needs_tools = false
+cost = 0
+drain = 0.12
+moment = 2

@@ -36,6 +36,11 @@ static func list(sim: HotelSim) -> Array[Dictionary]:
 	for room in sim.rooms:
 		if room.can_be_cleaned() and not room.blocked() and not _taken(sim, Staff.Task.CLEAN, room):
 			_add(out, &"clean", room, "icon_broom", "%d : ménage à faire" % room.number, room.work_spot())
+	for kid in sim.kids.active:
+		if kid.stoppable() and not _taken(sim, Staff.Task.KID, kid):
+			_add(out, &"kid", kid, "icon_kid", "Un enfant %s !" % kid.plan(), kid.pos)
+	if sim.leisure.murky(sim) and not _taken(sim, Staff.Task.POOL, null):
+		_add(out, &"pool", sim.leisure, "icon_pool", "Eau à traiter", HotelMap.POOL_SPOT)
 	for mess in sim.filth.active:
 		if not _taken(sim, Staff.Task.MOP, mess):
 			_add(out, &"mess", mess, "icon_mop", mess.title(), mess.cell)

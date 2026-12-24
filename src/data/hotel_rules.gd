@@ -28,6 +28,27 @@ extends Resource
 ## Multiplie la durée du nettoyage.
 @export var mop_time: float = 1.0
 
+@export_group("Piscine et enfants")
+## Chance par minute qu'un enfant d'une famille présente sorte faire une bêtise.
+@export_range(0.0, 0.1) var kid_chance: float = 0.0
+## Minutes qu'il met à la faire, une fois sur place.
+@export var kid_minutes: float = 20.0
+@export var kid_joy: float = 3.0
+## Multiplie la part des familles parmi les clients.
+@export var family_rate: float = 1.0
+@export var swim_minutes: float = 45.0
+@export var swim_joy: float = 6.0
+## Par personne et par baignade.
+@export var swim_price: int = 3
+## L'eau va de 0 (claire) à 100 (fermée). Trouble, elle déplaît.
+@export var pool_dirt: float = 12.0
+@export var pool_murky: float = 60.0
+@export var pool_penalty: float = 6.0
+@export var pool_minutes: float = 12.0
+@export var pool_cost: int = 6
+## Chance de laisser une flaque en sortant de l'eau.
+@export_range(0.0, 1.0) var wet_chance: float = 0.0
+
 @export_group("Auberge")
 ## Part de la dette prise chaque matin en intérêts.
 @export_range(0.0, 0.1) var debt_interest: float = 0.0

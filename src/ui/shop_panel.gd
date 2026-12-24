@@ -307,7 +307,7 @@ func _wing_tabs() -> Control:
 	l.custom_minimum_size = Vector2(44, 0)
 	row.add_child(l)
 	for upgrade in _sim.shop.types:
-		if upgrade.wing:
+		if upgrade.wing and not _sim.hotel.gifts.has(upgrade):
 			var b := PixelTheme.button(upgrade.title if _sim.shop.has(upgrade.id) else "+ " + upgrade.title, _show_wing.bind(upgrade.id))
 			b.name = "Wing_%s" % upgrade.id
 			b.toggle_mode = true

@@ -13,6 +13,11 @@ extends Resource
 ## Fin des noms des sols et des murs qui lui sont propres (voir FloorView).
 @export var theme: String = ""
 
+## Chambres 101 à 106, si elles ne sont pas celles du classique.
+@export var first_rooms: Array[RoomTypeData] = []
+## Déjà installé à l'ouverture.
+@export var gifts: Array[UpgradeData] = []
+
 @export_group("Déblocage")
 ## Hôtel où il faut avoir gagné `needs_stars` étoiles. Vide : toujours ouvert.
 @export var needs: StringName = &""
@@ -32,6 +37,9 @@ extends Resource
 @export var clean_goal: int = 0
 @export var clean_nights: int = 0
 @export var goal_stars: int = 0
+## Bêtises évitées et baignades à atteindre.
+@export var kids_goal: int = 0
+@export var swims_goal: int = 0
 
 @export_group("Restauration")
 ## Type des douze chambres. Celles qui ne sont pas ouvertes au départ sont en

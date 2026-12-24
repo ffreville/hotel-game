@@ -5,6 +5,7 @@ const RULES: HotelRules = preload("res://data/rules.tres")
 const CLASSIC: HotelData = preload("res://data/hotels/classic.tres")
 const INN: HotelData = preload("res://data/hotels/inn.tres")
 const CITY: HotelData = preload("res://data/hotels/city.tres")
+const RESORT: HotelData = preload("res://data/hotels/resort.tres")
 const SINGLE: RoomTypeData = preload("res://data/rooms/single.tres")
 const DOUBLE: RoomTypeData = preload("res://data/rooms/double.tres")
 const FAMILY: RoomTypeData = preload("res://data/rooms/family.tres")
@@ -13,7 +14,7 @@ const SUITE: RoomTypeData = preload("res://data/rooms/suite.tres")
 
 ## Hôtels à thème, dans l'ordre où ils se débloquent.
 static func hotels() -> Array[HotelData]:
-	return [CLASSIC, INN, CITY]
+	return [CLASSIC, INN, CITY, RESORT]
 
 
 ## Une sauvegarde d'avant les hôtels à thème est celle du classique.
@@ -105,10 +106,12 @@ static func star_levels() -> Array[StarData]:
 
 ## Hôtel complet mais vide de clients, avant le premier matin.
 static func build_sim(seed_value: int, data: HotelData = CLASSIC) -> HotelSim:
-	var rooms := data.rooms.slice(0, data.open_rooms) if data.ruined() else room_types()
-	var sim := HotelSim.new(data.rules, rooms, guest_types(), seed_value, incident_types(), upgrade_types() + data.restorations, crew(), candidates(), star_levels())
+	var rooms := data.rooms.slice(0, data.open_rooms) if data.ruined() else room_types() if data.first_rooms.is_empty() else data.first_rooms
+	var sim := HotelSim.new(data.rules, rooms, guest_types(), seed_value, incident_types(), upgrade_types() + data.gifts + data.restorations, crew(), candidates(), star_levels())
 	sim.hotel = data
 	sim.debt = data.debt
+	for upgrade in data.gifts:
+		sim.shop.install(sim, upgrade)
 	return sim
 
 

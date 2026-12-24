@@ -88,10 +88,18 @@ func show_restored(sim: HotelSim) -> void:
 	_confirm("Continuer")
 
 
+## Saletés et bêtises du jour, s'il y en a.
+static func _extra(r: Dictionary) -> String:
+	var text := "    Saletés nettoyées : %d" % r["mopped"] if r.get("mopped", 0) > 0 else ""
+	var stopped: int = r.get("kids", 0)
+	var done: int = r.get("pranks", 0)
+	return text + ("    Bêtises évitées : %d sur %d" % [stopped, stopped + done] if stopped + done > 0 else "")
+
+
 func show_report(r: Dictionary) -> void:
 	_open("Bilan du jour %d" % r["day"])
 	_line("Séjours encaissés : %d €    Charges : -%d €    Lessive : -%d €    Cuisine : -%d €" % [r["income"], r["costs"], r["laundry"], r["food"]])
-	_line("Repas servis : %d    Ratés : %d%s" % [r["meals"], r["meals_missed"], "    Saletés nettoyées : %d" % r["mopped"] if r.get("mopped", 0) > 0 else ""], Pal.ORANGE if r["meals_missed"] > 0 else Pal.PAPER)
+	_line("Repas servis : %d    Ratés : %d%s" % [r["meals"], r["meals_missed"], _extra(r)], Pal.ORANGE if r["meals_missed"] > 0 else Pal.PAPER)
 	_line("Résultat : %+d €%s" % [r["net"], "    Achats et formations : -%d €" % r["invested"] if r["invested"] > 0 else ""], Pal.GREEN if r["net"] >= 0 else Pal.RED)
 	_line("En caisse : %d €%s" % [r["money"], ". Tu peux continuer, mais plus rien acheter en boutique." if r["money"] < 0 else ""], Pal.GREEN if r["money"] >= 0 else Pal.RED)
 	if r.get("repaid", 0) > 0:

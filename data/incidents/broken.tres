@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="IncidentData" format=3]
+
+[ext_resource type="Script" path="res://src/data/incident_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"broken"
+title = "Pot cassé"
+complaint = "hall en pagaille"
+target = 6
+icon = "icon_wrench"
+work_minutes = 12.0
+needs_tools = true
+cost = 15
+drain = 0.12
+moment = 2

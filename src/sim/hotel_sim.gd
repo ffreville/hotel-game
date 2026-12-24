@@ -61,6 +61,7 @@ var regulars: Regulars = Regulars.new()
 var requests: Requests = Requests.new()
 var leisure: Leisure = Leisure.new()
 var filth: Filth = Filth.new()
+var kids: Kids = Kids.new()
 ## Null tant qu'on ne l'a pas adopté (voir Shop).
 var cat: HotelCat = null
 ## Ce que seuls les succès regardent (voir Achievements) : nom -> nombre.
@@ -89,6 +90,7 @@ func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: 
 	requests.rng.seed = hash([seed_value, "requests"])
 	leisure.rng.seed = hash([seed_value, "leisure"])
 	filth.rng.seed = hash([seed_value, "filth"])
+	kids.rng.seed = hash([seed_value, "kids"])
 	money = rules.start_money
 	reputation = rules.start_reputation
 	shelf = rules.spare_linen
@@ -130,6 +132,7 @@ func dispose() -> void:
 	for table in restaurant.tables:
 		table.guest = null
 	filth.active.clear()
+	kids.active.clear()
 	for incident in incidents.active:
 		incident.room = null
 		incident.worker = null
@@ -247,7 +250,7 @@ func order_refusal(who: Staff, task: Staff.Task, target: RefCounted = null) -> S
 		refusal = "%s est en pleine forme." % who.name
 	if refusal != "":
 		return refusal
-	if target != null or task == Staff.Task.COINS:
+	if target != null or task == Staff.Task.COINS or task == Staff.Task.POOL:
 		for s in staff:
 			var i := s.find_order(task, target)
 			if i >= 0 and (started(s, i) if s != who else not s.queue[i].get("own", false)):
@@ -293,7 +296,7 @@ func replaced(who: Staff, task: Staff.Task, target: RefCounted) -> Staff:
 		var i := s.find_order(task, target)
 		if s == who or i < 0 or started(s, i):
 			continue
-		if target != null or task == Staff.Task.COINS or (task in Initiative.ALONE and s.queue[i].get("own", false)):
+		if target != null or task == Staff.Task.COINS or task == Staff.Task.POOL or (task in Initiative.ALONE and s.queue[i].get("own", false)):
 			return s
 	return null
 
@@ -359,6 +362,12 @@ func _refusal(task: Staff.Task, target: RefCounted) -> String:
 		Staff.Task.MOP:
 			if target == null or not filth.active.has(target as Mess):
 				return "C'est déjà propre."
+		Staff.Task.KID:
+			if target == null or not kids.active.has(target as Kid) or not (target as Kid).stoppable():
+				return "Trop tard, il est reparti."
+		Staff.Task.POOL:
+			if not shop.has(&"pool") or leisure.pool_dirt <= 0.0:
+				return "L'eau est claire."
 		Staff.Task.CAT:
 			if cat == null or cat.fed:
 				return "Le chat a déjà mangé aujourd'hui."
@@ -442,6 +451,7 @@ func tick(dt: float) -> void:
 func _step(dt: float) -> void:
 	minute += dt
 	incidents.step(self, dt)
+	kids.step(self, dt)
 	works.step(self, dt)
 	requests.step(self)
 	if cat != null:
@@ -551,6 +561,13 @@ func _step_staff(s: Staff, dt: float) -> void:
 			_step_cat(s)
 		Staff.Task.MOP:
 			_step_mop(s, s.queue[0]["target"])
+		Staff.Task.KID:
+			_step_kid(s, s.queue[0]["target"])
+		Staff.Task.POOL:
+			if leisure.pool_dirt <= 0.0:
+				_end_order(s)
+			elif _go(s, HotelMap.POOL_SPOT, "va à la piscine"):
+				_work(s, rules.pool_minutes, "traite l'eau")
 		Staff.Task.DRINK:
 			_step_drink(s, s.queue[0]["target"])
 		Staff.Task.COINS:
@@ -867,6 +884,17 @@ func _step_mop(s: Staff, mess: Mess) -> void:
 		_work(s, Mess.MINUTES[mess.kind] * rules.mop_time, "nettoie le sol")
 
 
+## On le rejoint, où qu'il soit : l'arrêter est immédiat.
+func _step_kid(s: Staff, kid: Kid) -> void:
+	if not kids.active.has(kid) or not kid.stoppable():
+		_end_order(s)
+	elif s.pos.distance_to(kid.pos) <= 1.5:
+		kids.catch_kid(self, kid)
+		_end_order(s)
+	else:
+		_go(s, Vector2i(kid.pos.round()), "court après un enfant")
+
+
 func _finish_work(s: Staff) -> void:
 	match s.queue[0]["task"]:
 		Staff.Task.CLEAN:
@@ -922,6 +950,8 @@ func _finish_work(s: Staff) -> void:
 			leisure.collect(self)
 		Staff.Task.MOP:
 			filth.clean(self, s.queue[0]["target"])
+		Staff.Task.POOL:
+			leisure.treat_pool(self)
 		Staff.Task.REPAIR:
 			incidents.fix(self, s.queue[0]["target"])
 	_end_order(s)
@@ -1166,6 +1196,7 @@ func _plan_day(most: int = Room.LOTS) -> void:
 		else:
 			g.out_minute = rng.randf_range(9.0 * 60.0, 10.5 * 60.0)
 			g.back_minute = rng.randf_range(16.0 * 60.0, 18.0 * 60.0)
+		leisure.plan_morning(self, g)
 	free.sort_custom(func(a: Room, b: Room) -> bool: return a.type.capacity < b.type.capacity)
 	# Un hôtel plus grand attire plus de monde.
 	var appeal := 1.0 if Restoration.done(self, &"facade") else rules.facade_demand
@@ -1236,7 +1267,7 @@ func _pick_type(free: Array[Room]) -> GuestTypeData:
 	for type in guest_types:
 		if rating.unlocked(type.stars) and free.any(func(r: Room) -> bool: return r.type.capacity >= type.party_size):
 			options.append(type)
-			weights.append(type.spawn_weight)
+			weights.append(type.spawn_weight * (rules.family_rate if type.kids else 1.0))
 	if options.is_empty():
 		return null
 	var picked := options[rng.rand_weighted(weights)]
@@ -1253,6 +1284,7 @@ func _begin_night() -> void:
 	night = true
 	restaurant.close(self)
 	leisure.close(self)
+	kids.close()
 	requests.evening(self)
 	filth.evening(self)
 	_send_to_bed()

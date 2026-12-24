@@ -37,6 +37,11 @@ extends Resource
 ## Multiplie les saletés laissées, et la durée pour les nettoyer.
 @export var mess_rate: float = 1.0
 @export var mop_time: float = 1.0
+## Multiplie les bêtises d'enfants, le temps qu'ils y mettent, et la saleté
+## laissée dans la piscine.
+@export var kid_rate: float = 1.0
+@export var kid_time: float = 1.0
+@export var pool_dirt_rate: float = 1.0
 ## Satisfaction gagnée à l'arrivée, et à chaque repas servi.
 @export var welcome: float = 0.0
 @export var meal_joy: float = 0.0

@@ -6,6 +6,7 @@ extends Node2D
 const TILE: int = 16
 ## Salle du restaurant.
 const DINING: Rect2i = Rect2i(1, 8, 6, 4)
+const WING_ICONS: Dictionary = {&"bar": "icon_drink", &"games": "icon_games", &"pool": "icon_pool"}
 const WALK_FPS: float = 8.0
 const SOLO_OFFSETS: Array[Vector2] = [Vector2.ZERO]
 const PARTY_OFFSETS: Array[Vector2] = [Vector2(-5, 0), Vector2(6, -2), Vector2(1, 4)]
@@ -30,7 +31,7 @@ func _draw() -> void:
 		if sim.room_at(lot) == null:
 			_draw_lot(lot, sim.hotel.ruined())
 	for id: StringName in HotelMap.WINGS:
-		if not sim.shop.has(id):
+		if sim.shop.offers(id) and not sim.shop.has(id):
 			_draw_free_ground(id)
 	for room in sim.rooms:
 		_draw_room_floor(room)
@@ -68,6 +69,8 @@ func _draw() -> void:
 	for incident in sim.incidents.active:
 		if incident.data.target == IncidentData.Target.LOBBY:
 			items.append({"y": incident.pos.y * TILE + 14.0, "draw": _draw_mouse.bind(incident)})
+	for kid in sim.kids.active:
+		items.append({"y": kid.pos.y * TILE + 15.0, "draw": _draw_person.bind("family_2", (kid.pos * TILE + Vector2(8, 15)).round(), kid, kid.state == Kid.State.BUSY)})
 	if sim.cat != null:
 		items.append({"y": sim.cat.pos.y * TILE + 14.0, "draw": _draw_cat.bind(sim.cat)})
 	for g in sim.guests:
@@ -89,16 +92,53 @@ func _draw() -> void:
 	_draw_incidents(sim)
 	for g in sim.guests:
 		_draw_guest_bubble(g)
+	for kid in sim.kids.active:
+		_draw_kid_bubble(sim, kid)
 	for r in sim.requests.active:
 		_draw_request(sim, r)
 	if sim.cat != null and not sim.cat.fed:
 		_draw_pop((sim.cat.pos * TILE + Vector2(8, 3)).round(), "icon_bowl")
 
 
+## Rouge : la bêtise approche.
+func _draw_kid_bubble(sim: HotelSim, kid: Kid) -> void:
+	if not kid.stoppable():
+		return
+	var top := (kid.pos * TILE + Vector2(8, -5)).round()
+	_draw_bar(top + Vector2(-8, 0), 16, 1.0 - kid.left / sim.rules.kid_minutes, Pal.RED)
+	_draw_pop(top + Vector2(0, -1 - (2 if int(_time * 4.0) % 2 == 0 and not GameState.paused else 0)), "icon_kid")
+
+
+## L'eau verdit à mesure qu'elle se salit. À 100 : fermée, pleine de mousse.
+func _draw_pool(sim: HotelSim) -> void:
+	var r := Rect2(Vector2(HotelMap.POOL_WATER.position * TILE), Vector2(HotelMap.POOL_WATER.size * TILE))
+	var dirt := sim.leisure.pool_dirt / 100.0
+	draw_rect(r.grow(2.0), Pal.PAPER)
+	draw_rect(r, Color("6fb8d9").lerp(Color("7f9a4a"), dirt))
+	draw_rect(Rect2(r.position, Vector2(r.size.x, 3)), Color("3f7f9f").lerp(Color("56692f"), dirt))
+	var drift := 0.0 if GameState.paused else roundf(sin(_time * 1.5) * 2.0)
+	for i in 14:
+		draw_rect(Rect2(r.position + Vector2(6 + (i * 41) % 130 + drift, 7 + (i * 17) % 38), Vector2(6, 1)), Color(Pal.PAPER, 0.6 - 0.4 * dirt))
+	if dirt >= 1.0:
+		for i in 24:
+			draw_circle(r.position + Vector2(5 + (i * 37) % 134, 5 + (i * 23) % 38), 3.0 + i % 3, Color(Pal.PAPER, 0.9))
+
+
+## Dégât d'une bêtise : terre et tessons, ou gribouillis au mur.
+func _draw_damage(incident: Incident) -> void:
+	var at := (incident.pos * TILE).round()
+	draw_texture(Sprites.texture("damage_%s" % incident.data.id), at - Vector2(0, 0 if incident.data.id == &"broken" else TILE))
+
+
 # --- Meubles ----------------------------------------------------------------------
 
 ## Objets sans épaisseur : au sol et au mur.
 func _draw_flat_decor(sim: HotelSim) -> void:
+	if sim.shop.has(&"pool"):
+		_draw_pool(sim)
+	for incident in sim.incidents.active:
+		if incident.data.target == IncidentData.Target.PLACE:
+			_draw_damage(incident)
 	if sim.shop.has(&"rug"):
 		draw_texture(Sprites.texture("rug"), Vector2(2 * TILE, 5 * TILE + 4))
 	if sim.shop.has(&"painting"):
@@ -111,7 +151,7 @@ func _draw_flat_decor(sim: HotelSim) -> void:
 			var board := Rect2(Vector2((HotelMap.WINGS[id]["sign"] as Vector2i) * TILE) + Vector2(2, 3), Vector2(12, 12))
 			draw_rect(board, Pal.GOLD)
 			draw_rect(board.grow(-1.0), Pal.INK)
-			draw_texture(Sprites.texture("icon_drink" if id == &"bar" else "icon_games"), board.position + Vector2.ONE)
+			draw_texture(Sprites.texture(WING_ICONS[id]), board.position + Vector2.ONE)
 
 
 ## Terrain où une pièce peut être construite, et son chantier.
@@ -120,7 +160,7 @@ func _draw_free_ground(id: StringName) -> void:
 	var r := Rect2(Vector2(inside.position * TILE), Vector2(inside.size * TILE))
 	draw_rect(r, Color(Pal.NIGHT, 0.6))
 	draw_rect(r.grow(-3.0), Pal.GOLD, false, 1.0)
-	_draw_pop(r.get_center() + Vector2(0, 4), "icon_drink" if id == &"bar" else "icon_games")
+	_draw_pop(r.get_center() + Vector2(0, 4), WING_ICONS[id])
 	var text := "Bar" if id == &"bar" else "Jeux"
 	_text(r.get_center() + Vector2(-8, 16), text, Pal.PAPER)
 
@@ -224,6 +264,8 @@ func _draw_incidents(sim: HotelSim) -> void:
 				at = Vector2(25 * TILE + 8, 18)
 			IncidentData.Target.LOBBY:
 				at = (incident.pos * TILE).round() + Vector2(8, 4)
+			IncidentData.Target.PLACE:
+				at = (incident.pos * TILE).round() + Vector2(8, 2)
 		_draw_pop(at + hop, incident.data.icon)
 
 
@@ -270,7 +312,9 @@ func _draw_guest(g: Guest) -> void:
 	if g == selected_guest:
 		draw_rect(Rect2(feet + Vector2(-13, -3), Vector2(26, 8)), Pal.GOLD, false, 1.0)
 	for i: int in ([1, 0, 2] if sheets.size() == 3 else range(sheets.size() - 1, -1, -1)):
-		_draw_person(sheets[i], feet + offsets[i], g, false)
+		# L'enfant échappé n'est plus avec eux.
+		if i < 2 or GameState.sim.kids.of(g) == null:
+			_draw_person(sheets[i], feet + offsets[i], g, false)
 
 
 func _draw_person(sheet: String, feet: Vector2, who: Walker, busy: bool) -> void:
@@ -281,6 +325,11 @@ func _draw_person(sheet: String, feet: Vector2, who: Walker, busy: bool) -> void
 	if who.facing.y < -0.5 or busy:
 		frame += 3
 	var size := Vector2(Sprites.PERSON_SIZE)
+	if GameState.sim.shop.has(&"pool") and HotelMap.POOL_WATER.has_point(Vector2i(who.pos.round())):
+		# Dans l'eau jusqu'aux épaules.
+		size.y = 14.0
+		draw_rect(Rect2(feet - Vector2(8, 5), Vector2(16, 2)), Color(Pal.PAPER, 0.7))
+		feet.y += 4.0
 	draw_texture_rect_region(Sprites.texture(sheet), Rect2(feet - Vector2(8, 22), size), Rect2(Vector2(frame * 16, 0), size))
 
 
@@ -298,7 +347,7 @@ func _draw_meal(g: Guest) -> void:
 		_draw_bar(at + Vector2(-8, 0), 16, left, _wait_color(left))
 		_draw_pop(at + Vector2(0, -1), "icon_drink")
 	elif g.state == Guest.State.AT_FUN:
-		_draw_bar(at + Vector2(-8, 0), 16, 1.0 - g.fun_left / (rules.sip_minutes if g.fun_place == &"bar" else rules.play_minutes), Pal.BLUE)
+		_draw_bar(at + Vector2(-8, 0), 16, 1.0 - g.fun_left / (rules.sip_minutes if g.fun_place == &"bar" else rules.swim_minutes if g.fun_place == &"pool" else rules.play_minutes), Pal.BLUE)
 
 
 static func _wait_color(left: float) -> Color:
@@ -486,7 +535,7 @@ func _text(at: Vector2, text: String, color: Color) -> void:
 
 # --- Souris -----------------------------------------------------------------------
 
-## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room, DiningTable, Incident (souris), HotelCat, Mess,
+## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room, DiningTable, Incident (souris), HotelCat, Mess, Kid,
 ## StringName d'une zone (HotelMap.CLICK_ZONES, &"lot", une pièce : &"bar", ou &"no_bar" sans elle) ou null.
 func pick(point: Vector2) -> Variant:
 	var sim := GameState.sim
@@ -496,7 +545,12 @@ func pick(point: Vector2) -> Variant:
 		# Seulement dans le hall : en chemin, un client ne prend pas le clic d'une chambre.
 		if g.pos.x < 8.0 and g.pos.y < 12.0 and (g.state == Guest.State.AT_TABLE or g.state == Guest.State.LOBBY or g.state == Guest.State.AT_DESK) and _person_rect(g).grow(3.0).has_point(point):
 			return g
+	for kid in sim.kids.active:
+		if _person_rect(kid).grow(4.0).has_point(point):
+			return kid
 	for incident in sim.incidents.active:
+		if incident.data.target == IncidentData.Target.PLACE and Rect2(incident.pos * TILE - Vector2(0, 12), Vector2(16, 28)).has_point(point):
+			return incident
 		if incident.data.target == IncidentData.Target.LOBBY and _person_rect(incident).grow(3.0).has_point(point):
 			return incident
 	if sim.cat != null and Rect2(sim.cat.pos * TILE, Vector2(16, 16)).has_point(point):
@@ -522,7 +576,7 @@ func pick(point: Vector2) -> Variant:
 		if room.rect().has_point(cell) or cell.y == room.door().y and cell.x >= room.origin.x and cell.x < room.origin.x + 4:
 			return room
 	var wing := HotelMap.wing_at(cell)
-	if wing != &"":
+	if wing != &"" and sim.shop.offers(wing):
 		return wing if sim.shop.has(wing) else StringName("no_%s" % wing)
 	return &"lot" if HotelMap.tile(cell) == "," else null
 

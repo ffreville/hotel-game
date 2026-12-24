@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"snacks"
+title = "Goûters"
+description = "L'enfant hésite deux fois plus longtemps."
+icon = "icon_plate"
+price = 120
+hours = 2.0
+restoration = true
+delivery = true
+kid_time = 2.0

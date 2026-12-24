@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="HotelData" format=3]
+
+[ext_resource type="Script" path="res://src/data/hotel_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/hotels/resort_rules.tres" id="2"]
+[ext_resource type="Resource" path="res://data/upgrades/filter.tres" id="3"]
+[ext_resource type="Resource" path="res://data/upgrades/club.tres" id="4"]
+[ext_resource type="Resource" path="res://data/upgrades/snacks.tres" id="5"]
+[ext_resource type="Resource" path="res://data/upgrades/pool.tres" id="6"]
+[ext_resource type="Resource" path="res://data/rooms/double.tres" id="7"]
+[ext_resource type="Resource" path="res://data/rooms/family.tres" id="8"]
+[ext_resource type="Resource" path="res://data/rooms/suite.tres" id="9"]
+[ext_resource type="Script" path="res://src/data/upgrade_data.gd" id="10"]
+[ext_resource type="Script" path="res://src/data/room_type_data.gd" id="11"]
+
+[resource]
+script = ExtResource("1")
+id = &"resort"
+title = "Le Resort"
+short = "Resort"
+text = "Une piscine, des familles, et des enfants qui font des bêtises."
+picture = "hotel_resort"
+rules = ExtResource("2")
+theme = "_resort"
+needs = &"city"
+needs_finished = true
+needs_text = "Atteins d'abord le but du Crassebourg."
+first_rooms = Array[ExtResource("11")]([ExtResource("7"), ExtResource("8"), ExtResource("8"), ExtResource("7"), ExtResource("8"), ExtResource("9")])
+gifts = Array[ExtResource("10")]([ExtResource("6")])
+restorations = Array[ExtResource("10")]([ExtResource("3"), ExtResource("4"), ExtResource("5")])
+kids_goal = 60
+swims_goal = 100
+goal_stars = 4
+page = "Resort"
+goal_title = "Des vacances réussies, sans date limite :"
+done_title = "Le resort affiche complet !"
+done_text = "Les parents se reposent, les enfants rient, et les murs sont encore blancs. Un exploit."
+open_text = "Ouvrir le resort"
+story = Array[String](["Soleil, piscine et familles nombreuses : bienvenue au resort.", "ENFANTS : ils sortent en douce pour faire une bêtise. Clique l'enfant, puis « L'arrêter ».", "Trop tard ? Pot cassé, mur gribouillé, courant coupé... il faudra réparer.", "PISCINE : l'eau se salit à chaque baignade. Clique la piscine pour la traiter.", "Pas de date limite. Filtre, club enfants et goûters sont en boutique, onglet Resort."])

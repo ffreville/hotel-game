@@ -2,7 +2,7 @@ class_name IncidentData
 extends Resource
 ## Un type de panne ou d'imprévu. Ceux qui sont en cours sont des Incident.
 
-enum Target { ROOM, WASHER, DRYER, STOVE, FUSE, LOBBY }
+enum Target { ROOM, WASHER, DRYER, STOVE, FUSE, LOBBY, PLACE }
 enum Moment { DAY, ANY, NIGHT }
 
 @export var id: StringName

@@ -16,3 +16,5 @@ max_nights = 3
 spawn_weight = 0.9
 bar_taste = 0.0
 games_taste = 0.9
+pool_taste = 1.0
+kids = true

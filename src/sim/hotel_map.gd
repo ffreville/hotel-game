@@ -71,10 +71,35 @@ const FURNITURE: Array[Dictionary] = [
 const AQUARIUM: Vector2i = Vector2i(1, 3)
 const RADIO: Vector2i = Vector2i(1, 8)
 
+## Bassin, dans la pièce &"pool", et place pour traiter l'eau.
+const POOL_WATER: Rect2i = Rect2i(10, 14, 9, 3)
+const POOL_SPOT: Vector2i = Vector2i(20, 13)
+
 ## Pièces à construire dans le jardin. `rows` remplace le plan à partir de `at`
-## quand la pièce ouvre.
+## quand la pièce ouvre ; une espace n'y change rien.
+## p bord de piscine   w eau
 ## b bar   g salle de jeux   d porte du bar   D porte au bout du couloir
 const WINGS: Dictionary = {
+	&"pool": {
+		"at": Vector2i(6, 12), "inside": Rect2i(8, 13, 14, 5), "sign": Vector2i(8, 12),
+		"rows": [
+			"dp###############",
+			" ppppppppppppppp#",
+			" #ppwwwwwwwwwppp#",
+			" #ppwwwwwwwwwppp#",
+			" #ppwwwwwwwwwppp#",
+			" #pppppppppppppp#",
+			" ################",
+		],
+		"furniture": [
+			{"sprite": "pool_pump", "rect": Rect2i(21, 13, 1, 1)},
+			{"sprite": "deck_chair", "rect": Rect2i(8, 15, 1, 1)},
+			{"sprite": "deck_chair", "rect": Rect2i(8, 17, 1, 1)},
+			{"sprite": "parasol", "rect": Rect2i(20, 15, 1, 1)},
+			{"sprite": "deck_chair", "rect": Rect2i(21, 15, 1, 1)},
+			{"sprite": "deck_chair", "rect": Rect2i(21, 17, 1, 1)},
+		],
+	},
 	&"bar": {
 		"at": Vector2i(0, 12), "inside": Rect2i(1, 13, 6, 5), "sign": Vector2i(5, 12),
 		"rows": [
@@ -158,10 +183,13 @@ func open_wing(id: StringName) -> void:
 	var rows: Array = WINGS[id]["rows"]
 	for y in rows.size():
 		for x in String(rows[y]).length():
-			if rows[y][x] != "#":
+			if rows[y][x] not in ["#", " "]:
 				_astar.set_point_solid(at + Vector2i(x, y), false)
 	for item: Dictionary in WINGS[id]["furniture"]:
 		_astar.fill_solid_region(item["rect"])
+	if id == &"pool":
+		# On fait le tour du bassin, sauf pour s'y baigner.
+		_astar.fill_weight_scale_region(POOL_WATER, 9.0)
 
 
 ## Pièce à cet endroit, construite ou non, ou "".
@@ -182,7 +210,7 @@ static func tile_with(cell: Vector2i, open: Array[StringName]) -> String:
 	for id in open:
 		var local: Vector2i = cell - (WINGS[id]["at"] as Vector2i)
 		var rows: Array = WINGS[id]["rows"]
-		if local.y >= 0 and local.y < rows.size() and local.x >= 0 and local.x < String(rows[local.y]).length():
+		if local.y >= 0 and local.y < rows.size() and local.x >= 0 and local.x < String(rows[local.y]).length() and rows[local.y][local.x] != " ":
 			return rows[local.y][local.x]
 	return tile(cell)
 

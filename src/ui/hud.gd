@@ -330,6 +330,10 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 	elif hovered is Mess:
 		_info_title.text = (hovered as Mess).title()
 		_info_text.text = "Dégoûte les clients qui passent. Clique : %s nettoie." % selected_staff.name
+	elif hovered is Kid:
+		var kid := hovered as Kid
+		_info_title.text = "Un enfant · %s" % kid.parent.title()
+		_info_text.text = "Il %s. Clique : %s l'arrête." % [kid.plan(), selected_staff.name] if kid.stoppable() else "Il retourne voir ses parents."
 	elif hovered is HotelCat:
 		_cat_info(hovered as HotelCat, selected_staff)
 	elif hovered is Incident:
@@ -423,6 +427,9 @@ func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 			_info_text.text = "Attend son %s. Clique pour que %s le serve%s." % [
 				"dîner" if g.meal_is_dinner else "petit-déjeuner", who.name, "" if who.plates > 0 or who.has_order(Staff.Task.PLATES) else " (sans assiette en main !)"]
 		return
+	if g.state == Guest.State.AT_FUN and g.fun_place == &"pool":
+		_info_text.text = "Profite de la piscine."
+		return
 	if g.state == Guest.State.AT_FUN:
 		_info_text.text = "Attend un verre. Clique : %s va le servir au comptoir." % who.name if Leisure.waits_for_drink(g) else "Savoure son verre."
 		return
@@ -499,6 +506,10 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 		&"tools":
 			_info_title.text = "Caisse à outils"
 			_info_text.text = "Il n'y en a qu'une. Clique : %s la %s." % [who.name, "repose" if who.has_tools else "prend"]
+		&"pool":
+			var dirt := GameState.sim.leisure.pool_dirt
+			_info_title.text = "Piscine · eau %s" % ("impossible, fermée" if dirt >= 100.0 else "trouble" if GameState.sim.leisure.murky(GameState.sim) else "claire")
+			_info_text.text = "Chaque baignade la salit : %d %%. Clique : %s la traite." % [roundi(dirt), who.name]
 		&"bar":
 			var thirsty := GameState.sim.leisure.waiting(GameState.sim).size()
 			_info_title.text = "Bar"

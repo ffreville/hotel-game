@@ -8,7 +8,7 @@ func _with_wings() -> HotelSim:
 	sim.incidents.planned.clear()
 	sim.rating.stars = 3
 	sim.money = 2000
-	for id: StringName in HotelMap.WINGS:
+	for id: StringName in [&"bar", &"games"]:
 		check_eq(sim.shop.buy(sim, _upgrade(sim, id)), "", "commande %s" % id)
 	while not sim.works.jobs.is_empty():
 		sim.works.step(sim, 60.0)
@@ -58,7 +58,7 @@ func test_plan_and_furniture_match() -> void:
 		var inside: Rect2i = HotelMap.WINGS[id]["inside"]
 		for y in range(inside.position.y, inside.end.y):
 			for x in range(inside.position.x, inside.end.x):
-				check(HotelMap.tile_with(Vector2i(x, y), [id]) in ["b", "g"], "sol en %d,%d" % [x, y])
+				check(HotelMap.tile_with(Vector2i(x, y), [id]) in ["b", "g", "p", "w"], "sol en %d,%d" % [x, y])
 		for item: Dictionary in HotelMap.WINGS[id]["furniture"]:
 			check(inside.encloses(item["rect"]), "meuble dans la pièce")
 

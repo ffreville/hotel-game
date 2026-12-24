@@ -23,3 +23,6 @@ extends Resource
 ## Chance d'aller au bar, ou jouer, chaque soir.
 @export_range(0.0, 1.0) var bar_taste: float = 0.5
 @export_range(0.0, 1.0) var games_taste: float = 0.3
+## Envie de se baigner, chaque jour. `kids` : vient avec des enfants.
+@export_range(0.0, 1.0) var pool_taste: float = 0.5
+@export var kids: bool = false

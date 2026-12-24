@@ -89,6 +89,24 @@ func start(sim: HotelSim, data: IncidentData, room: Room = null) -> Incident:
 	return incident
 
 
+## Dégât à cet endroit précis (bêtise d'enfant).
+func place(sim: HotelSim, data: IncidentData, cell: Vector2i) -> Incident:
+	var incident := Incident.new(data)
+	incident.teleport(cell)
+	active.append(incident)
+	sim.message.emit("%s !" % data.title, true)
+	sim.cue.emit(&"alert")
+	return incident
+
+
+## Ce type de panne, si l'hôtel le connaît.
+func known(id: StringName) -> IncidentData:
+	for t in types:
+		if t.id == id:
+			return t
+	return null
+
+
 # --- Effets -----------------------------------------------------------------------
 
 func on_target(target: IncidentData.Target) -> Incident:
@@ -146,6 +164,8 @@ static func affects(incident: Incident, g: Guest) -> bool:
 			return g.state == Guest.State.IN_ROOM or g.state == Guest.State.AT_TABLE
 		IncidentData.Target.LOBBY:
 			return g.state == Guest.State.LOBBY or g.state == Guest.State.AT_TABLE
+		IncidentData.Target.PLACE:
+			return g.state == Guest.State.LOBBY or g.state == Guest.State.TO_ROOM
 	return false
 
 

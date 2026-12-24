@@ -1,6 +1,6 @@
 class_name Restoration
 ## But propre à un hôtel à thème, sans date limite : le remettre en état et
-## payer sa dette, ou le garder propre. Le classique n'en a pas.
+## payer sa dette, le garder propre, ou réussir les vacances des familles. Le classique n'en a pas.
 
 
 ## Vrai si ce lieu sert : jamais fermé dans un hôtel en bon état.
@@ -13,6 +13,10 @@ static func goals(sim: HotelSim) -> Array[Dictionary]:
 	if sim.hotel.clean_goal > 0:
 		_goal(out, "Saletés nettoyées", sim.record("mopped"), sim.hotel.clean_goal)
 		_goal(out, "Soirs propres", sim.record("clean_nights"), sim.hotel.clean_nights)
+	if sim.hotel.kids_goal > 0:
+		_goal(out, "Bêtises évitées", sim.record("kids"), sim.hotel.kids_goal)
+		_goal(out, "Baignades", sim.record("swims"), sim.hotel.swims_goal)
+	if sim.hotel.goal_stars > 0:
 		_goal(out, "Étoiles", sim.rating.stars, sim.hotel.goal_stars)
 	if not sim.hotel.ruined():
 		return out

@@ -138,6 +138,8 @@ static func _order_label(order: Dictionary) -> String:
 		Staff.Task.DRINK: return "Bar"
 		Staff.Task.COINS: return "Piè"
 		Staff.Task.MOP: return "Sol"
+		Staff.Task.KID: return "Enf"
+		Staff.Task.POOL: return "Eau"
 	return "Acc"
 
 

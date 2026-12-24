@@ -124,7 +124,7 @@ func _ask_new(slot: int) -> void:
 func _hotels() -> void:
 	_title("Choisis ton hôtel")
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 4)
 	_box.add_child(row)
 	for hotel in Catalog.hotels():
 		row.add_child(_hotel_card(hotel))
@@ -134,19 +134,23 @@ func _hotels() -> void:
 func _hotel_card(hotel: HotelData) -> Control:
 	var free := GameState.hotel_open(hotel)
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", PixelTheme.box(Pal.INK, Pal.GOLD if free else Pal.PAPER_DARK, 5, 5))
+	card.add_theme_stylebox_override("panel", PixelTheme.box(Pal.INK, Pal.GOLD if free else Pal.PAPER_DARK, 4, 4))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 3)
 	card.add_child(box)
 	var picture := TextureRect.new()
-	picture.texture = Sprites.texture(hotel.picture)
+	# Quatre cartes de front : on ne garde que le milieu de l'image.
+	var part := AtlasTexture.new()
+	part.atlas = Sprites.texture(hotel.picture)
+	part.region = Rect2(13, 0, 99, 62)
+	picture.texture = part
 	picture.modulate = Color.WHITE if free else Color(0.35, 0.35, 0.4)
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	box.add_child(picture)
 	box.add_child(PixelTheme.label(hotel.title, Pal.GOLD if free else Pal.PAPER_DARK))
 	var text := PixelTheme.label(hotel.text, Pal.PAPER)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.custom_minimum_size = Vector2(130, 30)
+	text.custom_minimum_size = Vector2(99, 40)
 	box.add_child(text)
 	var best := GameState.achievements.best(hotel.id)
 	var state := "Pas encore joué."
@@ -156,7 +160,10 @@ func _hotel_card(hotel: HotelData) -> Control:
 		state = "Terminé ! %d étoile%s." % [best, "s" if best > 1 else ""]
 	elif best > 0:
 		state = "Ton record : %d étoile%s." % [best, "s" if best > 1 else ""]
-	box.add_child(PixelTheme.label(state, Pal.ORANGE if not free else Pal.GREEN if best > 0 else Pal.PAPER_DARK))
+	var status := PixelTheme.label(state, Pal.ORANGE if not free else Pal.GREEN if best > 0 else Pal.PAPER_DARK)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size = Vector2(99, 20)
+	box.add_child(status)
 	var pick := PixelTheme.button("Choisir" if free else "Bloqué", _pick_hotel.bind(hotel))
 	pick.name = "Hotel_%s" % hotel.id
 	pick.disabled = not free

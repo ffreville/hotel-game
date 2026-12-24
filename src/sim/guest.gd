@@ -57,6 +57,7 @@ var meal_minute: float = 0.0
 var meal_waited: float = 0.0
 var meal_left: float = 0.0
 var table: DiningTable = null
+var pool_minute: float = -1.0
 ## Heures de sortie au bar et aux jeux, -1 sans envie. Puis la pièce et la place
 ## où il est, l'attente d'un verre, et ce qu'il reste à boire ou à jouer.
 var bar_minute: float = -1.0

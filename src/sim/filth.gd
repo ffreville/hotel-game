@@ -3,8 +3,8 @@ extends RefCounted
 ## Les saletés au sol. À chaque trajet, un client a une petite chance d'en
 ## laisser une (HotelRules.mess_chance). Ceux qui passent à côté sont dégoûtés.
 
-## Sols où l'on salit : hall, couloir, restaurant, bar et salle de jeux.
-const PLACES: String = "._rbg"
+## Sols où l'on salit : hall, couloir, restaurant, bar, salle de jeux et bord de piscine.
+const PLACES: String = "._rbgp"
 
 var active: Array[Mess] = []
 ## Tirage à part, pour ne pas changer les autres événements.
@@ -16,8 +16,9 @@ func walk(sim: HotelSim, g: Guest) -> void:
 	if not g.strolling:
 		g.strolling = true
 		g.mess_after = -1
-		if sim.day >= sim.rules.mess_first_day and rng.randf() < sim.rules.mess_chance:
-			g.mess_kind = _kind(sim, g)
+		var wet := sim.shop.has(&"pool") and HotelMap.POOL_WATER.has_point(Vector2i(g.pos.round()))
+		if sim.day >= sim.rules.mess_first_day and rng.randf() < (sim.rules.wet_chance if wet else sim.rules.mess_chance):
+			g.mess_kind = Mess.Kind.WATER if wet else _kind(sim, g)
 			g.mess_after = rng.randi_range(1, maxi(1, g.path.size() - 1))
 	var cell := Vector2i(g.pos.round())
 	if g.mess_after >= 0 and g.path.size() <= g.mess_after and _free(sim, cell):

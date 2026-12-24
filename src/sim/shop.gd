@@ -26,6 +26,11 @@ func has(id: StringName) -> bool:
 	return owned.get(id, 0) > 0
 
 
+## Vrai si cet hôtel a, ou peut construire, cette pièce.
+func offers(id: StringName) -> bool:
+	return types.any(func(u: UpgradeData) -> bool: return u.id == id)
+
+
 ## Pourquoi l'achat est impossible, ou "".
 func refusal(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> String:
 	if upgrade.per_room and room == null:
@@ -96,6 +101,9 @@ func install(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> void:
 	sim.rules.tip_jar += upgrade.tip_jar
 	sim.rules.mess_chance *= upgrade.mess_rate
 	sim.rules.mop_time *= upgrade.mop_time
+	sim.rules.kid_chance *= upgrade.kid_rate
+	sim.rules.kid_minutes *= upgrade.kid_time
+	sim.rules.pool_dirt *= upgrade.pool_dirt_rate
 
 
 ## Chambres possibles à cet emplacement. Une ruine garde son type d'origine.

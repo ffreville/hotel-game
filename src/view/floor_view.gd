@@ -40,6 +40,7 @@ func _sprites_for(cell: Vector2i) -> Array[String]:
 		":": return ["floor_service"]
 		"b": return ["floor_bar"]
 		"g": return ["floor_games"]
+		"p", "w": return ["floor_pool"]
 		"-": return ["floor_room", "door_room"]
 		"~": return ["floor_service", "door_room"]
 		"d": return ["floor_bar", "door_room"]

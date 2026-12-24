@@ -59,6 +59,10 @@ func test_each_condition() -> void:
 		&"inn": func(s: HotelSim) -> void:
 			s.hotel = Catalog.INN
 			s.records["restored"] = 1,
+		&"nanny": func(s: HotelSim) -> void: s.records["kids"] = 30,
+		&"resort": func(s: HotelSim) -> void:
+			s.hotel = Catalog.RESORT
+			s.records["restored"] = 1,
 		&"city": func(s: HotelSim) -> void:
 			s.hotel = Catalog.CITY
 			s.records["restored"] = 1,
