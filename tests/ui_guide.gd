@@ -5,7 +5,7 @@ extends UiDriver
 const ACTIONS: Dictionary = {
 	&"cook": "stove", &"plates": "pass", &"feed": "feed", &"checkout": "serve", &"take": "shelf",
 	&"clean": "clean", &"drop": "bin", &"wash": "washer", &"dry": "washer", &"fold": "dryer",
-	&"room": "choose", &"key": "serve", &"post": "post4", &"tools": "tools", &"repair": "repair", &"back": "post2",
+	&"room": "choose", &"key": "serve", &"post": "post4", &"tools": "tools", &"repair": "repair", &"putback": "tools", &"back": "post2",
 }
 
 var main: Control
@@ -26,6 +26,29 @@ func _ready() -> void:
 	_check(main.guide.visible and GameState.paused, "le tutoriel attend")
 	await _press_named(main.guide, "Skip")
 	_check(not main.guide.visible and not sim.guided and not GameState.paused, "un clic suffit, le jeu démarre")
+	print("Client encore en marche")
+	GameState.new_game(3)
+	main._attach()
+	sim = GameState.sim
+	sim.incidents.planned.clear()
+	sim.guided = true
+	for s in Guide.STEPS:
+		if s["id"] != &"room" and s["id"] != &"key":
+			sim.guide_done.append(s["id"])
+	main._enter()
+	for i in 9000:
+		if not sim.unassigned_guests().is_empty():
+			break
+		sim.tick(0.1)
+	await _frames(2)
+	var g := sim.unassigned_guests()[0]
+	_check(g.moving() and main.guide.step["id"] == &"room" and GameState.paused, "il marche encore, le temps attend")
+	for room in sim.rooms:
+		if room.guest == null and sim.assign(g, room) == "":
+			break
+	await _frames(2)
+	_check(not GameState.paused, "sa chambre choisie, le temps repart")
+	_check(sim.guide_done.has(&"room"), "l'étape est faite")
 	print("ui_guide : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
 

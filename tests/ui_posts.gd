@@ -81,6 +81,22 @@ func _ready() -> void:
 		sim.tick(30.0)
 	await _frames(2)
 	_check(not main.menu.visible and main.overlay.visible, "le menu se ferme pour le bilan")
+	print("Changer de poste depuis le menu")
+	main.overlay.visible = false
+	GameState.new_game(3)
+	main._attach()
+	GameState.paused = true
+	var sim2 := GameState.sim
+	sim2.incidents.planned.clear()
+	sim2.incidents.start(sim2, load("res://data/incidents/leak.tres"), sim2.rooms[3])
+	main.selected_staff = sim2.housekeeper()
+	await _click(_room_point(sim2.rooms[3]))
+	await _shot("p6_poste_manquant")
+	_check(_overflow(main.menu).is_empty() and _inside(), "le menu tient")
+	await _press_named(main.menu, "Act_post4")
+	_check(sim2.housekeeper().post == Staff.Post.REPAIR, "Lou passe à l'entretien")
+	_check(main.menu.visible and main.menu.entries[0]["reason"] == "prends d'abord les outils", "le menu revient et dit la suite (%s, %s)" % [main.menu.visible, main.menu.entries.map(func(e: Dictionary) -> String: return e["reason"])])
+	await _key(KEY_ESCAPE)
 	print("ui_posts : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
 

@@ -7,7 +7,8 @@ signal chosen(entry: Dictionary)
 
 var target: Variant = null
 var entries: Array[Dictionary] = []
-var _at: Vector2
+## Endroit du clic.
+var at: Vector2
 var _title: String = ""
 var _box: VBoxContainer
 
@@ -23,8 +24,8 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", PixelTheme.box(Pal.PANEL, Pal.GOLD, 4, 3))
 
 
-func open(at: Vector2, p_target: Variant, title: String, p_entries: Array[Dictionary]) -> void:
-	_at = at
+func open(p_at: Vector2, p_target: Variant, title: String, p_entries: Array[Dictionary]) -> void:
+	at = p_at
 	target = p_target
 	entries = []
 	visible = true
@@ -62,5 +63,5 @@ func update(title: String, p_entries: Array[Dictionary]) -> void:
 	var area := get_viewport_rect().size
 	var wanted := get_combined_minimum_size()
 	position = Vector2(
-		clampf(_at.x + 6.0, 1.0, area.x - wanted.x - 1.0),
-		clampf(_at.y + 4.0, Hud.TOP + 1.0, area.y - wanted.y - 1.0)).round()
+		clampf(at.x + 6.0, 1.0, area.x - wanted.x - 1.0),
+		clampf(at.y + 4.0, Hud.TOP + 1.0, area.y - wanted.y - 1.0)).round()

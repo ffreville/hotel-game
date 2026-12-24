@@ -68,9 +68,8 @@ func buy(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> String:
 
 
 func _pay(sim: HotelSim, price: int) -> void:
-	sim.money -= price
+	sim.invest(price)
 	spent += price
-	sim.cue.emit(&"buy")
 
 
 ## Fin des travaux ou livraison.

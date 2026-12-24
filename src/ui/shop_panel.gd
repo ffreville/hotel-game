@@ -20,12 +20,15 @@ func _init() -> void:
 	color = Color(Pal.INK, 0.65)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	# Calé en haut : les onglets ne bougent pas quand la page change de hauteur.
+	var top := VBoxContainer.new()
+	top.set_anchors_preset(Control.PRESET_FULL_RECT)
+	top.offset_top = 14
+	add_child(top)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(330, 0)
-	center.add_child(panel)
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	top.add_child(panel)
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 3)
 	panel.add_child(_box)
@@ -55,8 +58,9 @@ func _rebuild() -> void:
 	var title := PixelTheme.label("Boutique", Pal.GOLD, 16)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_box.add_child(title)
-	_box.add_child(PixelTheme.label("En caisse : %d €    Charges : %d € par jour" % [_sim.money, _sim.daily_costs()],
+	_box.add_child(PixelTheme.label("En caisse : %d €    Charges : %d € chaque matin à 7 h" % [_sim.money, _sim.daily_costs()],
 		Pal.GREEN if _sim.money > 0 else Pal.RED))
+	_box.add_child(PixelTheme.label("Prix orange : tu risques de ne plus pouvoir payer les charges.", Pal.PAPER_DARK))
 	_box.add_child(_pages())
 	match page:
 		Page.HOTEL: _add_hotel()
@@ -139,6 +143,7 @@ func _add_training(who: Staff) -> void:
 		b.disabled = reason != ""
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_color_override("font_disabled_color", Pal.RED if reason == "Trop cher." else (Pal.GREEN if who.skills[i] > 0 else Pal.PAPER_DARK))
+		_warn(b, _sim.rules.training_price)
 		row.add_child(b)
 	_box.add_child(row)
 
@@ -237,10 +242,18 @@ func _item(icon: String, title: String, description: String) -> HBoxContainer:
 	return row
 
 
+## Prix en orange quand la dépense met les charges du matin en danger.
+func _warn(button: Button, price: int) -> void:
+	if _sim.risky(price):
+		button.add_theme_color_override("font_color", Pal.ORANGE)
+		button.add_theme_color_override("font_hover_color", Pal.ORANGE)
+
+
 func _build_row(type: RoomTypeData) -> Control:
 	var row := _item("icon_wrench", type.title, "%d place%s · standing %d/3 · %d €/nuit" % [type.capacity, "s" if type.capacity > 1 else "", type.standing, type.price])
 	var b := PixelTheme.button("%d € · %s" % [type.build_price, Job.duration_text(type.build_hours * 60.0)], _build.bind(type))
 	b.name = "Build_%s" % type.id
+	_warn(b, type.build_price)
 	var locked := not _sim.rating.unlocked(type.stars)
 	if locked:
 		b.text = "%d étoiles" % type.stars
@@ -265,11 +278,12 @@ func _row(upgrade: UpgradeData, for_room: Room) -> Control:
 	var row := _item(upgrade.icon, upgrade.title, upgrade.description if upgrade.max_count == 1 else "%s (%d/%d)" % [upgrade.description, count, upgrade.max_count])
 	var reason := _sim.shop.refusal(_sim, upgrade, for_room)
 	var full := reason not in ["", "Trop cher."]
-	var caption := reason if full else "%d € · %s" % [upgrade.price, Job.duration_text(upgrade.hours * 60.0)]
+	var caption := reason if full else "%d € · %s%s" % [upgrade.price, "arrêt " if upgrade.per_room or not upgrade.closes.is_empty() else "", Job.duration_text(upgrade.hours * 60.0)]
 	if not _sim.rating.unlocked(upgrade.stars):
 		caption = "%d étoiles" % upgrade.stars
 	var b := PixelTheme.button(caption, _buy.bind(upgrade, for_room))
 	b.name = "Buy_%s" % upgrade.id
+	_warn(b, upgrade.price)
 	b.disabled = reason != ""
 	b.custom_minimum_size = Vector2(74, 0)
 	b.add_theme_color_override("font_disabled_color", Pal.GREEN if reason == "Acheté" else (Pal.PAPER_DARK if full else Pal.RED))

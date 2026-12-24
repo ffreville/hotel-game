@@ -29,6 +29,9 @@ func _ready() -> void:
 	_check(not main.overlay.visible and not GameState.paused, "retour, le temps repart")
 	GameState.paused = true
 	await _key(KEY_O)
+	await _key(KEY_O)
+	_check(not main.overlay.visible, "O referme aussi")
+	await _key(KEY_O)
 	await _press_named(main.overlay, "Confirm")
 	_check(GameState.paused, "une pause voulue reste une pause")
 
@@ -56,6 +59,7 @@ func _ready() -> void:
 	while not sim.day_over:
 		sim.reputation = 5.0
 		sim.tick(30.0)
+	_check(not main.overlay.closable, "le bilan ne se ferme pas par accident")
 	await _press(main.overlay)
 	_check(sim.rating.stars == 2 and _title() == "2 étoiles !", "annoncée après le bilan")
 	await _shot("t4_etoile")

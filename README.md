@@ -55,7 +55,7 @@ convient, orange : plaintes, rouge : impossible).
 | Clic ailleurs, clic droit ou Échap | Ferme le menu ou désélectionne le client |
 | Échap, ou bouton Menu | Pause : règles, options, menu principal |
 | Touche E, ou clic sur un escalier | Montre l'étage ou le rez-de-chaussée |
-| Touche O, ou clic sur l'étoile en haut | Objectifs de la prochaine étoile |
+| Touche O, ou clic sur l'étoile en haut | Objectifs de la prochaine étoile (O ou Échap les referme) |
 | Touche M | Coupe ou remet le son |
 | Espace, 1, 2, 3 | Pause, vitesses ×1, ×2, ×4 (×20 la nuit) |
 | Touche B, bouton Boutique, ou clic sur un emplacement vide | Boutique, personnel et travaux en cours (le temps s'arrête) |

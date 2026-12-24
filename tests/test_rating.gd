@@ -104,3 +104,13 @@ func test_game_goes_on_after_the_week() -> void:
 	check_eq(sim.week_number(), 2, "deuxième semaine")
 	check_eq(sim.last_week["lost"] + sim.today["lost"] <= sim.totals["lost"], true, "semaine précédente gardée")
 	check(sim.week["income"] <= income, "remise à zéro")
+
+
+func test_todays_meals_count_once() -> void:
+	var sim := Catalog.new_sim(1)
+	sim.today["meals"] = 3
+	var shown := func() -> float: return sim.rating.goals(sim).filter(func(g: Dictionary) -> bool: return g["text"] == "Repas servis")[0]["value"]
+	check_eq(shown.call(), 3.0, "visible dans la journée")
+	sim.day_over = true
+	sim.rating.close_day(sim)
+	check_eq(shown.call(), 3.0, "pas compté deux fois au bilan")

@@ -72,13 +72,18 @@ func _ready() -> void:
 		# Souvent une famille : seule la 103 lui va, et elle n'est pas encore faite.
 		await _act_guest(main, g, "serve")
 		_check(not sim.receptionist().has_order(Staff.Task.SERVE, g), "%s : pas de clé pour la %d, encore sale" % [g.type.title, target.number])
-		await _key(KEY_ESCAPE)
+		_check(not main.title.visible, "le menu grisé s'est refermé")
 		target.state = Room.State.READY
 	await _shot("4_reserve")
 	await _act_guest(main, g, "serve")
 	_check(sim.receptionist().has_order(Staff.Task.SERVE, g), "menu du client : remettre la clé")
-	sim.tick(60.0)
-	_check(g.state == Guest.State.IN_ROOM, "le client est dans sa chambre")
+	# Camille finit d'abord le ménage : le client ne doit pas partir entre-temps.
+	g.waited = 0.0
+	for i in 180:
+		if g.state == Guest.State.IN_ROOM:
+			break
+		sim.tick(1.0)
+	_check(g.state == Guest.State.IN_ROOM, "le client est dans sa chambre (état %d, file %s)" % [g.state, sim.receptionist().queue.map(func(o: Dictionary) -> int: return o["task"])])
 	await _shot("4_apres_midi")
 	while not sim.day_over:
 		sim.tick(5.0)

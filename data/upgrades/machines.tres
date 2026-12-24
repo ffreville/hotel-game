@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"machines"
 title = "Machines rapides"
-description = "Lavage et séchage deux fois plus courts."
+description = "Deux fois plus courts. Linge à l'arrêt."
 icon = "icon_clock"
 price = 90
 machine_time = 0.5

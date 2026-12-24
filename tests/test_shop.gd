@@ -180,3 +180,25 @@ func test_noise_stays_on_its_floor() -> void:
 	_finish(sim)
 	check(sim.room_at(6).hears(sim.room_at(7)), "201 et 202 sont voisines")
 	check(not sim.rooms[5].hears(sim.room_at(6)), "106 et 201 non")
+
+
+func test_purchases_show_in_the_report() -> void:
+	var sim := Catalog.new_sim(1)
+	sim.money = 500
+	var before: int = sim.report()["net"]
+	check_eq(sim.shop.buy(sim, load("res://data/upgrades/stove.tres")), "", "fourneau commandé")
+	check_eq(sim.team.train(sim, sim.cook(), Staff.Skill.values()[0]), "", "formation payée")
+	var report := sim.report()
+	check_eq(report["invested"], 500 - sim.money, "les deux dépenses sont au bilan")
+	check_eq(report["net"], before, "à part du résultat de la journée")
+
+
+func test_risky_purchases_are_flagged() -> void:
+	var sim := Catalog.new_sim(1)
+	for g in sim.guests:
+		g.bill = 0
+	sim.money = sim.daily_costs() + 50
+	check(not sim.risky(50), "il reste juste de quoi payer")
+	check(sim.risky(51), "il manquerait un euro")
+	sim.guests[0].bill = 20
+	check(not sim.risky(70), "les notes à encaisser comptent")

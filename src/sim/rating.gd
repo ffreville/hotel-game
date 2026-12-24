@@ -14,6 +14,11 @@ var fixed: int = 0
 var calm_days: int = 0
 
 
+## Note sur 5 à afficher, arrondie vers le bas : 3,48 n'est pas 3,5.
+static func note_text(value: float) -> String:
+	return "%.1f" % (floorf(value * 10.0 + 0.001) / 10.0)
+
+
 func _init(p_levels: Array[StarData]) -> void:
 	levels = p_levels
 
@@ -39,8 +44,10 @@ func goals(sim: HotelSim) -> Array[Dictionary]:
 		return out
 	var luxury := sim.rooms.filter(func(r: Room) -> bool: return r.standing() >= Room.MAX_STANDING).size()
 	_goal(out, "Clients ravis (avis à 4 ou 5)", happy, level.happy)
-	_goal(out, "Repas servis", meals, level.meals)
-	_goal(out, "Problèmes réglés", fixed, level.fixed)
+	# La journée en cours s'ajoute aux totaux au bilan.
+	var running := not sim.day_over
+	_goal(out, "Repas servis", meals + (sim.today["meals"] if running else 0), level.meals)
+	_goal(out, "Problèmes réglés", fixed + (sim.today["fixed"] if running else 0), level.fixed)
 	_goal(out, "Jours sans client perdu ni refusé", calm_days, level.calm_days)
 	_goal(out, "Réputation", sim.reputation, level.reputation)
 	_goal(out, "Chambres", sim.rooms.size(), level.rooms)

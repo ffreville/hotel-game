@@ -138,3 +138,14 @@ func test_offered_actions_are_accepted() -> void:
 		if sim.day_over:
 			sim.start_next_day()
 	check(tried > 100, "assez d'actions essayées (%d)" % tried)
+
+
+func test_menu_offers_the_missing_post() -> void:
+	var sim := _sim()
+	var lou := sim.housekeeper()
+	check_eq(_reason(sim, lou, &"tools", &"post4"), "", "l'entretien est proposé à Lou")
+	check_eq(ActionList.wanted_post(sim, lou, &"tools"), Staff.Post.REPAIR, "et annoncé en bas")
+	check_eq(_reason(sim, lou, &"desk", &"post1"), "complet", "l'accueil est déjà pris")
+	sim.set_post(lou, Staff.Post.NONE)
+	check_eq(_reason(sim, lou, &"tools", &"post4"), "absente", "rien à changer sans poste")
+	check_eq(ActionList.wanted_post(sim, lou, &"tools"), Staff.Post.NONE, "aucun poste ne manque")

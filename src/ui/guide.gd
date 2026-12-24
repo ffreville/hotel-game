@@ -8,25 +8,27 @@ extends Control
 ## à choisir d'abord. `info` : rien à faire, un bouton Suivant.
 const STEPS: Array[Dictionary] = [
 	{"id": &"welcome", "info": true, "text": "Bienvenue ! Ici, rien ne se fait sans toi : choisis quelqu'un, clique un endroit, puis une action."},
+	{"id": &"costs", "info": true, "text": "Tu as %d €. Les clients paient en partant. Chaque matin à 7 h, %d € de charges sont pris : gardes-en assez !"},
 	{"id": &"cook", "who": 2, "text": "Les clients vont vouloir déjeuner. Choisis Noé, clique le fourneau, puis « Cuisiner »."},
-	{"id": &"plates", "who": 2, "text": "C'est cuit. Avec Noé, clique le passe et prends des assiettes."},
+	{"id": &"plates", "who": 2, "text": "C'est cuit. Avec Noé, clique le passe et prends des assiettes : ils auront bientôt faim."},
 	{"id": &"feed", "who": 2, "text": "Un client a faim : une bulle le montre. Avec Noé, clique-le et sers-le."},
 	{"id": &"checkout", "who": 0, "text": "La pièce d'or : ce client veut payer et partir. Avec Camille, clique-le et encaisse."},
 	{"id": &"take", "who": 1, "text": "Le balai : chambre à refaire. Avec Lou, prends d'abord des draps propres à l'étagère."},
 	{"id": &"clean", "who": 1, "text": "Avec Lou, clique maintenant la chambre au balai et fais-la."},
 	{"id": &"drop", "who": 1, "text": "Lou porte des draps sales. Fais-les déposer dans le bac, près de l'étagère."},
-	{"id": &"wash", "who": 1, "text": "Lance une lessive : clique le lave-linge. Les ordres s'ajoutent, pas besoin d'attendre."},
-	{"id": &"dry", "who": 1, "text": "Lavage fini. Reclique le lave-linge pour tout passer au sèche-linge."},
-	{"id": &"fold", "who": 1, "text": "C'est sec ! Clique le sèche-linge pour ranger les draps."},
-	{"id": &"room", "text": "Un nouveau client ! Clique-le, « Choisir sa chambre », puis une chambre verte, sans balai."},
+	{"id": &"wash", "who": 1, "text": "Avec Lou, clique le lave-linge et lance une lessive. Les ordres s'ajoutent, pas besoin d'attendre."},
+	{"id": &"dry", "who": 1, "text": "Lavage fini. Avec Lou, reclique le lave-linge pour tout passer au sèche-linge."},
+	{"id": &"fold", "who": 1, "text": "C'est sec ! Avec Lou, clique le sèche-linge pour ranger les draps."},
+	{"id": &"room", "text": "Un nouveau client ! Clique-le, « Choisir sa chambre », puis une chambre verte, sans balai. Orange : il se plaindra."},
 	{"id": &"key", "who": 0, "text": "Numéro doré : sa chambre est prête. Avec Camille, clique le client et remets la clé."},
-	{"id": &"shop", "info": true, "text": "La boutique (B) est ouverte à toute heure, mais travaux et embauches prennent du temps."},
+	{"id": &"shop", "info": true, "text": "La boutique (B) est toujours ouverte. Les travaux durent des heures : « arrêt » veut dire inutilisable."},
 	{"id": &"post", "text": "Une panne ! Il faut l'entretien : clique l'icône sur la carte de Lou et change son poste."},
 	{"id": &"tools", "text": "Fais prendre la caisse à outils, en bas à droite. Il n'y en a qu'une."},
 	{"id": &"repair", "text": "Clique maintenant le problème pour le régler."},
-	{"id": &"back", "text": "Réglé ! Fais reposer les outils, puis remets Lou au ménage avec l'icône de sa carte."},
+	{"id": &"putback", "text": "Réglé ! Fais reposer les outils à leur place, en bas à droite."},
+	{"id": &"back", "text": "Remets maintenant Lou au ménage : clique l'icône de sa carte."},
 	{"id": &"night", "info": true, "text": "Tout le monde dort. ×20 accélère la nuit ; elle ralentit seule s'il se passe quelque chose."},
-	{"id": &"end", "info": true, "text": "Tu sais tout. L'étoile en haut montre les objectifs. À toi de jouer !"},
+	{"id": &"end", "info": true, "text": "Tu connais l'essentiel. L'étoile en haut montre les objectifs. À toi de jouer !"},
 ]
 const AREA: Rect2 = Rect2(128, 98, 224, 48)
 
@@ -116,14 +118,17 @@ func refresh(main: Control, delta: float) -> void:
 	var current := next_step(sim)
 	if current != step:
 		step = current
-		if not step.is_empty():
+		if step.is_empty():
+			# L'étape n'a plus lieu d'être (client parti, par exemple).
+			_release()
+		else:
 			_held = _held or not GameState.paused
 			GameState.paused = true
 	visible = not step.is_empty()
 	if not visible:
 		return
 	_time += delta
-	_text.text = step["text"]
+	_text.text = step["text"] % [sim.money, sim.daily_costs()] if step["id"] == &"costs" else step["text"]
 	_next.visible = step.has("info")
 	_target = _target_rect(main, sim)
 	if main.level != 0 and _target.has_area() and _target.end.y <= Hud.BOTTOM_Y and step["id"] != &"shop":
@@ -144,7 +149,7 @@ static func next_step(sim: HotelSim) -> Dictionary:
 
 static func is_ready(sim: HotelSim, id: StringName) -> bool:
 	match id:
-		&"welcome": return true
+		&"welcome", &"costs": return true
 		&"cook": return sim.minute < 9.0 * 60.0
 		&"plates": return sim.restaurant.plates > 0
 		&"feed": return sim.cook().plates > 0 and _hungry(sim) != null
@@ -164,7 +169,8 @@ static func is_ready(sim: HotelSim, id: StringName) -> bool:
 		&"repair":
 			var i := _broken(sim)
 			return i != null and sim.staff.any(func(s: Staff) -> bool: return s.has_tools)
-		&"back": return sim.guide_done.has(&"repair") and sim.today["fixed"] > 0
+		&"putback": return sim.guide_done.has(&"repair") and _holder(sim) != null and _broken(sim) == null
+		&"back": return sim.guide_done.has(&"putback") and _holder(sim) == null
 		&"night": return sim.night
 		&"end": return sim.day > 1
 	return false
@@ -183,12 +189,15 @@ static func is_done(sim: HotelSim, id: StringName) -> bool:
 		&"wash": return _ordered(sim, Staff.Task.WASHER) or sim.washer.load_count > 0
 		&"dry": return sim.dryer.load_count > 0 or (sim.washer.done() and _ordered(sim, Staff.Task.WASHER))
 		&"fold": return _ordered(sim, Staff.Task.DRYER)
-		&"room": return _lobby(sim, false) != null and _lobby(sim, false).room != null
+		&"room":
+			# Le client marche peut-être encore vers sa place.
+			return sim.guests.any(func(g: Guest) -> bool: return g.state == Guest.State.LOBBY and not g.checking_out and g.room != null)
 		&"key": return _serving(sim, false)
 		&"post": return _broken(sim) != null and _handy(sim) != null
 		&"tools": return _ordered(sim, Staff.Task.TOOLS) or sim.staff.any(func(s: Staff) -> bool: return s.has_tools)
 		&"repair": return _ordered(sim, Staff.Task.REPAIR) or sim.today["fixed"] > 0
-		&"back": return sim.guide_done.has(&"repair") and sim.today["fixed"] > 0 and sim.at_post(Staff.Post.REPAIR).is_empty()
+		&"putback": return sim.guide_done.has(&"repair") and sim.today["fixed"] > 0 and (_holder(sim) == null or _ordered(sim, Staff.Task.TOOLS))
+		&"back": return sim.guide_done.has(&"putback") and sim.at_post(Staff.Post.REPAIR).is_empty()
 	return false
 
 
@@ -233,6 +242,14 @@ static func _broken(sim: HotelSim) -> Incident:
 	return null
 
 
+## Celui qui a la caisse à outils.
+static func _holder(sim: HotelSim) -> Staff:
+	for s in sim.staff:
+		if s.has_tools:
+			return s
+	return null
+
+
 static func _handy(sim: HotelSim) -> Staff:
 	for s in sim.staff:
 		if s.post == Staff.Post.REPAIR or s.post == Staff.Post.NONE:
@@ -249,6 +266,8 @@ func _target_rect(main: Control, sim: HotelSim) -> Rect2:
 		card = step["who"]
 	elif step["id"] in [&"tools", &"repair"] and _handy(sim) != null and main.selected_staff != _handy(sim):
 		card = sim.staff.find(_handy(sim))
+	elif step["id"] == &"putback" and main.selected_staff != _holder(sim):
+		card = sim.staff.find(_holder(sim))
 	elif step["id"] in [&"post", &"back"]:
 		return (hud._cards[1] as StaffCard).post_rect()
 	if card >= 0:
@@ -266,8 +285,9 @@ func _target_rect(main: Control, sim: HotelSim) -> Rect2:
 		&"room":
 			return Rect2() if main.selected_guest != null or sim.unassigned_guests().is_empty() else _guest(sim.unassigned_guests()[0])
 		&"key": return _guest(_lobby(sim, false))
+		&"costs": return hud._money.get_global_rect()
 		&"shop": return hud._shop.get_global_rect()
-		&"tools": return _zone(&"tools")
+		&"tools", &"putback": return _zone(&"tools")
 		&"repair": return _incident(_broken(sim))
 		&"night": return hud._speed_buttons[3].get_global_rect()
 		&"end": return hud._goals.get_global_rect()

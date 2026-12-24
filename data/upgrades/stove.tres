@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"stove"
 title = "Grand fourneau"
-description = "3 assiettes par fournée au lieu de 2."
+description = "3 assiettes, pas 2. Cuisine à l'arrêt."
 icon = "icon_plate"
 price = 80
 plates = 1

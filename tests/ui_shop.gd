@@ -81,6 +81,28 @@ func _ready() -> void:
 	_check(sim.day == 2 and GameState.speed == 1.0 and not main.shop.visible, "le jour 2 commence à ×1")
 	GameState.paused = true
 
+	print("Lisibilité")
+	var money := sim.money
+	sim.money = 100
+	await _key(KEY_B)
+	var tabs: Array[Vector2] = []
+	for id: String in ["PageStaff", "PageWorks", "PageStars", "PageHotel"]:
+		await _press_named(main.shop, id)
+		await _shot("b6_%s" % id)
+		tabs.append((main.shop.find_child("PageHotel", true, false) as Button).global_position)
+		_check(_overflow(main.shop).is_empty(), "%s tient : %s" % [id, _overflow(main.shop)])
+	_check(tabs.all(func(p: Vector2) -> bool: return p == tabs[0]), "les onglets ne bougent pas")
+	_check((main.shop.find_child("Buy_linen", true, false) as Button).get_theme_color("font_color") == Pal.ORANGE, "achat risqué en orange")
+	await _key(KEY_B)
+	sim.money = -121
+	var bad := sim.report()
+	bad["invested"] = 250
+	main.overlay.show_report(bad)
+	await _shot("b7_bilan_negatif")
+	_check(_overflow(main.overlay).is_empty(), "le bilan tient")
+	main.overlay.visible = false
+	sim.money = money
+
 	print("Équiper une chambre")
 	sim.works.step(sim, 9999.0)
 	_check(sim.rooms[2].has(&"bath") and sim.shop.has(&"machines"), "travaux finis")

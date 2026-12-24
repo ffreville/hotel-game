@@ -5,6 +5,8 @@ extends ColorRect
 signal confirmed
 
 var _box: VBoxContainer
+## Échap ou O suffit à refermer (objectifs, règles relues).
+var closable: bool = false
 
 
 func _init() -> void:
@@ -22,6 +24,7 @@ func _init() -> void:
 
 
 func _open(title: String) -> void:
+	closable = false
 	for child in _box.get_children():
 		_box.remove_child(child)
 		child.queue_free()
@@ -50,23 +53,25 @@ func show_intro(rules_only: bool = false) -> void:
 	_line("Mène ton hôtel jusqu'à cinq étoiles. Choisis un employé (Tab), clique un endroit, puis une action dans le menu.")
 	_line("POSTES : clique l'icône sur la carte d'un employé. À son poste il va plus vite ; sans poste il fait tout.")
 	_line("ARRIVÉE : choisis la chambre du client. Quand son numéro est doré, remets-lui la clé.")
-	_line("DÉPART : encaisse le client à la pièce d'or.")
+	_line("ARGENT : encaisse les départs à la pièce d'or. Les charges tombent chaque matin à 7 h.")
 	_line("MÉNAGE : prends des draps à l'étagère, fais la chambre, puis dépose le linge sale au bac, juste à côté.")
 	_line("LINGE : lave, passe au sèche-linge, puis range les draps secs.")
 	_line("REPAS : cuisine, prends les assiettes sur le passe, sers à table ou en chambre, puis débarrasse.")
-	_line("PANNES : prends la caisse à outils, puis clique le problème.")
+	_line("PANNES : au poste Entretien ou sans poste, prends les outils, puis clique le problème.")
 	_line("FATIGUE : surveille la barre de chacun, le café la remonte.")
 	_line("BOUTIQUE : ouverte tout le temps, mais travaux et embauches prennent des heures.")
 	_line("NUIT : le bouton ×20 l'accélère. Elle ralentit seule en cas de problème.")
 	_line("Espace : pause. 1, 2, 3 : vitesse. E : étage. B : boutique. O : objectifs. M : son. Échap : menu.", Pal.PAPER_DARK)
 	_confirm("Retour au jeu" if rules_only else "Ouvrir l'hôtel")
+	closable = rules_only
 
 
 func show_report(r: Dictionary) -> void:
 	_open("Bilan du jour %d" % r["day"])
 	_line("Séjours encaissés : %d €    Charges : -%d €    Lessive : -%d €    Cuisine : -%d €" % [r["income"], r["costs"], r["laundry"], r["food"]])
 	_line("Repas servis : %d    Ratés : %d" % [r["meals"], r["meals_missed"]], Pal.ORANGE if r["meals_missed"] > 0 else Pal.PAPER)
-	_line("Résultat : %+d €    En caisse : %d €" % [r["net"], r["money"]], Pal.GREEN if r["net"] >= 0 else Pal.RED)
+	_line("Résultat : %+d €%s" % [r["net"], "    Achats et formations : -%d €" % r["invested"] if r["invested"] > 0 else ""], Pal.GREEN if r["net"] >= 0 else Pal.RED)
+	_line("En caisse : %d €%s" % [r["money"], ". Tu peux continuer, mais plus rien acheter en boutique." if r["money"] < 0 else ""], Pal.GREEN if r["money"] >= 0 else Pal.RED)
 	if r["fixed"] > 0 or r["broken"] > 0:
 		_line("Problèmes réglés : %d (-%d €)    Encore là : %d" % [r["fixed"], r["repairs"], r["broken"]], Pal.ORANGE if r["broken"] > 0 else Pal.PAPER)
 	if r["open_bills"] > 0:
@@ -116,7 +121,7 @@ func show_week(sim: HotelSim) -> void:
 	_line("Depuis le début : %d avis, %.1f sur 5 en moyenne." % [sim.totals["reviews"], sim.average_stars()], Pal.PAPER_DARK)
 	if sim.shop.spent + sim.team.spent > 0:
 		_line("Investi dans l'hôtel : %d €    En formation : %d €" % [sim.shop.spent, sim.team.spent], Pal.PAPER_DARK)
-	_line("Réputation : %.1f sur 5    En caisse : %d €" % [sim.reputation, sim.money])
+	_line("Réputation : %s sur 5    En caisse : %d €" % [Rating.note_text(sim.reputation), sim.money])
 	_confirm("Continuer")
 
 
@@ -124,3 +129,4 @@ func show_goals(sim: HotelSim) -> void:
 	_open("Objectifs")
 	GoalList.fill(_box, sim)
 	_confirm("Retour au jeu")
+	closable = true

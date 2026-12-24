@@ -20,7 +20,36 @@ static func for_target(sim: HotelSim, who: Staff, target: Variant) -> Array[Dict
 		_posts(out, sim, target as Staff)
 	elif target is StringName:
 		_zone(out, sim, who, target as StringName)
+	if not target is Staff:
+		_offer_posts(out, sim, who)
 	return out
+
+
+## Poste qui manque pour agir ici, ou NONE si quelque chose est permis.
+static func wanted_post(sim: HotelSim, who: Staff, target: Variant) -> Staff.Post:
+	var needed := Staff.Post.NONE
+	for entry in for_target(sim, who, target):
+		if entry["task"] < 0:
+			continue
+		if who.absent or who.allowed(entry["task"], entry["target"]):
+			return Staff.Post.NONE
+		needed = Staff.TASK_POSTS[entry["task"]]
+	return needed
+
+
+## Sous une action grisée faute du bon poste : de quoi en changer ici même.
+static func _offer_posts(out: Array[Dictionary], sim: HotelSim, who: Staff) -> void:
+	if who.absent:
+		return
+	var posts: Array[Staff.Post] = []
+	for entry in out:
+		if entry["task"] >= 0 and not who.allowed(entry["task"], entry["target"]):
+			var post: Staff.Post = Staff.TASK_POSTS[entry["task"]]
+			if not posts.has(post):
+				posts.append(post)
+	for post in posts:
+		var full := sim.at_post(post).size() >= sim.rules.post_places[post]
+		_add(out, StringName("post%d" % post), "Mettre %s au poste %s" % [who.name, Staff.POST_NAMES[post]], "complet" if full else "", -1, who)
 
 
 ## Message quand il n'y a rien à faire ici.
@@ -97,9 +126,9 @@ static func _zone(out: Array[Dictionary], sim: HotelSim, who: Staff, zone: Strin
 		&"desk": _order(out, sim, who, zone, "Se placer à l'accueil", Staff.Task.DESK)
 		&"shelf": _order(out, sim, who, zone, "Prendre des draps propres", Staff.Task.TAKE)
 		&"bin": _order(out, sim, who, zone, "Déposer le linge sale", Staff.Task.DROP)
-		&"washer": _order(out, sim, who, zone, "Passer le linge au sèche-linge" if sim.washer.load_count > 0 else "Lancer une lessive", Staff.Task.WASHER)
+		&"washer": _order(out, sim, who, zone, "Passer le linge au sèche-linge" if sim.washer.load_count > 0 else "Lancer une lessive · %d €" % sim.rules.wash_cost, Staff.Task.WASHER)
 		&"dryer": _order(out, sim, who, zone, "Ranger les draps secs", Staff.Task.DRYER)
-		&"stove": _order(out, sim, who, zone, "Cuisiner %d assiettes" % sim.rules.plates_per_batch, Staff.Task.COOK)
+		&"stove": _order(out, sim, who, zone, "Cuisiner %d assiettes · %d €" % [sim.rules.plates_per_batch, sim.rules.plates_per_batch * sim.rules.plate_cost], Staff.Task.COOK)
 		&"pass": _order(out, sim, who, zone, "Prendre des assiettes", Staff.Task.PLATES)
 		&"tools": _order(out, sim, who, zone, "Reposer les outils" if who.has_tools else "Prendre les outils", Staff.Task.TOOLS)
 		&"coffee": _order(out, sim, who, zone, "Faire une pause café", Staff.Task.BREAK)
@@ -110,7 +139,7 @@ static func _zone(out: Array[Dictionary], sim: HotelSim, who: Staff, zone: Strin
 
 
 static func _repair(out: Array[Dictionary], sim: HotelSim, who: Staff, incident: Incident) -> void:
-	_order(out, sim, who, &"repair", ("Réparer : %s" if incident.data.needs_tools else "S'en occuper : %s") % incident.data.title.to_lower(), Staff.Task.REPAIR, incident)
+	_order(out, sim, who, &"repair", ("Réparer : %s" if incident.data.needs_tools else "S'en occuper : %s") % incident.data.title.to_lower() + (" · %d €" % incident.data.cost if incident.data.cost > 0 else ""), Staff.Task.REPAIR, incident)
 
 
 # --- Possible ou grisé --------------------------------------------------------------

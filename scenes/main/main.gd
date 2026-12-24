@@ -236,6 +236,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_shop()
 		elif title.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 			title.back()
+		elif overlay.visible and overlay.closable and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_O, KEY_ESCAPE]:
+			_on_overlay_confirmed()
 		return
 	if event is InputEventMouseButton and event.pressed:
 		menu.close()
@@ -329,6 +331,7 @@ func _on_action(entry: Dictionary) -> void:
 	var sim := GameState.sim
 	var target: RefCounted = entry["target"]
 	var error := ""
+	var place: Variant = menu.target
 	menu.close()
 	if entry["task"] >= 0:
 		error = sim.order(selected_staff, entry["task"], target)
@@ -339,7 +342,15 @@ func _on_action(entry: Dictionary) -> void:
 		sim.refuse(target as Guest)
 	elif target is Staff:
 		error = sim.set_post(target as Staff, String(entry["id"]).trim_prefix("post").to_int() as Staff.Post)
+		if error == "" and not place is Staff:
+			# Poste changé pour agir ici : l'action est de nouveau proposée.
+			# Après le clic en cours, qui le refermerait.
+			_reopen_menu.call_deferred(menu.at, place)
 	_answer(error)
+
+
+func _reopen_menu(at: Vector2, place: Variant) -> void:
+	menu.open(at, place, ActionList.title(selected_staff, place), ActionList.for_target(GameState.sim, selected_staff, place))
 
 
 func _refuse_selected() -> void:

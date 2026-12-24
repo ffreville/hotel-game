@@ -212,7 +212,7 @@ func refresh(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, hovere
 	_last_money = sim.money
 	_gain_left -= delta
 	_money.add_theme_color_override("font_color", Pal.RED if sim.money < 0 else (Pal.GREEN if _gain_left > 0.0 else Pal.PAPER))
-	_reputation.text = "%.1f" % sim.reputation
+	_reputation.text = Rating.note_text(sim.reputation)
 	_goals.text = str(sim.rating.stars)
 	_clean.text = str(sim.shelf)
 	_clean.add_theme_color_override("font_color", Pal.RED if sim.shelf == 0 else Pal.PAPER)
@@ -255,6 +255,9 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 		_table_info(hovered as DiningTable, selected_staff)
 	elif hovered is StringName:
 		_zone_info(hovered as StringName, selected_staff)
+		var post := ActionList.wanted_post(GameState.sim, selected_staff, hovered)
+		if post != Staff.Post.NONE:
+			_info_text.text = "Il faut le poste %s : %s ne peut pas s'en occuper." % [Staff.POST_NAMES[post], selected_staff.name]
 	elif selected_guest != null:
 		_guest_info(selected_guest, true, selected_staff)
 	else:
@@ -273,7 +276,7 @@ func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 		return
 	if room.guest != null and Restaurant.can_be_fed(room.guest) and room.guest.meal_in_room:
 		_info_text.text = "%s : room service ! Clique pour envoyer %s%s." % [
-			room.guest.type.title, who.name, "" if who.plates > 0 else " (sans assiette en main !)"]
+			room.guest.type.title, who.name, "" if who.plates > 0 or who.has_order(Staff.Task.PLATES) else " (sans assiette en main !)"]
 		return
 	if room.incident != null:
 		_info_text.text = "%s ! Clique pour envoyer %s%s.%s" % [
@@ -288,7 +291,7 @@ func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 		Room.State.READY:
 			lines.append("Prête à recevoir.")
 		Room.State.DIRTY:
-			lines.append("À faire : envoie %s%s." % [who.name, "" if who.clean_linen > 0 else " (sans draps en main !)"])
+			lines.append("À faire : envoie %s%s." % [who.name, "" if who.clean_linen > 0 or who.has_order(Staff.Task.TAKE) else " (sans draps en main !)"])
 		Room.State.OCCUPIED:
 			if room.needs_refresh:
 				lines.append("Client sorti : clique pour rafraîchir.")
@@ -327,7 +330,7 @@ func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 			_info_text.text = "Mange tranquillement."
 		else:
 			_info_text.text = "Attend son %s. Clique pour que %s le serve%s." % [
-				"dîner" if g.meal_is_dinner else "petit-déjeuner", who.name, "" if who.plates > 0 else " (sans assiette en main !)"]
+				"dîner" if g.meal_is_dinner else "petit-déjeuner", who.name, "" if who.plates > 0 or who.has_order(Staff.Task.PLATES) else " (sans assiette en main !)"]
 		return
 	if g.state == Guest.State.IN_ROOM:
 		_info_text.text = "%s ! Clique une chambre prête pour le reloger." % g.room.incident.data.title if GameState.sim.can_be_relocated(g) else "Dans sa chambre."

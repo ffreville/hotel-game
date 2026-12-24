@@ -45,7 +45,7 @@ func train(sim: HotelSim, who: Staff, skill: Staff.Skill) -> String:
 	var reason := train_refusal(sim, who, skill)
 	if reason != "":
 		return reason
-	sim.money -= sim.rules.training_price
+	sim.invest(sim.rules.training_price)
 	spent += sim.rules.training_price
 	sim.drop_everything(who)
 	who.absent = true
@@ -54,7 +54,6 @@ func train(sim: HotelSim, who: Staff, skill: Staff.Skill) -> String:
 	job.who = who
 	job.skill = skill
 	sim.works.start(job, sim.rules.training_hours)
-	sim.cue.emit(&"buy")
 	return ""
 
 

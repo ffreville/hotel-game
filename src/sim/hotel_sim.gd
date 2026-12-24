@@ -906,7 +906,7 @@ func _leave_review(g: Guest) -> void:
 # --- Jours et nuits ---------------------------------------------------------------
 
 func _reset_today() -> void:
-	today = {"income": 0, "laundry": 0, "lost": 0, "refused": 0, "noise": 0, "food": 0, "repairs": 0, "fixed": 0, "meals": 0, "meals_missed": 0, "costs": 0, "promoted": false, "reviews": []}
+	today = {"income": 0, "laundry": 0, "lost": 0, "refused": 0, "noise": 0, "food": 0, "repairs": 0, "fixed": 0, "meals": 0, "meals_missed": 0, "costs": 0, "invested": 0, "promoted": false, "reviews": []}
 
 
 ## Installe directement un client dans une chambre.
@@ -1196,8 +1196,22 @@ func disturbs(room: Room) -> bool:
 		return r.guest != null and r.guest.type.light_sleeper and r.hears(room))
 
 
+## Achat, chantier ou formation. À part du résultat de la journée.
+func invest(price: int) -> void:
+	money -= price
+	today["invested"] = today.get("invested", 0) + price
+	cue.emit(&"buy")
+
+
+## Vrai si, après cette dépense, même les notes des clients présents ne
+## suffiraient pas à payer les charges du matin.
+func risky(price: int) -> bool:
+	return money - price + open_bills() < daily_costs()
+
+
 func report() -> Dictionary:
 	var r := today.duplicate(true)
+	r["invested"] = today.get("invested", 0)
 	r["day"] = day
 	r["net"] = _net()
 	r["broken"] = incidents.active.size()
