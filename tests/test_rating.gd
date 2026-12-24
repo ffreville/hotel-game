@@ -10,7 +10,7 @@ func _evening(sim: HotelSim) -> void:
 
 
 func test_star_needs_every_goal() -> void:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	var level := sim.rating.next()
 	check_eq(level.stars, 2, "on vise la deuxième")
 	sim.rating.happy = level.happy
@@ -32,7 +32,7 @@ func test_star_needs_every_goal() -> void:
 
 
 func test_reviews_meals_and_calm_days_count() -> void:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	var g := sim.guests[0]
 	g.satisfaction = 90.0
 	sim._leave_review(g)
@@ -50,7 +50,7 @@ func test_reviews_meals_and_calm_days_count() -> void:
 
 
 func test_stars_open_the_shop() -> void:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	_evening(sim)
 	sim.money = 5000
 	var suite: RoomTypeData = Catalog.SUITE
@@ -85,13 +85,13 @@ func test_better_hotel_brings_pickier_guests() -> void:
 
 
 func test_every_level_opens_something() -> void:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	for level in range(2, Rating.MAX + 1):
 		check(sim.rating.opens(sim, level).size() >= 2, "étoile %d" % level)
 
 
 func test_game_goes_on_after_the_week() -> void:
-	var sim := Catalog.new_sim(4)
+	var sim := StartedHotel.make(4)
 	var income := 0
 	while sim.day < 9:
 		sim.tick(60.0)
@@ -107,7 +107,7 @@ func test_game_goes_on_after_the_week() -> void:
 
 
 func test_todays_meals_count_once() -> void:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	sim.today["meals"] = 3
 	var shown := func() -> float: return sim.rating.goals(sim).filter(func(g: Dictionary) -> bool: return g["text"] == "Repas servis")[0]["value"]
 	check_eq(shown.call(), 3.0, "visible dans la journée")

@@ -4,7 +4,7 @@ extends TestCase
 
 
 func _sim() -> HotelSim:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	sim.incidents.planned.clear()
 	return sim
 

@@ -12,6 +12,8 @@ func _init() -> void:
 	GameState.slots.clear()
 	GameState.save_path = ""
 	GameState.achievements = Achievements.new()
+	# Un hôtel déjà lancé, sauf pour les tests du départ.
+	GameState.maker = StartedHotel.make
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):
 			_shots = arg.get_slice("=", 1)

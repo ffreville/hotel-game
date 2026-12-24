@@ -6,7 +6,7 @@ const SALESMAN: GuestTypeData = preload("res://data/guests/salesman.tres")
 
 
 func _sim() -> HotelSim:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	sim.incidents.planned.clear()
 	sim.guests.clear()
 	for room in sim.rooms:
@@ -30,7 +30,7 @@ func _in_lobby(sim: HotelSim, allergic: bool = false) -> Guest:
 
 
 func test_bought_in_the_shop() -> void:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	var upgrade: UpgradeData = sim.shop.types.filter(func(u: UpgradeData) -> bool: return u.id == &"cat")[0]
 	sim.money = 500
 	check_eq(sim.shop.buy(sim, upgrade), "", "adopté")

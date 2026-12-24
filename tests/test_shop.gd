@@ -111,13 +111,13 @@ func test_hotel_upgrades() -> void:
 
 
 func test_purchases_do_not_leak_into_the_next_game() -> void:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	var wash := Catalog.RULES.wash_minutes
 	sim.money = 1000
 	sim.shop.buy(sim, _upgrade(sim, &"machines"))
 	_finish(sim)
 	check_eq(Catalog.RULES.wash_minutes, wash, "les règles communes n'ont pas bougé")
-	check_eq(Catalog.new_sim(1).rules.wash_minutes, wash, "la partie suivante repart de zéro")
+	check_eq(StartedHotel.make(1).rules.wash_minutes, wash, "la partie suivante repart de zéro")
 
 
 func test_built_room_opens_after_the_works() -> void:
@@ -183,7 +183,7 @@ func test_noise_stays_on_its_floor() -> void:
 
 
 func test_purchases_show_in_the_report() -> void:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	sim.money = 500
 	var before: int = sim.report()["net"]
 	check_eq(sim.shop.buy(sim, load("res://data/upgrades/stove.tres")), "", "fourneau commandé")
@@ -194,7 +194,7 @@ func test_purchases_show_in_the_report() -> void:
 
 
 func test_risky_purchases_are_flagged() -> void:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	for g in sim.guests:
 		g.bill = 0
 	sim.money = sim.daily_costs() + 50

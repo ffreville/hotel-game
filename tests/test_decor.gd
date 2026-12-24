@@ -8,7 +8,7 @@ func _decor(sim: HotelSim) -> Array[UpgradeData]:
 
 
 func _with_all() -> HotelSim:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	sim.incidents.planned.clear()
 	sim.money = 2000
 	sim.rating.stars = 3
@@ -28,7 +28,7 @@ func test_delivered_with_their_effect() -> void:
 	check(is_equal_approx(sim.rules.meal_joy, 3.0), "repas")
 	check(is_equal_approx(sim.rules.hall_wait, 0.85), "attente")
 	check_eq(sim.rules.tip_jar, 2, "bocal")
-	check(is_equal_approx(Catalog.new_sim(1).rules.welcome, 0.0), "une nouvelle partie repart de zéro")
+	check(is_equal_approx(StartedHotel.make(1).rules.welcome, 0.0), "une nouvelle partie repart de zéro")
 
 
 func test_jar_pays_for_happy_guests_only() -> void:
@@ -53,7 +53,7 @@ func test_saved_with_the_game() -> void:
 func test_nobody_stuck_on_a_reserved_spot() -> void:
 	# Ancienne partie : quelqu'un, ou le chat, se tenait là où l'objet se pose.
 	for spot: Vector2i in [HotelMap.AQUARIUM, HotelMap.RADIO]:
-		var sim := Catalog.new_sim(1)
+		var sim := StartedHotel.make(1)
 		sim.incidents.planned.clear()
 		sim.adopt_cat()
 		sim.cat.teleport(spot)

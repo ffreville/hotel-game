@@ -42,7 +42,7 @@ func _play(sim: HotelSim, seed_value: int, steps: int) -> void:
 
 func test_loaded_game_goes_on_exactly_the_same() -> void:
 	for seed_value in 30:
-		var sim := Catalog.new_sim(seed_value)
+		var sim := StartedHotel.make(seed_value)
 		if seed_value % 2 == 0:
 			sim.rating.stars = 4
 		# Des moments variés : matin, repas, soir, plusieurs jours plus tard.
@@ -59,17 +59,17 @@ func test_loaded_game_goes_on_exactly_the_same() -> void:
 
 
 func test_loaded_game_is_separate_from_the_catalog() -> void:
-	var sim := Catalog.new_sim(3)
+	var sim := StartedHotel.make(3)
 	sim.rules.daily_costs += 50
 	var copy := SaveGame.decode(SaveGame.encode(sim))
-	check_eq(copy.rules.daily_costs, Catalog.RULES.daily_costs + 50, "charges de la partie gardées")
+	check_eq(copy.rules.daily_costs, sim.rules.daily_costs, "charges de la partie gardées")
 	copy.housekeeper().skills[1] = 2
-	check_eq(Catalog.crew()[1].skills[1], 0, "le catalogue ne bouge pas")
+	check_eq(StartedHotel.crew()[1].skills[1], 0, "le catalogue ne bouge pas")
 	check_eq(sim.housekeeper().skills[1], 0, "l'autre partie non plus")
 
 
 func test_file_and_bad_files() -> void:
-	var sim := Catalog.new_sim(5)
+	var sim := StartedHotel.make(5)
 	sim.tick(300.0)
 	check(SaveGame.write(PATH, sim), "écrite")
 	var data := SaveGame.read(PATH)
@@ -91,7 +91,7 @@ func test_file_and_bad_files() -> void:
 
 
 func test_saving_is_quick() -> void:
-	var sim := Catalog.new_sim(8)
+	var sim := StartedHotel.make(8)
 	_play(sim, 8, 900)
 	var start := Time.get_ticks_usec()
 	for i in 10:

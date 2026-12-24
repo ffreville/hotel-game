@@ -255,7 +255,7 @@ func test_stay_refresh() -> void:
 ## Partie complète avec des ordres au hasard : rien ne doit se perdre.
 func test_random_games_keep_invariants() -> void:
 	for seed_value in 25:
-		var sim := Catalog.new_sim(seed_value)
+		var sim := StartedHotel.make(seed_value)
 		for s in sim.staff:
 			sim.set_post(s, Staff.Post.NONE)
 		var total := sim.linen_total()

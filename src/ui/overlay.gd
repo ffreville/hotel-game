@@ -50,7 +50,8 @@ func _confirm(text: String) -> void:
 
 func show_intro(rules_only: bool = false) -> void:
 	_open("Règles du jeu" if rules_only else "Complet ce soir")
-	_line("Mène ton hôtel jusqu'à cinq étoiles. Choisis un employé (Tab), clique un endroit, puis une action dans le menu.")
+	_line("Mène ton hôtel jusqu'à cinq étoiles. Clique un endroit, puis une action dans le menu.")
+	_line("ÉQUIPE : au départ, Camille est sans équipe. Boutique, Personnel : embauche qui tu veux. Tab change de personne.")
 	_line("POSTES : clique l'icône sur la carte d'un employé. À son poste il va plus vite ; sans poste il fait tout.")
 	_line("ARRIVÉE : choisis la chambre du client. Quand son numéro est doré, remets-lui la clé.")
 	_line("ARGENT : encaisse les départs à la pièce d'or. Les charges tombent chaque matin à 7 h.")
@@ -59,7 +60,7 @@ func show_intro(rules_only: bool = false) -> void:
 	_line("REPAS : cuisine, prends les assiettes sur le passe, sers à table ou en chambre, puis débarrasse.")
 	_line("PANNES : au poste Entretien ou sans poste, prends les outils, puis clique le problème.")
 	_line("FATIGUE : surveille la barre de chacun, le café la remonte.")
-	_line("BOUTIQUE : ouverte tout le temps, mais travaux et embauches prennent des heures.")
+	_line("BOUTIQUE : ouverte tout le temps. Les travaux prennent des heures.")
 	_line("NUIT : le bouton ×20 l'accélère. Elle ralentit seule en cas de problème.")
 	_line("Espace : pause. 1, 2, 3 : vitesse. E : étage. B : boutique. O : objectifs. M : son. Échap : menu.", Pal.PAPER_DARK)
 	_confirm("Retour au jeu" if rules_only else "Ouvrir l'hôtel")

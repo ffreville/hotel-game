@@ -56,20 +56,18 @@ static func upgrade_types() -> Array[UpgradeData]:
 	]
 
 
-## Équipe de départ : accueil, ménage, cuisine.
+## Au départ, on est seul.
 static func crew() -> Array[StaffData]:
-	return [
-		preload("res://data/staff/receptionist.tres"),
-		preload("res://data/staff/housekeeper.tres"),
-		preload("res://data/staff/cook.tres"),
-	]
+	return [preload("res://data/staff/receptionist.tres")]
 
 
-## Ceux qui cherchent du travail.
+## Ceux qui cherchent du travail. Les trois premiers postulent dès l'ouverture.
 static func candidates() -> Array[StaffData]:
 	return [
-		preload("res://data/staff/ines.tres"),
+		preload("res://data/staff/housekeeper.tres"),
+		preload("res://data/staff/cook.tres"),
 		preload("res://data/staff/sacha.tres"),
+		preload("res://data/staff/ines.tres"),
 		preload("res://data/staff/malo.tres"),
 		preload("res://data/staff/jade.tres"),
 		preload("res://data/staff/elio.tres"),

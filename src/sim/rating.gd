@@ -90,6 +90,6 @@ func opens(sim: HotelSim, level: int) -> Array[String]:
 		if upgrade.stars == level:
 			out.append("Boutique : %s." % upgrade.title)
 	if sim.rules.hire_stars == level:
-		out.append("Embauche d'une quatrième personne.")
+		out.append("Une quatrième personne dans l'équipe.")
 	out.append("+%d € par nuit, mais clients plus exigeants et charges plus hautes." % sim.rules.star_fee)
 	return out

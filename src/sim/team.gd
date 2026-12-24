@@ -17,6 +17,11 @@ func _init(p_pool: Array[StaffData], seed_value: int) -> void:
 	_rng.seed = seed_value + 7919
 
 
+## Le jour de l'ouverture : toujours les mêmes.
+func first_offers() -> void:
+	offers = pool.slice(0, OFFERS)
+
+
 ## Nouvelles candidatures, chaque matin.
 func new_offers(sim: HotelSim) -> void:
 	var free := pool.filter(func(d: StaffData) -> bool: return not _hired(sim, d))
@@ -69,10 +74,14 @@ func _walk_in(sim: HotelSim, who: Staff) -> void:
 	who.path = sim.map.path(who.pos, who.home)
 
 
+## Personnes qu'on peut encore embaucher. Un petit hôtel n'attire qu'une petite équipe.
+func places(sim: HotelSim) -> int:
+	var most := sim.rules.team_max if sim.rating.unlocked(sim.rules.hire_stars) else sim.rules.small_team
+	return most - sim.staff.size() - sim.works.hires().size()
+
+
 func hire_refusal(sim: HotelSim, data: StaffData) -> String:
-	if not sim.rating.unlocked(sim.rules.hire_stars):
-		return "Il faut %d étoiles." % sim.rules.hire_stars
-	if sim.staff.size() + sim.works.hires().size() >= sim.rules.team_max:
+	if places(sim) <= 0:
 		return "L'équipe est au complet."
 	if not offers.has(data):
 		return "Cette personne n'est plus disponible."
@@ -102,13 +111,27 @@ func hire(sim: HotelSim, data: StaffData) -> String:
 
 
 func welcome(sim: HotelSim, data: StaffData) -> void:
-	var who := Staff.from_data(data, HotelMap.EXTRA_REST)
+	var who := Staff.from_data(data, _free_rest(sim, data))
+	if sim.at_post(who.post).size() >= sim.rules.post_places[who.post]:
+		who.post = Staff.Post.NONE
 	sim.staff.append(who)
+	sim.records["crew"] = maxi(sim.record("crew"), sim.staff.size())
 	sim.rules.daily_costs += data.wage
 	_walk_in(sim, who)
 
 
-## Seules les personnes embauchées en cours de partie peuvent partir.
+## Coin de repos libre. La cuisine attend près du fourneau.
+func _free_rest(sim: HotelSim, data: StaffData) -> Vector2i:
+	var spots: Array[Vector2i] = [HotelMap.REST_SPOT, HotelMap.EXTRA_REST, HotelMap.COOK_REST]
+	if data.post == Staff.Post.KITCHEN:
+		spots.reverse()
+	for spot in spots:
+		if not sim.staff.any(func(s: Staff) -> bool: return s.home == spot):
+			return spot
+	return HotelMap.EXTRA_REST
+
+
+## Seules les personnes embauchées peuvent partir. Leur journée reste due.
 func dismiss(sim: HotelSim, who: Staff) -> String:
 	if who.wage == 0 or not sim.staff.has(who):
 		return "%s fait partie de la maison." % who.name
@@ -117,4 +140,5 @@ func dismiss(sim: HotelSim, who: Staff) -> String:
 	sim.drop_everything(who)
 	sim.staff.erase(who)
 	sim.rules.daily_costs -= who.wage
+	sim.today["last_wages"] = sim.today.get("last_wages", 0) + who.wage
 	return ""

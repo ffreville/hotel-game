@@ -4,7 +4,7 @@ extends TestCase
 
 
 func _sim() -> HotelSim:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	sim.incidents.planned.clear()
 	return sim
 
@@ -63,8 +63,8 @@ func test_each_condition() -> void:
 		check(Achievements.reached(sim, id), "pas gagné : %s" % id)
 	var hired := _sim()
 	hired.rating.stars = 3
-	hired.add_record("hired")
-	check(not Achievements.reached(hired, &"trio"), "à trois, mais après une embauche")
+	hired.records["crew"] = 4
+	check(not Achievements.reached(hired, &"trio"), "à trois, mais après avoir été quatre")
 
 
 func test_progress() -> void:
@@ -79,8 +79,8 @@ func test_progress() -> void:
 	sim.money = 900
 	check_eq([text.call(&"back"), text.call(&"rich")], ["500/500", "900/3000"], "plafonné au but")
 	check_eq(text.call(&"trio"), "1/3", "à trois")
-	sim.add_record("hired")
-	check_eq(text.call(&"trio"), "", "hors de portée après une embauche")
+	sim.records["crew"] = 4
+	check_eq(text.call(&"trio"), "", "hors de portée à quatre")
 	for entry in Achievements.LIST:
 		check(entry.has("goal") or Achievements.progress(sim, entry["id"]) == -1, "compteur sans but : %s" % entry["id"])
 

@@ -3,7 +3,7 @@ extends TestCase
 
 
 func _sim() -> HotelSim:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	sim.incidents.planned.clear()
 	return sim
 
@@ -111,7 +111,7 @@ func test_menu_greys_out_with_a_reason() -> void:
 func test_offered_actions_are_accepted() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
-	var sim := Catalog.new_sim(4)
+	var sim := StartedHotel.make(4)
 	var tried := 0
 	while sim.day < 4:
 		var targets: Array = HotelMap.CLICK_ZONES.keys() + sim.rooms + sim.restaurant.tables + sim.guests + sim.incidents.active + sim.staff

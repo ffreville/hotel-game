@@ -1,7 +1,8 @@
 # Complet ce soir
 
 Prototype de jeu de gestion d'hôtel en 2D vue de dessus, avec **Godot 4.7** et GDScript.
-Six chambres et trois employés au départ : attribuer les chambres, faire le ménage,
+Six chambres vides, 400 € et personne pour aider au départ : embaucher ou non, attribuer
+les chambres, faire le ménage,
 servir les repas, ne jamais manquer de draps propres, et mener l'hôtel jusqu'à cinq étoiles.
 
 Le prototype doit répondre à une question : est-ce que jongler entre chambres,
@@ -67,6 +68,17 @@ travaille plus vite, mais ne fait que ça. Sans poste, il fait tout, sans bonus.
 se change à tout moment ; les ordres devenus interdits sont annulés. Tout le monde peut
 faire une pause, déposer du linge sale, jeter des assiettes ou reposer les outils.
 Réglages : `post_places` et `post_time` dans `src/data/hotel_rules.gd`.
+
+## Départ et équipe
+
+La partie s'ouvre à 9 h, dans un hôtel vide, avec Camille seulement. Lou, Noé et Sacha
+postulent aussitôt (boutique, onglet Personnel) et arrivent deux heures après l'embauche ;
+quelqu'un de déjà formé met un jour. Trois personnes au plus, quatre dès deux étoiles.
+Chaque salaire s'ajoute aux charges du matin, et la journée d'une personne renvoyée reste due.
+Réglages : `start_money`, `daily_costs` (`data/rules.tres`), `opening_guests`, `small_team`
+et `hire_hours` (`src/data/hotel_rules.gd`), salaires dans `data/staff/`.
+
+Les tests partent d'un hôtel déjà lancé (`tests/started_hotel.gd`).
 
 ## Travaux et délais
 

@@ -5,7 +5,9 @@ class_name SaveGame
 ## numéro, car chambres, clients et employés se référencent en boucle.
 
 ## À augmenter si une ancienne sauvegarde ne peut plus être relue.
-const VERSION: int = 1
+const VERSION: int = 2
+## Versions encore lisibles (voir decode).
+const READABLE: Array[int] = [1, 2]
 ## Ce qui vient du catalogue ou se reconstruit : jamais dans le fichier.
 const SKIPPED: Dictionary = {
 	&"HotelSim": ["rules", "guest_types", "map"],
@@ -37,7 +39,7 @@ static func read(path: String) -> Dictionary:
 		return {}
 	file.seek(0)
 	var data: Variant = file.get_var()
-	if not data is Dictionary or data.get("version") != VERSION or not data.get("objects") is Array:
+	if not data is Dictionary or not data.get("version") in READABLE or not data.get("objects") is Array:
 		return {}
 	return data
 
@@ -104,6 +106,9 @@ static func _encode(value: Variant, ids: Dictionary, objects: Array[Dictionary])
 ## Reconstruit la partie, prête à reprendre.
 static func decode(data: Dictionary) -> HotelSim:
 	var sim := Catalog.build_sim(0)
+	if data["version"] == 1:
+		# Les salaires de l'équipe de départ étaient dans les charges de base.
+		sim.rules.daily_costs = 240
 	for field: StringName in data["rules"]:
 		sim.rules.set(field, data["rules"][field])
 	# D'abord tous les objets, vides, puis leur contenu : l'ordre ne compte plus.
@@ -114,6 +119,8 @@ static func decode(data: Dictionary) -> HotelSim:
 		var fields: Dictionary = data["objects"][i]["fields"]
 		for field: StringName in fields:
 			_fill(made[i], field, _decode(fields[field], made))
+	if data["version"] == 1 and sim.record("hired") > 0:
+		sim.records["crew"] = 4
 	sim.map = HotelMap.new(sim.rooms)
 	sim.step_aside()
 	return sim

@@ -10,6 +10,8 @@ const BASE_MINUTES_PER_SECOND: float = 3.0
 const SAVE_EVERY: float = 10.0
 
 var sim: HotelSim
+## Fabrique une partie neuve à partir d'une graine (les tests d'écran la changent).
+var maker: Callable = Catalog.new_sim
 var paused: bool = true
 var speed: float = 1.0
 ## Un fichier par place. Vide : ni menu de départ ni sauvegarde (tests, --seed).
@@ -25,7 +27,7 @@ var _since_save: float = 0.0
 
 
 func new_game(seed_value: int = -1) -> void:
-	_replace(Catalog.new_sim(seed_value if seed_value >= 0 else randi()))
+	_replace(maker.call(seed_value if seed_value >= 0 else randi()))
 
 
 func _replace(next: HotelSim) -> void:

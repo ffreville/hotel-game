@@ -136,14 +136,15 @@ func _add_staff() -> void:
 		_sim.rules.training_price, _sim.rules.training_hours, _sim.rules.training_energy], Pal.PAPER_DARK))
 	for who in _sim.staff:
 		_add_training(who)
-	if _sim.staff.size() + _sim.works.hires().size() >= _sim.rules.team_max:
-		var coming := _sim.works.hires()
-		_box.add_child(PixelTheme.label("L'équipe est au complet." if coming.is_empty() else "%s arrive dans %s." % [coming[0].person.name, coming[0].time_left()], Pal.PAPER_DARK))
+	for job in _sim.works.hires():
+		_box.add_child(PixelTheme.label("%s arrive dans %s." % [job.person.name, job.time_left()], Pal.GREEN))
+	var places := _sim.team.places(_sim)
+	if places <= 0:
+		_box.add_child(PixelTheme.label("L'équipe est au complet." if _sim.rating.unlocked(_sim.rules.hire_stars) else "Équipe au complet. Une place de plus à %d étoiles." % _sim.rules.hire_stars, Pal.PAPER_DARK))
 		return
-	if not _sim.rating.unlocked(_sim.rules.hire_stars):
-		_box.add_child(PixelTheme.label("Embauche possible à partir de %d étoiles." % _sim.rules.hire_stars, Pal.PAPER_DARK))
-		return
-	_box.add_child(PixelTheme.label("À embaucher, une seule personne (salaire par jour, délai) :", Pal.GOLD))
+	_box.add_child(PixelTheme.label("À embaucher, encore %d place%s (salaire pris chaque matin, délai) :" % [places, "s" if places > 1 else ""], Pal.GOLD))
+	if _sim.team.offers.is_empty():
+		_box.add_child(PixelTheme.label("Plus personne aujourd'hui. D'autres demain matin.", Pal.PAPER_DARK))
 	for data in _sim.team.offers:
 		_box.add_child(_offer_row(data))
 

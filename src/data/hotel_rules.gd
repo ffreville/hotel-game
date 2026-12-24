@@ -11,6 +11,8 @@ extends Resource
 @export var daily_costs: int = 180
 ## Charges en plus, chaque jour, par chambre construite.
 @export var room_upkeep: int = 10
+## Clients attendus le jour de l'ouverture.
+@export var opening_guests: int = 3
 
 @export_group("Étoiles")
 ## Par étoile au-dessus de la première : supplément par nuit, satisfaction en
@@ -20,7 +22,7 @@ extends Resource
 @export var star_demands: float = 5.0
 @export_range(0.0, 0.2) var star_hurry: float = 0.08
 @export var star_upkeep: int = 12
-## Étoiles nécessaires pour embaucher.
+## Au-delà de `small_team` personnes, il faut ce nombre d'étoiles pour embaucher.
 @export var hire_stars: int = 2
 
 @export_group("Personnel")
@@ -53,6 +55,7 @@ extends Resource
 
 @export_group("Équipe")
 @export var team_max: int = 4
+@export var small_team: int = 3
 @export var training_price: int = 50
 @export var training_max: int = 2
 ## Durée du travail multipliée par ceci à chaque niveau.
@@ -61,8 +64,8 @@ extends Resource
 @export var training_energy: float = 15.0
 @export var training_hours: float = 4.0
 ## Délai avant l'arrivée d'une personne débutante, puis déjà formée.
-@export var hire_hours: float = 24.0
-@export var hire_hours_skilled: float = 48.0
+@export var hire_hours: float = 2.0
+@export var hire_hours_skilled: float = 24.0
 
 @export_group("Travaux")
 ## Chantiers en même temps. Livraisons, formations et embauches ne comptent pas.

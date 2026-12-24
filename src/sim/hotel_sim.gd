@@ -12,6 +12,8 @@ signal night_started
 signal night_call
 
 const DAY_START: float = 7.0 * 60.0
+## Le premier jour commence plus tard : l'hôtel est vide.
+const OPENING: float = 9.0 * 60.0
 ## Les clients vont dormir. La nuit se joue jusqu'à NIGHT_END (7 h, compté
 ## à la suite : 31 h), puis vient le bilan.
 const DAY_END: float = 22.0 * 60.0
@@ -91,20 +93,18 @@ func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: 
 	]
 	for i in crew.size():
 		staff[i] = Staff.from_data(crew[i], staff[i].home)
+	if not crew.is_empty():
+		staff.resize(crew.size())
 	team = Team.new(candidates, seed_value)
 	rating = Rating.new(star_levels)
 	_reset_today()
 
 
-## Premier matin : trois chambres se libèrent, puis viennent les arrivées.
+## Ouverture : l'hôtel est vide, quelques personnes cherchent déjà du travail.
 func open() -> void:
-	for i in mini(3, rooms.size()):
-		var room := rooms[i]
-		for type in guest_types:
-			if type.party_size <= room.type.capacity and (type.party_size == room.type.capacity):
-				_settle(Guest.new(type), room)
-				break
-	_plan_day()
+	minute = OPENING
+	team.first_offers()
+	_plan_day(rules.opening_guests)
 
 
 ## À appeler avant d'abandonner une partie : chambres, clients et employés se
@@ -305,16 +305,18 @@ func cancel_order(who: Staff, index: int) -> void:
 
 # --- Lecture --------------------------------------------------------------------
 
+## Dans l'ordre d'arrivée. Tant que l'équipe est trop petite, la dernière
+## personne arrivée tient lieu des suivantes.
 func receptionist() -> Staff:
 	return staff[0]
 
 
 func housekeeper() -> Staff:
-	return staff[1]
+	return staff[mini(1, staff.size() - 1)]
 
 
 func cook() -> Staff:
-	return staff[2]
+	return staff[mini(2, staff.size() - 1)]
 
 
 ## La chambre construite à cet emplacement, ou null.
@@ -1035,8 +1037,8 @@ func _settle(g: Guest, room: Room) -> void:
 	guests.append(g)
 
 
-## Départs, sorties et arrivées de la journée.
-func _plan_day() -> void:
+## Départs, sorties et arrivées de la journée, au plus `most` arrivées.
+func _plan_day(most: int = Room.LOTS) -> void:
 	var free: Array[Room] = []
 	for room in rooms:
 		# Une chambre en travaux compte si elle rouvre avant l'après-midi.
@@ -1056,7 +1058,7 @@ func _plan_day() -> void:
 	free.sort_custom(func(a: Room, b: Room) -> bool: return a.type.capacity < b.type.capacity)
 	# Un hôtel plus grand attire plus de monde.
 	var demand := roundi(reputation * rooms.size() / float(Room.PER_FLOOR))
-	var count := mini(free.size(), demand + rng.randi_range(1, 2))
+	var count := mini(mini(free.size(), most), demand + rng.randi_range(1, 2))
 	var arrivals: Array[Guest] = []
 	var back := regulars.returning(self, free)
 	for i in count:
@@ -1067,7 +1069,8 @@ func _plan_day() -> void:
 		if i < back.size():
 			g.regular = back[i]
 		_expect_more(g)
-		g.nights = rng.randi_range(1, type.max_nights)
+		# Ceux de l'ouverture repartent le lendemain : le premier argent rentre vite.
+		g.nights = rng.randi_range(1, type.max_nights if most == Room.LOTS else 1)
 		g.nights_left = g.nights
 		g.arrival_minute = rng.randf_range(11.0 * 60.0, 18.5 * 60.0)
 		arrivals.append(g)
@@ -1266,7 +1269,7 @@ func night_hunger() -> void:
 
 ## Salaires, chambres construites et train de vie d'un hôtel étoilé.
 func daily_costs() -> int:
-	return rules.daily_costs + rules.star_upkeep * (rating.stars - 1) * rooms.size()
+	return rules.daily_costs + today.get("last_wages", 0) + rules.star_upkeep * (rating.stars - 1) * rooms.size()
 
 
 ## Supplément par nuit que rapportent les étoiles, pour les nouveaux clients.

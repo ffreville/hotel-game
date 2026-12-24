@@ -9,4 +9,4 @@ id = &"jade"
 name = "Jade"
 character = ExtResource("2")
 skills = Array[int]([0, 0, 1, 0])
-wage = 25
+wage = 55

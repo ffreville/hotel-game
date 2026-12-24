@@ -7,7 +7,7 @@ const TRUCKER: GuestTypeData = preload("res://data/guests/trucker.tres")
 
 
 func _sim() -> HotelSim:
-	var sim := Catalog.new_sim(1)
+	var sim := StartedHotel.make(1)
 	sim.incidents.planned.clear()
 	return sim
 

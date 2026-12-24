@@ -34,6 +34,8 @@ func _initialize() -> void:
 		"hôtelier": _bot_owner,
 		"hôtelier à trois": _bot_owner,
 		"sans postes": _bot_no_posts,
+		"seul": _bot_alone,
+		"seul puis deux": _bot_alone,
 	}
 	if args.size() > 1:
 		bots = {args[1]: bots.get(args[1], _bot_careful)}
@@ -46,6 +48,8 @@ func _initialize() -> void:
 		var book := 0.0
 		var asked := 0.0
 		var purrs := 0.0
+		# Parties passées au moins un matin sous zéro.
+		var red := 0
 		var welcomed := 0.0
 		var star_days := {2: [], 3: [], 4: [], 5: []}
 		for seed_value in games:
@@ -54,7 +58,10 @@ func _initialize() -> void:
 			while sim.day <= last_day:
 				# La nuit, l'équipe dort sauf en cas de besoin.
 				if not sim.night or _woken(sim):
-					(bots[bot_name] as Callable).call(sim)
+					# Avant l'arrivée des renforts, on fait tout soi-même.
+					var play: Callable = _bot_alone if sim.staff.size() == 1 and bot_name != "passif" else bots[bot_name]
+					play.call(sim)
+				_hire(sim, bot_name)
 				# Achats quand les chambres sont vides : après les départs.
 				if (sim.minute > 10.5 * 60.0 and sim.minute < 13.0 * 60.0) or bot_name.begins_with("hôtelier"):
 					_shop(sim, bot_name)
@@ -70,6 +77,7 @@ func _initialize() -> void:
 						star_days[sim.rating.stars].append(sim.day)
 					sim.start_next_day()
 			sum["broken"] += sim.shop.spent + sim.team.spent
+			red += sim.record("in_red")
 			sum["money"] += sim.money + sim.open_bills()
 			sum["stars"] += sim.average_stars()
 			sum["rep"] += sim.reputation
@@ -84,7 +92,7 @@ func _initialize() -> void:
 		print("%-20s %8.0f %8.2f %8.2f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f" % [
 			bot_name, sum["money"] / n, sum["stars"] / n, sum["rep"] / n,
 			sum["lost"] / n, sum["reviews"] / n, sum["noise"] / n, sum["meals"] / n, sum["missed"] / n, sum["fixed"] / n, sum["broken"] / n] + _star_text(star_days, games))
-		print("  demandes réussies : %.1f, chat nourri : %.1f jours" % [asked / n, purrs / n])
+		print("  demandes réussies : %.1f, chat nourri : %.1f jours, dans le rouge : %d%%" % [asked / n, purrs / n, 100.0 * red / n])
 		print("  habitués : %.1f au carnet, %.1f retours réussis" % [book / n, welcomed / n])
 		if args.size() > 3:
 			print("  succès : " + ", ".join(Achievements.LIST.map(func(e: Dictionary) -> String: return "%s %d%%" % [e["id"], 100.0 * won.get(e["id"], 0) / games])))
@@ -106,6 +114,37 @@ func _star_text(star_days: Dictionary, games: int) -> String:
 func _woken(sim: HotelSim) -> bool:
 	return not sim.incidents.active.is_empty() or sim.requests.active.any(func(r: Request) -> bool: return r.open(sim.minute)) or sim.guests.any(func(g: Guest) -> bool:
 		return g.state == Guest.State.LOBBY or Restaurant.can_be_fed(g)) or sim.staff.any(func(s: Staff) -> bool: return s.plates > 0 or s.has_tools)
+
+
+## Lou et Noé dès l'ouverture, sauf pour ceux qui jouent seuls.
+func _hire(sim: HotelSim, bot_name: String) -> void:
+	if bot_name in ["passif", "seul"] or (bot_name == "seul puis deux" and sim.day < 3):
+		return
+	for data: StaffData in sim.team.offers.duplicate():
+		if data in Catalog.candidates().slice(0, 1 if bot_name == "seul puis deux" else 2):
+			sim.team.hire(sim, data)
+	# Une fois l'équipe là, Camille passe à l'accueil.
+	var boss := sim.staff[0]
+	if sim.staff.size() >= 3 and boss.post in [Staff.Post.CLEAN, Staff.Post.REPAIR]:
+		sim.set_post(boss, Staff.Post.DESK)
+
+
+## Tout le monde fait tout, le plus pressé d'abord.
+func _bot_alone(sim: HotelSim) -> void:
+	_breaks(sim)
+	_assign(sim, true)
+	for s in sim.staff:
+		sim.set_post(s, Staff.Post.NONE)
+	_serve(sim)
+	for s in sim.staff:
+		if s.queue.is_empty():
+			_kitchen(sim, s)
+		if s.queue.is_empty():
+			_repair(sim, s)
+		if s.queue.is_empty():
+			_laundry(sim, s)
+		if s.queue.is_empty():
+			_clean(sim, s)
 
 
 func _bot_passive(_sim: HotelSim) -> void:

@@ -3,7 +3,7 @@ extends TestCase
 
 
 func _sim(real: bool = false) -> HotelSim:
-	var crew: Array[StaffData] = Catalog.crew() if real else ([] as Array[StaffData])
+	var crew: Array[StaffData] = StartedHotel.crew() if real else ([] as Array[StaffData])
 	return HotelSim.new(HotelRules.new(), Catalog.room_types(), Catalog.guest_types(), 1, [], [], crew, Catalog.candidates())
 
 
@@ -113,7 +113,7 @@ func test_training_takes_time() -> void:
 	check_eq(sim.team.train(sim, lou, Staff.Skill.CLEAN), "", "second niveau")
 	sim.works.step(sim, 9999.0)
 	check(sim.team.train(sim, lou, Staff.Skill.CLEAN) != "", "deux niveaux au plus")
-	check_eq(Catalog.crew()[1].skills[1], 0, "la partie suivante repart de zéro")
+	check_eq(StartedHotel.crew()[1].skills[1], 0, "la partie suivante repart de zéro")
 
 
 func test_hire_and_dismiss() -> void:

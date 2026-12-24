@@ -3,7 +3,7 @@ extends TestCase
 
 
 func _sim(seed_value: int = 1) -> HotelSim:
-	var sim := Catalog.new_sim(seed_value)
+	var sim := StartedHotel.make(seed_value)
 	sim.incidents.planned.clear()
 	sim.money = 3000
 	return sim

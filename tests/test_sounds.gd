@@ -20,7 +20,7 @@ func test_every_cue_has_a_usable_sound() -> void:
 
 
 func test_events_are_announced() -> void:
-	var sim := Catalog.new_sim(3)
+	var sim := StartedHotel.make(3)
 	var heard := {}
 	sim.cue.connect(func(sound: StringName) -> void: heard[sound] = true)
 	sim.order(sim.cook(), Staff.Task.COOK)
