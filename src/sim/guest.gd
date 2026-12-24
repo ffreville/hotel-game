@@ -25,6 +25,8 @@ var nights_left: int = 1
 var arrival_minute: float = 0.0
 var room: Room = null
 var checking_out: bool = false
+## Numéro de la chambre rendue, au départ.
+var last_room: int = 0
 ## Nuits passées, à régler au départ.
 var bill: int = 0
 var satisfaction: float = 0.0
@@ -49,6 +51,13 @@ var table: DiningTable = null
 var calmed: bool = false
 ## Critique de guide : le joueur ne sait pas que c'est lui.
 var critic: bool = false
+## L'habitué que c'est, ou null, et s'il n'a pas eu ce qu'il aime cette fois.
+var regular: Regular = null
+var wish_broken: bool = false
+## Allergique au chat, temps passé près de lui, et s'il a déjà éternué.
+var allergic: bool = false
+var near_cat: float = 0.0
+var sneezed: bool = false
 var stars: int = 0
 ## Raisons qui ont marqué le séjour, pour l'avis.
 var notes: Array[String] = []
@@ -59,6 +68,20 @@ func _init(p_type: GuestTypeData) -> void:
 	# Vide pendant la lecture d'une sauvegarde.
 	if type != null:
 		patience = type.patience
+
+
+func title() -> String:
+	return type.title if regular == null else regular.name
+
+
+## Se plaindra d'un voisin bruyant.
+func needs_quiet() -> bool:
+	return type.light_sleeper or (regular != null and regular.wish == Regular.Wish.QUIET)
+
+
+## Vrai si cet habitué tient à cette chambre-là.
+func wants(some_room: Room) -> bool:
+	return regular != null and regular.wish == Regular.Wish.ROOM and regular.room_number == some_room.number
 
 
 func stay_price(for_room: Room) -> int:

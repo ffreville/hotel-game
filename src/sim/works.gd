@@ -72,7 +72,9 @@ func _finish(sim: HotelSim, job: Job) -> void:
 			if job.room != null:
 				job.room.closed = false
 			sim.shop.install(sim, job.upgrade, job.room)
-			sim.message.emit("%s : %s !" % [job.label(), "livraison faite" if job.upgrade.linen > 0 else "terminé"], true)
+			# Le chat s'annonce lui-même.
+			if job.upgrade.id != &"cat":
+				sim.message.emit("%s : %s !" % [job.label(), "livraison faite" if job.upgrade.linen > 0 or job.upgrade.delivery else "terminé"], true)
 		Job.Kind.BUILD:
 			sim.shop.open_room(sim, job.lot, job.type)
 			sim.message.emit("La chambre %d est ouverte !" % Room.number_for(job.lot), true)

@@ -47,7 +47,7 @@ func refusal(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> String:
 			return "En panne"
 		if room.worker != null:
 			return "Ménage"
-	if upgrade.linen == 0 and sim.works.sites() >= sim.rules.sites_max:
+	if upgrade.linen == 0 and not upgrade.delivery and sim.works.sites() >= sim.rules.sites_max:
 		return "%d chantiers" % sim.rules.sites_max
 	if sim.money < upgrade.price:
 		return "Trop cher."
@@ -82,10 +82,16 @@ func install(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> void:
 		return
 	owned[upgrade.id] = count(upgrade) + 1
 	sim.shelf += upgrade.linen
+	if upgrade.id == &"cat":
+		sim.adopt_cat()
 	# Ces règles sont la copie de cette partie, pas le fichier partagé.
 	sim.rules.plates_per_batch += upgrade.plates
 	sim.rules.wash_minutes *= upgrade.machine_time
 	sim.rules.dry_minutes *= upgrade.machine_time
+	sim.rules.welcome += upgrade.welcome
+	sim.rules.meal_joy += upgrade.meal_joy
+	sim.rules.hall_wait *= upgrade.hall_wait
+	sim.rules.tip_jar += upgrade.tip_jar
 
 
 func build_refusal(sim: HotelSim, lot: int, type: RoomTypeData) -> String:

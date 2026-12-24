@@ -248,6 +248,8 @@ func _refresh_info(sim: HotelSim, selected_staff: Staff, selected_guest: Guest, 
 			_info_text.text = "En formation, retour dans %s." % GameState.sim.works.training(who).time_left()
 			return
 		_info_text.text = "%s : %s\n%s" % [who.character.title, who.character.description, skills_text(who)]
+	elif hovered is HotelCat:
+		_cat_info(hovered as HotelCat, selected_staff)
 	elif hovered is Incident:
 		_info_title.text = (hovered as Incident).data.title
 		_info_text.text = "Elle fait peur aux clients du hall. Clique : %s l'attrape." % selected_staff.name
@@ -276,7 +278,11 @@ func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 		return
 	if room.guest != null and Restaurant.can_be_fed(room.guest) and room.guest.meal_in_room:
 		_info_text.text = "%s : room service ! Clique pour envoyer %s%s." % [
-			room.guest.type.title, who.name, "" if who.plates > 0 or who.has_order(Staff.Task.PLATES) else " (sans assiette en main !)"]
+			room.guest.title(), who.name, "" if who.plates > 0 or who.has_order(Staff.Task.PLATES) else " (sans assiette en main !)"]
+		return
+	var request := GameState.sim.requests.of_guest(room.guest) if room.guest != null else null
+	if request != null and room.incident == null:
+		_info_text.text = "%s : %s" % [room.guest.title(), request.text(GameState.sim.minute)]
 		return
 	if room.incident != null:
 		_info_text.text = "%s ! Clique pour envoyer %s%s.%s" % [
@@ -286,7 +292,7 @@ func _room_info(room: Room, who: Staff, selected_guest: Guest) -> void:
 		return
 	var lines: Array[String] = []
 	if room.guest != null:
-		lines.append("%s : %s" % ["Occupée" if room.state == Room.State.OCCUPIED else "Promise", room.guest.type.title])
+		lines.append("%s : %s" % ["Occupée" if room.state == Room.State.OCCUPIED else "Promise", room.guest.title()])
 	match room.state:
 		Room.State.READY:
 			lines.append("Prête à recevoir.")
@@ -311,6 +317,12 @@ func _fit_text(g: Guest, room: Room) -> String:
 	if g.state == Guest.State.IN_ROOM:
 		return "Clique pour le reloger ici." if room.state == Room.State.READY else "Pas prête."
 	var warnings: Array[String] = []
+	var sim := GameState.sim
+	if g.regular != null and g.regular.wish == Regular.Wish.ROOM:
+		warnings.append("C'est sa chambre !" if g.regular.room_number == room.number else "Ce n'est pas sa chambre : la %d." % g.regular.room_number)
+	for other in sim.guests:
+		if other != g and other.room == null and other.wants(room) and not other.checking_out:
+			warnings.append("Promise à %s, qui l'aime." % other.title())
 	if room.standing() < g.type.standing:
 		warnings.append("Trop modeste pour ce client.")
 	if HotelView.noise_conflict(g, room):
@@ -319,12 +331,12 @@ func _fit_text(g: Guest, room: Room) -> String:
 		warnings.append("Pas encore faite : il devra attendre.")
 	if warnings.is_empty():
 		warnings.append("Convient très bien.")
-	return "Clique pour réserver (%d €/nuit).\n%s" % [g.stay_price(room), " ".join(warnings)]
+	return "Clique pour réserver (%d €/nuit).\n%s" % [g.stay_price(room), " ".join(warnings.slice(0, 2))]
 
 
 func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 	_info_title.text = "%s · %d pers. · %s · %d n." % [
-		g.type.title, g.type.party_size, stars_text(g.type.standing), g.nights]
+		g.title(), g.type.party_size, stars_text(g.type.standing), g.nights]
 	if g.state == Guest.State.AT_TABLE:
 		if g.meal == Guest.Meal.EATING:
 			_info_text.text = "Mange tranquillement."
@@ -335,14 +347,20 @@ func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 	if g.state == Guest.State.IN_ROOM:
 		_info_text.text = "%s ! Clique une chambre prête pour le reloger." % g.room.incident.data.title if GameState.sim.can_be_relocated(g) else "Dans sa chambre."
 		return
+	var request := GameState.sim.requests.of_guest(g)
+	if request != null:
+		_info_text.text = request.text(GameState.sim.minute)
+		return
 	if g.checking_out:
 		_info_text.text = "Veut régler %d € et partir. Clique pour que %s l'encaisse." % [g.bill, who.name]
 		return
-	var traits: Array[String] = ["Budget %d €/nuit." % g.type.budget]
+	var traits: Array[String] = [g.regular.wish_help() if g.regular != null else "Budget %d €/nuit." % g.type.budget]
 	if g.type.noisy:
 		traits.append("Bruyant.")
-	if g.type.light_sleeper:
+	if g.type.light_sleeper and (g.regular == null or g.regular.wish != Regular.Wish.QUIET):
 		traits.append("Sommeil léger.")
+	if g.allergic and GameState.sim.cat != null:
+		traits.append("Allergique au chat.")
 	var hint := "Clique une chambre." if selected else "Clique pour choisir sa chambre."
 	if g.room != null:
 		if g.room.blocked():
@@ -352,6 +370,16 @@ func _guest_info(g: Guest, selected: bool, who: Staff) -> void:
 		else:
 			hint = "Attend la %d, à faire. Clique : changer." % g.room.number
 	_info_text.text = "%s\n%s" % [" ".join(traits), hint]
+
+
+func _cat_info(cat: HotelCat, who: Staff) -> void:
+	_info_title.text = "Le chat de l'hôtel"
+	if not cat.fed:
+		_info_text.text = "Il a faim et boude. Clique : %s le nourrit." % who.name
+	elif cat.in_hall:
+		_info_text.text = "Bien nourri : le hall patiente mieux. Attention aux allergiques."
+	else:
+		_info_text.text = "Bien nourri, au service. Clique pour l'appeler dans le hall."
 
 
 ## Panne liée à une zone cliquable, ou null.
@@ -417,7 +445,7 @@ func _table_info(table: DiningTable, who: Staff) -> void:
 	if table.dirty:
 		_info_text.text = "À débarrasser : clique pour envoyer %s." % who.name
 	else:
-		_info_text.text = "Libre." if table.guest == null else "Occupée : %s." % table.guest.type.title
+		_info_text.text = "Libre." if table.guest == null else "Occupée : %s." % table.guest.title()
 
 
 func _arrivals_info(sim: HotelSim) -> void:
@@ -426,12 +454,19 @@ func _arrivals_info(sim: HotelSim) -> void:
 	_info_title.text = "Arrivées : %d%s%s" % [expected.size(),
 		" · À régler : %d" % broken.size() if not broken.is_empty() else "",
 		" · Critique !" if sim.critic_today else ""]
+	if expected.any(func(g: Guest) -> bool: return g.regular != null):
+		_info_title.text += " · Habitué !"
 	if not broken.is_empty():
 		_info_text.text = ", ".join(broken) + "."
 		return
 	var parts: Array[String] = []
 	for g in expected.slice(0, 4):
-		parts.append("%s %s" % [HotelSim.clock(g.arrival_minute), g.type.title])
+		var tags: Array[String] = []
+		if g.regular != null:
+			tags.append(g.regular.wish_tag())
+		if g.allergic and sim.cat != null:
+			tags.append("allergique")
+		parts.append("%s %s%s" % [HotelSim.clock(g.arrival_minute), g.title(), " (%s)" % ", ".join(tags) if not tags.is_empty() else ""])
 	_info_text.text = " · ".join(parts) if not parts.is_empty() else ("La nuit est calme. ×20 pour l'accélérer ; elle ralentit s'il se passe quelque chose." if sim.night else "Plus personne aujourd'hui.")
 
 

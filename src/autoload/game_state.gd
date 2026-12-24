@@ -19,6 +19,8 @@ var save_path: String = ""
 ## Faux tant que le joueur n'a pas ouvert l'hôtel : regarder l'accueil
 ## n'efface pas la partie précédente.
 var playing: bool = false
+## Communs à toutes les parties.
+var achievements: Achievements = Achievements.new("user://succes.cfg")
 var _since_save: float = 0.0
 
 

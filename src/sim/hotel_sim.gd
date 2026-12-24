@@ -50,6 +50,12 @@ var works: Works = Works.new()
 var guided: bool = false
 var guide_done: Array[StringName] = []
 var rating: Rating
+var regulars: Regulars = Regulars.new()
+var requests: Requests = Requests.new()
+## Null tant qu'on ne l'a pas adopté (voir Shop).
+var cat: HotelCat = null
+## Ce que seuls les succès regardent (voir Achievements) : nom -> nombre.
+var records: Dictionary = {}
 ## Un critique de guide fait partie des arrivées du jour. Son avis pèse lourd.
 var critic_today: bool = false
 
@@ -70,6 +76,8 @@ func _init(p_rules: HotelRules, room_types: Array[RoomTypeData], p_guest_types: 
 	guest_types = p_guest_types
 	rng.seed = seed_value
 	incidents = Incidents.new(incident_types, seed_value)
+	regulars.rng.seed = seed_value
+	requests.rng.seed = hash([seed_value, "requests"])
 	money = rules.start_money
 	reputation = rules.start_reputation
 	shelf = rules.spare_linen
@@ -167,6 +175,20 @@ func relocate(guest: Guest, room: Room) -> String:
 	return ""
 
 
+## Le chat arrive par la porte, affamé.
+func adopt_cat() -> void:
+	cat = HotelCat.new()
+	cat.rng.seed = hash([day, money, "chat"])
+	cat.teleport(HotelMap.ENTRANCE)
+	message.emit("Le chat est là ! Clique-le pour le nourrir, chaque jour.", true)
+
+
+## Appelle le chat dans le hall, ou l'envoie au service. Il y va seul.
+func move_cat() -> void:
+	cat.in_hall = not cat.in_hall
+	cat.path = []
+
+
 func can_be_relocated(guest: Guest) -> bool:
 	return guest.state == Guest.State.IN_ROOM and guest.room.incident != null and not guest.room.incident.data.noise
 
@@ -177,6 +199,7 @@ func refuse(guest: Guest) -> void:
 	totals["refused"] += 1
 	today["refused"] += 1
 	reputation = maxf(0.0, reputation - 0.05)
+	regulars.lose(self, guest)
 	_send_away(guest)
 
 
@@ -252,6 +275,15 @@ func _refusal(task: Staff.Task, target: RefCounted) -> String:
 		Staff.Task.REPAIR:
 			if target == null or not incidents.active.has(target as Incident):
 				return "Rien à réparer ici."
+		Staff.Task.PILLOW, Staff.Task.TAXI, Staff.Task.WAKE:
+			var r := target as Request
+			if r == null or not requests.active.has(r):
+				return "Ce client n'attend plus rien."
+			if not r.open(minute):
+				return "Pas avant %s." % clock(r.from)
+		Staff.Task.CAT:
+			if cat == null or cat.fed:
+				return "Le chat a déjà mangé aujourd'hui."
 	return ""
 
 
@@ -300,7 +332,8 @@ func needs_on(level: int) -> int:
 		if room.level() != level:
 			continue
 		var hungry := room.guest != null and room.guest.meal_in_room and Restaurant.can_be_fed(room.guest)
-		if room.incident != null or hungry or (room.can_be_cleaned() and room.worker == null and not room.closed):
+		var asking := requests.active.any(func(r: Request) -> bool: return r.room_number == room.number and r.open(minute))
+		if room.incident != null or hungry or asking or (room.can_be_cleaned() and room.worker == null and not room.closed):
 			count += 1
 	if level == 0:
 		for g in guests:
@@ -350,6 +383,9 @@ func _step(dt: float) -> void:
 	minute += dt
 	incidents.step(self, dt)
 	works.step(self, dt)
+	requests.step(self)
+	if cat != null:
+		cat.step(self, dt)
 	if out_of_order(IncidentData.Target.WASHER) == "" and washer.tick(dt):
 		message.emit("Lavage terminé.", false)
 		cue.emit(&"done")
@@ -437,6 +473,14 @@ func _step_staff(s: Staff, dt: float) -> void:
 			_step_break(s)
 		Staff.Task.TRASH:
 			_step_trash(s)
+		Staff.Task.PILLOW:
+			_step_pillow(s, s.queue[0]["target"])
+		Staff.Task.WAKE:
+			_step_wake(s, s.queue[0]["target"])
+		Staff.Task.TAXI:
+			_step_taxi(s, s.queue[0]["target"])
+		Staff.Task.CAT:
+			_step_cat(s)
 
 
 func _tire(s: Staff, dt: float) -> void:
@@ -486,6 +530,9 @@ func _end_order(s: Staff) -> void:
 	var incident := order_done["target"] as Incident
 	if incident != null and incident.worker == s:
 		incident.worker = null
+	var request := order_done["target"] as Request
+	if request != null:
+		request.fetched = false
 	var guest := order_done["target"] as Guest
 	if guest != null and guest == serving:
 		serving = null
@@ -681,6 +728,49 @@ func _step_clear(s: Staff, table: DiningTable) -> void:
 		_work(s, rules.clear_minutes, "débarrasse")
 
 
+# --- Demandes et chat -------------------------------------------------------------
+
+## Par l'étagère, puis jusqu'à la chambre.
+func _step_pillow(s: Staff, r: Request) -> void:
+	if not requests.active.has(r):
+		_end_order(s)
+	elif not r.fetched:
+		r.fetched = _go(s, HotelMap.SHELF_SPOT, "prend un oreiller")
+	elif _go(s, _door_of(r), "porte un oreiller"):
+		requests.finish(self, r)
+		_end_order(s)
+
+
+func _step_wake(s: Staff, r: Request) -> void:
+	if not requests.active.has(r):
+		_end_order(s)
+	elif _go(s, _door_of(r), "va réveiller la %d" % r.room_number):
+		requests.finish(self, r)
+		_end_order(s)
+
+
+## Le client a pu changer de chambre depuis sa demande.
+func _door_of(r: Request) -> Vector2i:
+	return r.guest.room.work_spot() if r.guest.room != null else HotelMap.DESK_GUEST
+
+
+func _step_taxi(s: Staff, r: Request) -> void:
+	if not requests.active.has(r):
+		_end_order(s)
+	elif _go(s, _desk_spot(s), "va à l'accueil"):
+		s.facing = Vector2.DOWN
+		_work(s, rules.desk_minutes, "appelle un taxi")
+
+
+func _step_cat(s: Staff) -> void:
+	if cat.fed:
+		_end_order(s)
+		return
+	cat.held = true
+	if _go(s, Vector2i(cat.pos.round()), "va nourrir le chat"):
+		_work(s, rules.cat_minutes, "nourrit le chat")
+
+
 func _finish_work(s: Staff) -> void:
 	match s.queue[0]["task"]:
 		Staff.Task.CLEAN:
@@ -720,6 +810,15 @@ func _finish_work(s: Staff) -> void:
 			today["food"] += cost
 		Staff.Task.CLEAR:
 			(s.queue[0]["target"] as DiningTable).dirty = false
+		Staff.Task.TAXI:
+			if requests.active.has(s.queue[0]["target"]):
+				requests.finish(self, s.queue[0]["target"])
+		Staff.Task.CAT:
+			cat.fed = true
+			money -= rules.cat_food
+			today["food"] += rules.cat_food
+			add_record("cat_days")
+			cue.emit(&"plate")
 		Staff.Task.REPAIR:
 			incidents.fix(self, s.queue[0]["target"])
 	_end_order(s)
@@ -730,6 +829,7 @@ func _finish_work(s: Staff) -> void:
 func _finish_service(g: Guest) -> void:
 	serving = null
 	if g.checking_out:
+		add_record("served")
 		_leave_review(g)
 		_walk_out(g)
 	else:
@@ -741,6 +841,8 @@ func _finish_service(g: Guest) -> void:
 func _check_in(g: Guest) -> void:
 	g.room.state = Room.State.OCCUPIED
 	restaurant.plan_dinner(self, g)
+	regulars.check_room(self, g)
+	g.satisfaction += rules.welcome
 	var gap := g.room.standing() - g.type.standing
 	if gap < 0:
 		g.satisfaction += gap * rules.standing_penalty
@@ -769,11 +871,13 @@ func _step_guest(g: Guest, dt: float) -> void:
 			if minute >= g.arrival_minute:
 				g.teleport(HotelMap.ENTRANCE)
 				_join_lobby(g)
-				message.emit("%s : %d nuit(s)." % [g.type.title, g.nights], false)
+				message.emit("%s : %d nuit(s)." % [g.title(), g.nights], false)
 				cue.emit(&"arrival")
 		Guest.State.LOBBY:
 			# Au comptoir (AT_DESK), le client ne s'impatiente plus.
-			_wait(g, dt)
+			if cat != null:
+				cat.meet(self, g, dt)
+			_wait(g, dt * rules.hall_wait * (rules.cat_patience if cat != null and cat.soothes() and not g.allergic else 1.0))
 		Guest.State.TO_ROOM:
 			g.state = Guest.State.IN_ROOM
 			if g.room.needs_refresh and g.room.worker == null:
@@ -824,7 +928,7 @@ func _wait(g: Guest, dt: float) -> void:
 	if g.waited < g.patience:
 		return
 	if g.checking_out:
-		message.emit("%s : clés jetées sur le comptoir !" % g.type.title, true)
+		message.emit("%s : clés jetées sur le comptoir !" % g.title(), true)
 		_leave_review(g)
 		_walk_out(g)
 	else:
@@ -834,7 +938,8 @@ func _wait(g: Guest, dt: float) -> void:
 
 ## Client parti sans avoir eu de chambre.
 func _lose(g: Guest) -> void:
-	message.emit("Client perdu (%s), lassé d'attendre !" % g.type.title, true)
+	message.emit("Client perdu (%s), lassé d'attendre !" % g.title(), true)
+	regulars.lose(self, g)
 	cue.emit(&"lost")
 	today["lost"] += 1
 	totals["lost"] += 1
@@ -864,6 +969,7 @@ func _start_checkout(g: Guest) -> void:
 	g.checking_out = true
 	g.room.state = Room.State.DIRTY
 	g.room.needs_refresh = false
+	g.last_room = g.room.number
 	_release_room(g)
 	g.waited = 0.0
 	_join_lobby(g)
@@ -889,6 +995,8 @@ func open_bills() -> int:
 
 ## Dernière étape du séjour : la note, puis l'avis.
 func _leave_review(g: Guest) -> void:
+	requests.close(self, g)
+	g.bill += regulars.settle(self, g)
 	var paid := g.bill
 	_pay(g)
 	g.satisfaction = clampf(g.satisfaction, 0.0, 100.0)
@@ -898,8 +1006,13 @@ func _leave_review(g: Guest) -> void:
 	totals["stars"] += g.stars
 	if g.stars >= 4:
 		rating.happy += 1
-	today["reviews"].append({"title": "CRITIQUE" if g.critic else g.type.title, "stars": g.stars, "notes": g.notes.duplicate()})
-	message.emit("%s : +%d €, %d étoile(s)" % ["C'était le critique" if g.critic else g.type.title, paid, g.stars], g.critic)
+		money += rules.tip_jar
+		today["income"] += rules.tip_jar
+	if g.critic:
+		records["critic"] = maxi(record("critic"), g.stars)
+	today["reviews"].append({"title": "CRITIQUE" if g.critic else g.title(), "stars": g.stars, "notes": g.notes.duplicate()})
+	message.emit("%s : +%d €, %d étoile(s)" % ["C'était le critique" if g.critic else g.title(), paid, g.stars], g.critic)
+	regulars.after_stay(self, g, g.last_room)
 	cue.emit(&"coin")
 
 
@@ -933,6 +1046,9 @@ func _plan_day() -> void:
 		restaurant.plan_breakfast(self, g)
 		if g.nights_left <= 0:
 			g.checkout_minute = rng.randf_range(7.5 * 60.0, 10.5 * 60.0)
+			# Celui qui aime nos repas ne part pas sans son petit-déjeuner.
+			if g.meal == Guest.Meal.PLANNED and g.regular != null and g.regular.wish == Regular.Wish.MEALS:
+				g.checkout_minute = maxf(g.checkout_minute, g.meal_minute)
 			free.append(g.room)
 		else:
 			g.out_minute = rng.randf_range(9.0 * 60.0, 10.5 * 60.0)
@@ -942,11 +1058,14 @@ func _plan_day() -> void:
 	var demand := roundi(reputation * rooms.size() / float(Room.PER_FLOOR))
 	var count := mini(free.size(), demand + rng.randi_range(1, 2))
 	var arrivals: Array[Guest] = []
+	var back := regulars.returning(self, free)
 	for i in count:
-		var type := _pick_type(free)
+		var type := back[i].type if i < back.size() else _pick_type(free)
 		if type == null:
 			break
 		var g := Guest.new(type)
+		if i < back.size():
+			g.regular = back[i]
 		_expect_more(g)
 		g.nights = rng.randi_range(1, type.max_nights)
 		g.nights_left = g.nights
@@ -954,10 +1073,17 @@ func _plan_day() -> void:
 		arrivals.append(g)
 	arrivals.sort_custom(func(a: Guest, b: Guest) -> bool: return a.arrival_minute < b.arrival_minute)
 	guests.append_array(arrivals)
+	if cat != null:
+		cat.fed = false
+		for g in arrivals:
+			g.allergic = cat.rng.randf() < rules.allergy_chance
+	requests.plan_day(self)
 	incidents.plan_day(day)
-	critic_today = day >= 2 and not arrivals.is_empty() and incidents.rng.randf() < rules.critic_chance
+	# Un critique est toujours un inconnu.
+	var strangers := arrivals.filter(func(g: Guest) -> bool: return g.regular == null)
+	critic_today = day >= 2 and not strangers.is_empty() and incidents.rng.randf() < rules.critic_chance
 	if critic_today:
-		arrivals[incidents.rng.randi_range(0, arrivals.size() - 1)].critic = true
+		strangers[incidents.rng.randi_range(0, strangers.size() - 1)].critic = true
 		message.emit("Un critique incognito arrive aujourd'hui...", true)
 
 
@@ -993,7 +1119,10 @@ func _pick_type(free: Array[Room]) -> GuestTypeData:
 func _begin_night() -> void:
 	night = true
 	restaurant.close(self)
+	requests.evening(self)
 	_send_to_bed()
+	if rooms.all(func(r: Room) -> bool: return r.guest != null):
+		add_record("full")
 	for g in guests:
 		g.calmed = false
 	incidents.plan_night(self)
@@ -1034,6 +1163,9 @@ func _end_day() -> void:
 	if not night:
 		_begin_night()
 		_sleep_through()
+	# Un réveil encore attendu est raté.
+	for r: Request in requests.active.duplicate():
+		requests.miss(self, r)
 	day_over = true
 	_send_to_bed()
 	for room in rooms:
@@ -1041,7 +1173,8 @@ func _end_day() -> void:
 	for g in guests:
 		g.bill += g.stay_price(g.room)
 		g.nights_left -= 1
-		if g.type.light_sleeper and _noisy_neighbour(g.room):
+		if g.needs_quiet() and _noisy_neighbour(g.room):
+			regulars.disappoint(self, g, Regular.Wish.QUIET)
 			g.satisfaction -= rules.noise_penalty
 			g.note("voisins bruyants")
 			today["noise"] += 1
@@ -1054,6 +1187,13 @@ func _end_day() -> void:
 	incidents.night(self)
 	today["costs"] = daily_costs()
 	money -= today["costs"]
+	if money < 0:
+		records["in_red"] = 1
+	# Une journée sans aucun départ ne prouve rien.
+	if today["lost"] + today["refused"] > 0:
+		records["streak"] = 0
+	elif not today["reviews"].is_empty():
+		add_record("streak")
 	_close_week()
 	today["promoted"] = rating.close_day(self)
 	team.new_offers(self)
@@ -1193,7 +1333,15 @@ func _noisy_neighbour(room: Room) -> bool:
 ## Vrai si le client de cette chambre empêche un voisin de dormir.
 func disturbs(room: Room) -> bool:
 	return room.guest != null and room.guest.type.noisy and rooms.any(func(r: Room) -> bool:
-		return r.guest != null and r.guest.type.light_sleeper and r.hears(room))
+		return r.guest != null and r.guest.needs_quiet() and r.hears(room))
+
+
+func record(key: String) -> int:
+	return records.get(key, 0)
+
+
+func add_record(key: String, amount: int = 1) -> void:
+	records[key] = record(key) + amount
 
 
 ## Achat, chantier ou formation. À part du résultat de la journée.

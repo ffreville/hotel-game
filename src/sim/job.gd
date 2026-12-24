@@ -24,7 +24,7 @@ func progress() -> float:
 
 ## Vrai pour les travaux, limités en nombre. Une livraison n'en est pas un.
 func is_site() -> bool:
-	return kind == Kind.BUILD or (kind == Kind.UPGRADE and upgrade.linen == 0)
+	return kind == Kind.BUILD or (kind == Kind.UPGRADE and upgrade.linen == 0 and not upgrade.delivery)
 
 
 func label() -> String:

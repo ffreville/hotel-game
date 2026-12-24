@@ -32,7 +32,8 @@ func plan_dinner(sim: HotelSim, g: Guest) -> void:
 
 func _plan(sim: HotelSim, g: Guest, dinner: bool, chance: float, at: float) -> void:
 	g.meal = Guest.Meal.NONE
-	if sim.rng.randf() >= chance:
+	var skips := sim.rng.randf() >= chance
+	if skips and not (g.regular != null and g.regular.wish == Regular.Wish.MEALS):
 		return
 	g.meal = Guest.Meal.PLANNED
 	g.meal_is_dinner = dinner
@@ -87,8 +88,9 @@ func _wait(sim: HotelSim, g: Guest, dt: float) -> void:
 func miss(sim: HotelSim, g: Guest) -> void:
 	g.satisfaction -= sim.rules.meal_penalty
 	g.note("repas jamais servi")
+	sim.regulars.disappoint(sim, g, Regular.Wish.MEALS)
 	sim.today["meals_missed"] += 1
-	sim.message.emit("%s : repas jamais servi !" % g.type.title, true)
+	sim.message.emit("%s : repas jamais servi !" % g.title(), true)
 	sim.cue.emit(&"lost")
 	_leave_table(sim, g, false)
 
@@ -112,9 +114,14 @@ func feed(sim: HotelSim, g: Guest) -> void:
 	g.meal_left = sim.rules.eat_minutes
 	g.bill += price(sim.rules, g)
 	sim.today["meals"] += 1
+	g.satisfaction += sim.rules.meal_joy
+	if sim.night:
+		sim.add_record("night_meals")
 	if g.meal_waited <= sim.rules.meal_patience * 0.5:
 		g.satisfaction += sim.rules.meal_bonus
 		g.note("repas vite servi")
+	else:
+		sim.regulars.disappoint(sim, g, Regular.Wish.MEALS)
 
 
 static func price(rules: HotelRules, g: Guest) -> int:

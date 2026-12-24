@@ -109,6 +109,42 @@ extends Resource
 @export var refresh_bonus: float = 8.0
 @export var refresh_penalty: float = 12.0
 
+@export_group("Habitués")
+## Chance qu'un client à 5 étoiles entre au carnet, et places dans ce carnet.
+@export_range(0.0, 1.0) var regular_chance: float = 0.3
+@export var regular_max: int = 6
+@export var regular_days_min: int = 2
+@export var regular_days_max: int = 5
+## Habitude respectée ou oubliée : effet sur la satisfaction, et pourboire.
+@export var regular_bonus: float = 10.0
+@export var regular_penalty: float = 20.0
+@export var regular_tip: int = 15
+
+@export_group("Demandes")
+## Temps pour y répondre (le réveil a ses propres heures).
+@export var request_minutes: float = 75.0
+@export var request_bonus: float = 6.0
+@export var request_penalty: float = 10.0
+@export var request_tip: int = 8
+
+@export_group("Objets")
+## À zéro au départ : ce sont les objets de la boutique qui les augmentent.
+@export var welcome: float = 0.0
+@export var meal_joy: float = 0.0
+@export var hall_wait: float = 1.0
+@export var tip_jar: int = 0
+
+@export_group("Chat")
+## Vitesse à laquelle passe l'attente dans le hall, quand le chat est nourri.
+@export_range(0.1, 1.0) var cat_patience: float = 0.75
+@export var cat_food: int = 3
+@export var cat_minutes: float = 4.0
+## Temps qu'il laisse à la souris avant de bondir.
+@export var cat_hunt_minutes: float = 25.0
+@export_range(0.0, 1.0) var allergy_chance: float = 0.12
+@export var cat_allergy_minutes: float = 5.0
+@export var cat_allergy_penalty: float = 12.0
+
 @export_group("Imprévus")
 ## Chance d'un événement de nuit, en plus des voisins bruyants.
 @export_range(0.0, 1.0) var night_chance: float = 0.5

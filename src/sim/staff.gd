@@ -19,6 +19,10 @@ enum Task {
 	REPAIR,  ## Régler une panne ou un imprévu.
 	BREAK,  ## Souffler à la machine à café.
 	TRASH,  ## Jeter les assiettes portées.
+	PILLOW,  ## Porter un oreiller en chambre.
+	WAKE,  ## Réveiller un client.
+	TAXI,  ## Appeler un taxi, à l'accueil.
+	CAT,  ## Nourrir le chat.
 }
 enum Skill { DESK, CLEAN, KITCHEN, REPAIR }
 
@@ -29,7 +33,7 @@ enum Post { NONE, DESK, CLEAN, KITCHEN, REPAIR }
 const POST_NAMES: Array[String] = ["Sans poste", "Accueil", "Ménage", "Cuisine", "Entretien"]
 ## Poste demandé par chaque ordre. Les autres sont ouverts à tout le monde.
 const TASK_POSTS: Dictionary = {
-	Task.DESK: Post.DESK, Task.SERVE: Post.DESK,
+	Task.DESK: Post.DESK, Task.SERVE: Post.DESK, Task.TAXI: Post.DESK, Task.PILLOW: Post.CLEAN,
 	Task.TAKE: Post.CLEAN, Task.CLEAN: Post.CLEAN, Task.WASHER: Post.CLEAN, Task.DRYER: Post.CLEAN,
 	Task.COOK: Post.KITCHEN, Task.PLATES: Post.KITCHEN, Task.FEED: Post.KITCHEN, Task.CLEAR: Post.KITCHEN,
 	Task.TOOLS: Post.REPAIR, Task.REPAIR: Post.REPAIR,
@@ -38,7 +42,7 @@ const SKILL_NAMES: Array[String] = ["Accueil", "Ménage", "Cuisine", "Réparer"]
 ## Compétence utilisée par chaque travail sur place.
 const TASK_SKILLS: Dictionary = {
 	Task.CLEAN: Skill.CLEAN, Task.WASHER: Skill.CLEAN, Task.DRYER: Skill.CLEAN,
-	Task.SERVE: Skill.DESK, Task.COOK: Skill.KITCHEN, Task.CLEAR: Skill.KITCHEN,
+	Task.SERVE: Skill.DESK, Task.TAXI: Skill.DESK, Task.COOK: Skill.KITCHEN, Task.CLEAR: Skill.KITCHEN,
 	Task.REPAIR: Skill.REPAIR,
 }
 const ENERGY_MAX: float = 100.0
@@ -48,7 +52,7 @@ const QUEUE_MAX: int = 6
 var id: StringName
 var name: String
 var home: Vector2i
-## File : {"task": Task, "target": Room, Guest, DiningTable, Incident ou null}. La première entrée est en cours.
+## File : {"task": Task, "target": Room, Guest, DiningTable, Incident, Request, HotelCat ou null}. La première entrée est en cours.
 var queue: Array[Dictionary] = []
 var clean_linen: int = 0
 var dirty_linen: int = 0

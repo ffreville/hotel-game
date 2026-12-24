@@ -79,6 +79,10 @@ const FURNITURE: Array[Dictionary] = [
 	{"sprite": "coffee", "rect": Rect2i(26, 11, 1, 1)},
 ]
 
+## Places gardées aux objets de la boutique, vides ou non : l'aquarium, la radio.
+const AQUARIUM: Vector2i = Vector2i(1, 3)
+const RADIO: Vector2i = Vector2i(1, 8)
+
 ## Zones cliquables du service et de l'accueil.
 const CLICK_ZONES: Dictionary = {
 	&"desk": Rect2i(3, 2, 3, 2),
@@ -109,6 +113,8 @@ func _init(rooms: Array[Room]) -> void:
 	for item in FURNITURE:
 		_astar.fill_solid_region(item["rect"])
 	_astar.set_point_solid(TOOLS_SPOT + Vector2i.DOWN)
+	_astar.set_point_solid(AQUARIUM)
+	_astar.set_point_solid(RADIO)
 	for cell in TABLES:
 		_astar.set_point_solid(cell)
 	for room in rooms:
@@ -139,6 +145,10 @@ static func tile(cell: Vector2i) -> String:
 func path(from: Vector2, to: Vector2i) -> Array[Vector2i]:
 	var start := Vector2i(from.round())
 	var cells: Array[Vector2i] = []
+	# Un objet vient d'être posé là où il se tenait : il doit pouvoir en sortir.
+	var stuck := _astar.is_in_boundsv(start) and _astar.is_point_solid(start)
+	if stuck:
+		_astar.set_point_solid(start, false)
 	if floor_of(from) == floor_of(to):
 		cells = _astar.get_id_path(start, to)
 	else:
@@ -151,6 +161,8 @@ func path(from: Vector2, to: Vector2i) -> Array[Vector2i]:
 				continue
 			if cells.is_empty() or first.size() + second.size() < cells.size():
 				cells = first + second
+	if stuck:
+		_astar.set_point_solid(start)
 	if not cells.is_empty() and Vector2(cells[0]).is_equal_approx(from):
 		cells.remove_at(0)
 	return cells

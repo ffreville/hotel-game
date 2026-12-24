@@ -26,6 +26,7 @@ func _ready() -> void:
 	print("Pause")
 	await _press_named(main.hud, "Menu")
 	_check(main.title.page == TitleMenu.Page.PAUSE and GameState.paused, "bouton Menu : pause")
+	_check(GameState.slot_info(0)["money"] == 777, "enregistrée aussitôt")
 	await _shot("m3_pause")
 	await _press_named(main.title, "Rules")
 	_check(main.overlay.visible and _overflow(main.overlay).is_empty(), "les règles tiennent")
@@ -40,6 +41,31 @@ func _ready() -> void:
 	await _key(KEY_ESCAPE)
 	await _press_named(main.title, "Leave")
 	_check(main.title.page == TitleMenu.Page.MAIN and GameState.slot_info(0)["money"] == 777, "menu principal, partie enregistrée")
+
+	print("Succès")
+	_check(GameState.achievements.unlocked.is_empty() and not main.toast.visible, "rien de gagné")
+	await _press_named(main.title, "Continue")
+	GameState.sim.money = 3000
+	await get_tree().create_timer(0.7).timeout
+	_check(main.toast.visible and "Coffre plein" in main.toast._label.text, "annoncé en jeu : %s" % main.toast._label.text)
+	_check(_overflow(main.toast).is_empty(), "l'annonce tient")
+	await _shot("m6_annonce")
+	GameState.sim.money = 777
+	GameState.sim.records = {"fixed": 23, "in_red": 1, "streak": 4}
+	await _key(KEY_ESCAPE)
+	await _press_named(main.title, "Achievements")
+	_check(not main.toast.visible, "l'annonce attend")
+	var counts: Array = main.title.find_children("Count", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	_check("23/40" in counts and "4/7" in counts and not "777/3000" in counts, "compteurs affichés : %s" % [counts])
+	await _shot("m7_succes")
+	_check(_overflow(main.title).is_empty(), "la page tient : %s" % [_overflow(main.title)])
+	await _key(KEY_ESCAPE)
+	_check(main.title.page == TitleMenu.Page.PAUSE, "retour à la pause")
+	await _press_named(main.title, "Leave")
+	GameState.sim.money = 9999
+	GameState.sim.rating.stars = 5
+	await get_tree().create_timer(0.7).timeout
+	_check(GameState.achievements.unlocked.size() == 1, "le décor du menu ne débloque rien")
 
 	print("Trois parties")
 	for i: int in [1, 2]:

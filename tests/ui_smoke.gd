@@ -83,6 +83,7 @@ func _ready() -> void:
 		if g.state == Guest.State.IN_ROOM:
 			break
 		sim.tick(1.0)
+	_check(sim.record("served") > 0, "le départ encaissé est retenu")
 	_check(g.state == Guest.State.IN_ROOM, "le client est dans sa chambre (état %d, file %s)" % [g.state, sim.receptionist().queue.map(func(o: Dictionary) -> int: return o["task"])])
 	await _shot("4_apres_midi")
 	while not sim.day_over:

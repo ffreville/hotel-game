@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"rug"
+title = "Tapis du hall"
+description = "Bon accueil : avis un peu meilleurs."
+icon = "icon_rug"
+price = 40
+hours = 2.0
+stars = 1
+delivery = true
+decor = true
+welcome = 2.0

@@ -155,6 +155,11 @@ func fix(sim: HotelSim, incident: Incident) -> void:
 	sim.money -= incident.data.cost
 	sim.today["repairs"] += incident.data.cost
 	sim.today["fixed"] += 1
+	sim.add_record("fixed")
+	if incident.data.id == &"mouse":
+		sim.add_record("mice")
+	if incident.data.noise:
+		sim.add_record("hushed")
 	if incident.room != null:
 		if incident.data.noise and incident.room.guest != null:
 			incident.room.guest.calmed = true

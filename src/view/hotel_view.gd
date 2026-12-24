@@ -29,6 +29,7 @@ func _draw() -> void:
 			_draw_lot(lot)
 	for room in sim.rooms:
 		_draw_room_floor(room)
+	_draw_flat_decor(sim)
 
 	# Tout ce qui a une hauteur, trié du fond vers l'avant.
 	var items: Array[Dictionary] = []
@@ -44,11 +45,20 @@ func _draw() -> void:
 		if s.absent:
 			continue
 		items.append({"y": s.pos.y * TILE + 16.0, "draw": _draw_staff.bind(s)})
+	if sim.shop.has(&"aquarium"):
+		items.append(_furniture_item({"sprite": "aquarium", "rect": Rect2i(HotelMap.AQUARIUM, Vector2i.ONE)}, 0 if GameState.paused else int(_time * 1.5) % 2))
+	if sim.shop.has(&"radio"):
+		items.append(_furniture_item({"sprite": "radio", "rect": Rect2i(HotelMap.RADIO, Vector2i.ONE)}, 0))
+	if sim.shop.has(&"tip_jar"):
+		# Posé sur le comptoir, juste devant lui dans l'ordre du dessin.
+		items.append({"y": 4.0 * TILE + 0.5, "draw": draw_texture.bind(Sprites.texture("tip_jar"), Vector2(49, 37))})
 	if sim.tools_available():
 		items.append(_furniture_item({"sprite": "toolbox", "rect": Rect2i(28, 11, 1, 1)}, 0))
 	for incident in sim.incidents.active:
 		if incident.data.target == IncidentData.Target.LOBBY:
 			items.append({"y": incident.pos.y * TILE + 14.0, "draw": _draw_mouse.bind(incident)})
+	if sim.cat != null:
+		items.append({"y": sim.cat.pos.y * TILE + 14.0, "draw": _draw_cat.bind(sim.cat)})
 	for g in sim.guests:
 		if g.state != Guest.State.EXPECTED and g.state != Guest.State.OUT and g.state != Guest.State.GONE:
 			items.append({"y": g.pos.y * TILE + 15.0, "draw": _draw_guest.bind(g)})
@@ -65,9 +75,21 @@ func _draw() -> void:
 	_draw_incidents(sim)
 	for g in sim.guests:
 		_draw_guest_bubble(g)
+	for r in sim.requests.active:
+		_draw_request(sim, r)
+	if sim.cat != null and not sim.cat.fed:
+		_draw_pop((sim.cat.pos * TILE + Vector2(8, 3)).round(), "icon_bowl")
 
 
 # --- Meubles ----------------------------------------------------------------------
+
+## Objets sans épaisseur : au sol et au mur.
+func _draw_flat_decor(sim: HotelSim) -> void:
+	if sim.shop.has(&"rug"):
+		draw_texture(Sprites.texture("rug"), Vector2(2 * TILE, 5 * TILE + 4))
+	if sim.shop.has(&"painting"):
+		draw_texture(Sprites.texture("painting"), Vector2(3 * TILE + 12, 1))
+
 
 ## Le même meuble dans sa version achetée à la boutique.
 func _upgraded(sim: HotelSim, item: Dictionary) -> Dictionary:
@@ -122,6 +144,30 @@ func _draw_mouse(mouse: Incident) -> void:
 		draw_texture_rect(Sprites.texture("mouse"), Rect2(at, Vector2(-size.x, size.y)), false)
 	else:
 		draw_texture(Sprites.texture("mouse"), at)
+
+
+## Assis, en marche ou roulé en boule. L'image regarde à droite.
+func _draw_cat(cat: HotelCat) -> void:
+	var frame := 0
+	if cat.moving():
+		frame = 1 if GameState.paused else 1 + int(_time * WALK_FPS) % 2
+	elif GameState.sim.night or cat.nap > 40.0:
+		frame = 3
+	var at := (cat.pos * TILE + Vector2(1, 3)).round()
+	var flip := cat.facing.x < 0.0
+	draw_texture_rect_region(Sprites.texture("cat"), Rect2(at, Vector2(-14 if flip else 14, 12)), Rect2(frame * 14, 0, 14, 12))
+
+
+## Demande d'un client : la bulle ne saute que si c'est le moment.
+func _draw_request(sim: HotelSim, r: Request) -> void:
+	var due := r.open(sim.minute)
+	var hop := Vector2(0, -2 if due and int(_time * 3.0) % 2 == 0 and not GameState.paused else 0)
+	var at := (r.guest.pos * TILE + Vector2(-6, 4)).round()
+	if r.guest.room != null and r.guest.state != Guest.State.LOBBY:
+		at = Vector2(r.guest.room.origin * TILE) + Vector2(8, 46)
+	_draw_pop(at + hop, r.icon())
+	if not due:
+		draw_rect(Rect2(at + Vector2(-7, -14), Vector2(14, 13)), Color(Pal.INK, 0.25))
 
 
 ## Bulle qui saute au-dessus de chaque problème pour attirer l'œil.
@@ -221,6 +267,8 @@ static func _wait_color(left: float) -> Color:
 
 func _draw_guest_bubble(g: Guest) -> void:
 	_draw_meal(g)
+	if g.regular != null and g.state != Guest.State.OUT and g.state != Guest.State.EXPECTED:
+		draw_texture(Sprites.texture("icon_heart"), (g.pos * TILE + Vector2(17, -4)).round())
 	if g.state != Guest.State.LOBBY and g.state != Guest.State.AT_DESK:
 		return
 	var top := (g.pos * TILE + Vector2(8, -9)).round()
@@ -293,6 +341,8 @@ static func fit_color(g: Guest, room: Room) -> Color:
 		return Pal.RED
 	if room.standing() < g.type.standing or noise_conflict(g, room):
 		return Pal.ORANGE
+	if g.regular != null and g.regular.wish == Regular.Wish.ROOM and not g.wants(room):
+		return Pal.ORANGE
 	return Pal.GREEN
 
 
@@ -300,7 +350,7 @@ static func noise_conflict(g: Guest, room: Room) -> bool:
 	for other in GameState.sim.rooms:
 		if other.guest == null or other.guest == g or not room.hears(other):
 			continue
-		if (g.type.noisy and other.guest.type.light_sleeper) or (g.type.light_sleeper and other.guest.type.noisy):
+		if (g.type.noisy and other.guest.needs_quiet()) or (g.needs_quiet() and other.guest.type.noisy):
 			return true
 	return false
 
@@ -325,7 +375,7 @@ func _draw_room_signs(sim: HotelSim, room: Room) -> void:
 	if room.guest != null:
 		if room.guest.type.noisy:
 			draw_texture(Sprites.texture("icon_noise"), plate + Vector2(26, -1))
-		elif room.guest.type.light_sleeper:
+		elif room.guest.needs_quiet():
 			draw_texture(Sprites.texture("icon_light_sleep"), plate + Vector2(26, -1))
 
 
@@ -371,7 +421,7 @@ func _text(at: Vector2, text: String, color: Color) -> void:
 
 # --- Souris -----------------------------------------------------------------------
 
-## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room, DiningTable, Incident (souris),
+## Ce qui se trouve sous un point (en pixels de la vue) : Staff, Guest, Room, DiningTable, Incident (souris), HotelCat,
 ## StringName d'une zone (HotelMap.CLICK_ZONES, &"stairs", &"lot") ou null.
 func pick(point: Vector2) -> Variant:
 	var sim := GameState.sim
@@ -382,6 +432,8 @@ func pick(point: Vector2) -> Variant:
 	for incident in sim.incidents.active:
 		if incident.data.target == IncidentData.Target.LOBBY and _person_rect(incident).grow(3.0).has_point(point):
 			return incident
+	if sim.cat != null and Rect2(sim.cat.pos * TILE, Vector2(16, 16)).has_point(point):
+		return sim.cat
 	for s in sim.staff:
 		if not s.absent and _person_rect(s).has_point(point):
 			return s

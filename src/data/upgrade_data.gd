@@ -26,6 +26,17 @@ extends Resource
 @export var soundproof: bool = false
 
 @export_group("Hôtel")
+## Livré sans chantier.
+@export var delivery: bool = false
+## Objet visible dans l'hôtel, vendu dans l'onglet Objets (voir HotelView).
+@export var decor: bool = false
+## Satisfaction gagnée à l'arrivée, et à chaque repas servi.
+@export var welcome: float = 0.0
+@export var meal_joy: float = 0.0
+## Multiplie la vitesse de l'attente dans le hall.
+@export var hall_wait: float = 1.0
+## Euros laissés par chaque client content qui part.
+@export var tip_jar: int = 0
 @export var linen: int = 0
 @export var plates: int = 0
 ## Multiplie la durée des cycles de lavage et de séchage.

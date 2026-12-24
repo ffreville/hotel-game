@@ -11,6 +11,7 @@ func _init() -> void:
 	# Ne touche jamais à la partie du joueur.
 	GameState.slots.clear()
 	GameState.save_path = ""
+	GameState.achievements = Achievements.new()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):
 			_shots = arg.get_slice("=", 1)

@@ -120,5 +120,20 @@ func _ready() -> void:
 	_check(sim.rooms[0].upgrades.size() == 3, "101 complète")
 	await _shot("b6_complete")
 	await _press_named(main.shop, "Done")
+	print("Les objets")
+	sim.money = 2000
+	sim.rating.stars = 3
+	if not main.shop.visible:
+		await _key(KEY_B)
+	await _press_named(main.shop, "PageDecor")
+	_check(_overflow(main.shop).is_empty(), "l'onglet Objets tient : %s" % [_overflow(main.shop)])
+	await _shot("o1_objets")
+	for id: String in ["tip_jar", "rug", "radio", "aquarium", "painting"]:
+		await _press_named(main.shop, "Buy_" + id)
+	await _press_named(main.shop, "Done")
+	await _finish_works()
+	_check(sim.shop.has(&"painting") and sim.shop.has(&"rug"), "livrés")
+	await _shot("o2_hall")
+
 	print("ui_shop : %s" % ("OK" if _failures == 0 else "%d échec(s)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)

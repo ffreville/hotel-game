@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"cat"
+title = "Chat de l'hôtel"
+description = "Calme le hall, chasse la souris."
+icon = "icon_cat"
+price = 60
+hours = 3.0
+delivery = true

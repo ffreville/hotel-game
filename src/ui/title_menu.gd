@@ -9,7 +9,7 @@ signal resume_pressed
 signal rules_pressed
 signal leave_pressed
 
-enum Page { MAIN, SLOTS, NEW, OPTIONS, PAUSE }
+enum Page { MAIN, SLOTS, NEW, OPTIONS, PAUSE, ACHIEVEMENTS }
 
 var page: Page = Page.MAIN
 var sounds: SoundBox
@@ -66,6 +66,7 @@ func _rebuild() -> void:
 		Page.NEW: _new()
 		Page.OPTIONS: _options()
 		Page.PAUSE: _pause()
+		Page.ACHIEVEMENTS: _achievements()
 
 
 # --- Pages ------------------------------------------------------------------------
@@ -81,6 +82,7 @@ func _main() -> void:
 		_button("New", "Nouvelle partie", _ask_new.bind(free))
 	if last >= 0 or free < 0:
 		_button("Slots", "Mes parties", open.bind(Page.SLOTS))
+	_achievements_button()
 	_button("Options", "Options", open.bind(Page.OPTIONS))
 	if not OS.has_feature("web"):
 		_button("Quit", "Quitter", func() -> void: get_tree().quit())
@@ -127,10 +129,50 @@ func _pause() -> void:
 	_title("Pause")
 	_button("Resume", "Reprendre", resume_pressed.emit)
 	_button("Rules", "Règles du jeu", rules_pressed.emit)
+	_achievements_button()
 	_button("Options", "Options", open.bind(Page.OPTIONS))
 	_button("Leave", "Menu principal", leave_pressed.emit)
 	if GameState.save_path != "":
 		_note("La partie est enregistrée toute seule.")
+
+
+func _achievements_button() -> void:
+	_button("Achievements", "Succès : %d / %d" % [GameState.achievements.unlocked.size(), Achievements.LIST.size()], open.bind(Page.ACHIEVEMENTS))
+
+
+func _achievements() -> void:
+	_title("Succès")
+	# Sans partie commencée, l'hôtel affiché n'est qu'un décor.
+	var counting := GameState.playing or GameState.last_slot() >= 0
+	if counting:
+		_note("Les compteurs sont ceux de la partie ouverte : jour %d." % GameState.sim.day)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 0)
+	_box.add_child(grid)
+	for entry in Achievements.LIST:
+		var done := GameState.achievements.unlocked.has(entry["id"])
+		var row := HBoxContainer.new()
+		row.name = "Row_%s" % entry["id"]
+		row.add_theme_constant_override("separation", 4)
+		row.add_child(PixelTheme.icon("icon_star" if done else "icon_star_empty"))
+		var texts := VBoxContainer.new()
+		texts.add_theme_constant_override("separation", -2)
+		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var head := HBoxContainer.new()
+		var name_label := PixelTheme.label(entry["title"], Pal.GOLD if done else Pal.PAPER)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(name_label)
+		var count := PixelTheme.label("" if done or not counting else Achievements.progress_text(GameState.sim, entry), Pal.GOLD)
+		count.name = "Count"
+		head.add_child(count)
+		texts.add_child(head)
+		texts.add_child(PixelTheme.label(entry["text"], Pal.PAPER_DARK))
+		row.add_child(texts)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(row)
+	_back()
 
 
 func _options() -> void:

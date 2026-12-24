@@ -6,7 +6,7 @@ signal closed
 ## Un achat, une formation ou une embauche a été fait.
 signal changed
 
-enum Page { HOTEL, STAFF, WORKS, STARS }
+enum Page { HOTEL, STAFF, WORKS, STARS, REGULARS, DECOR }
 
 ## Emplacement choisi (0 à 11) et sa chambre, null si elle reste à construire.
 var lot: int = 0
@@ -67,6 +67,8 @@ func _rebuild() -> void:
 		Page.STAFF: _add_staff()
 		Page.WORKS: _add_works()
 		Page.STARS: GoalList.fill(_box, _sim)
+		Page.REGULARS: _add_regulars()
+		Page.DECOR: _add_decor()
 	var done := PixelTheme.button("Retour au jeu", closed.emit)
 	done.name = "Done"
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -77,11 +79,11 @@ func _pages() -> Control:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 3)
-	for p: Page in [Page.HOTEL, Page.STAFF, Page.WORKS, Page.STARS]:
-		var b := PixelTheme.button(["Hôtel", "Personnel", "En cours (%d)" % _sim.works.jobs.size(), "Étoiles"][p], _show_page.bind(p))
-		b.name = ["PageHotel", "PageStaff", "PageWorks", "PageStars"][p]
+	for p: Page in [Page.HOTEL, Page.DECOR, Page.STAFF, Page.WORKS, Page.STARS, Page.REGULARS]:
+		var b := PixelTheme.button(["Hôtel", "Personnel", "Travaux %d" % _sim.works.jobs.size(), "Étoiles", "Habitués", "Objets"][p], _show_page.bind(p))
+		b.name = ["PageHotel", "PageStaff", "PageWorks", "PageStars", "PageRegulars", "PageDecor"][p]
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(74, 0)
+		b.custom_minimum_size = Vector2(50, 0)
 		b.set_pressed_no_signal(p == page)
 		row.add_child(b)
 	return row
@@ -94,7 +96,7 @@ func _show_page(p: Page) -> void:
 
 func _add_hotel() -> void:
 	for upgrade in _sim.shop.types:
-		if not upgrade.per_room:
+		if not upgrade.per_room and not upgrade.decor:
 			_box.add_child(_row(upgrade, null))
 	_box.add_child(_tabs("Rez-de-ch.", 0))
 	_box.add_child(_tabs("Étage", 1))
@@ -102,6 +104,29 @@ func _add_hotel() -> void:
 		_add_building()
 	else:
 		_add_upgrades()
+
+
+# --- Objets -----------------------------------------------------------------------
+
+func _add_decor() -> void:
+	_box.add_child(PixelTheme.label("Ils se voient dans l'hôtel, et chacun aide un peu, pour toujours.", Pal.PAPER_DARK))
+	for upgrade in _sim.shop.types:
+		if upgrade.decor:
+			_box.add_child(_row(upgrade, null))
+
+
+# --- Habitués ---------------------------------------------------------------------
+
+func _add_regulars() -> void:
+	_box.add_child(PixelTheme.label("Respecte leur habitude : meilleur avis, et %d € de pourboire." % _sim.rules.regular_tip, Pal.PAPER_DARK))
+	if _sim.regulars.book.is_empty():
+		_box.add_child(PixelTheme.label("Personne encore. Un client à 5 étoiles peut le devenir."))
+	for r in _sim.regulars.book:
+		var here := _sim.guests.any(func(g: Guest) -> bool: return g.regular == r)
+		var when := "aujourd'hui" if here else ("bientôt" if r.next_day <= _sim.day else "jour %d" % r.next_day)
+		var row := _item("icon_heart", r.name, "%s · aime %s" % [r.type.title, r.wish_text()])
+		row.add_child(PixelTheme.label("%s%s" % ["%d retour%s · " % [r.visits, "s" if r.visits > 1 else ""] if r.visits > 0 else "", when], Pal.GOLD))
+		_box.add_child(row)
 
 
 # --- Personnel --------------------------------------------------------------------

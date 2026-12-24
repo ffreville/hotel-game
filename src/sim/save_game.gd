@@ -128,6 +128,11 @@ static func _make(type: StringName, sim: HotelSim) -> Object:
 		&"Team": return sim.team
 		&"Rating": return sim.rating
 		&"Works": return sim.works
+		&"Regulars": return sim.regulars
+		&"Regular": return Regular.new()
+		&"Requests": return sim.requests
+		&"Request": return Request.new()
+		&"HotelCat": return HotelCat.new()
 		&"Job": return Job.new()
 		&"Machine": return Machine.new()
 		&"Room": return Room.new(0, null)

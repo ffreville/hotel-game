@@ -75,10 +75,26 @@ const ICONS: Dictionary = {
 	"icon_anyone": ["...oooo...", "..owwwwo..", "..owwwwo..", "..owwwwo..", "...oooo...", "..owwwwo..", ".owwwwwwo.", ".owwwwwwo.", ".owwwwwwo.", ".oooooooo."],
 	"icon_noise": ["....oo...r", "...owo..r.", "oooowo.r..", "owwwwo....", "owwwwo.rrr", "owwwwo....", "oooowo.r..", "...owo..r.", "....oo...r", ".........."],
 	"icon_light_sleep": ["...ooo....", "..obbo....", ".obbo.....", "obbbo.....", "obbbo.....", "obbbbo..oo", ".obbbboobo", ".obbbbbbo.", "..obbbbo..", "...oooo..."],
+	"icon_cat": ["o........o", "oco....oco", "occoooocco", "occcccccco", "ococcccoco", "occcccccco", "occcrrccco", ".occcccco.", "..oooooo..", ".........."],
+	"icon_bowl": ["..........", "..........", "....oo....", "..occcco..", ".occcccco.", "oooooooooo", "orrrrrrrro", "orwrwrwrro", ".orrrrrro.", "..oooooo.."],
+	"icon_rug": ["..........", "..........", "oooooooooo", "oyryryryro", "orrrrrrrro", "oyrwwwwryo", "orrrrrrrro", "oyryryryro", "oooooooooo", ".........."],
+	"icon_radio": ["......oo..", ".....oo...", "....oo....", "oooooooooo", "onnnnnnnno", "onooonyyno", "onowonnnno", "onooonyyno", "onnnnnnnno", "oooooooooo"],
+	"icon_fish": ["..........", "..........", "...oooo...", "o.occccoo.", "coccccowco", "cccccccccc", "coccccccco", "o.occccoo.", "...oooo...", ".........."],
+	"icon_painting": ["..........", "oooooooooo", "oyyyyyyyyo", "oybbbbyyyo", "oybbbwwbyo", "oybnnbbbyo", "oynnnnnbyo", "oyyyyyyyyo", "oooooooooo", ".........."],
+	"icon_pillow": ["..........", "..........", ".oooooooo.", "owwwwwwwwo", "owwwwwwwwo", "owwwwwwwwo", "owbwwwwbwo", "owwbbbbwwo", ".oooooooo.", ".........."],
+	"icon_taxi": ["..........", "...oooo...", "...owwo...", "..oooooo..", ".obbobbbo.", "oyyyyyyyyo", "oyoyoyoyyo", "oyyyyyyyyo", ".oooooooo.", "..oo..oo.."],
+	"icon_alarm": [".oo....oo.", "orroooorro", "oroowwooro", ".owwowwwo.", "owwwowwwwo", "owwwoowwwo", "owwwwwwwwo", ".owwwwwwo.", "..oooooo..", ".oo....oo."],
 }
+## Le chat, tourné vers la droite : assis, deux pas, roulé en boule.
+const CAT: Array = [
+	[".......o...o..", ".......oo.oo..", ".......occcco.", ".......ococco.", "......occcwwo.", ".o...occcwwo..", "oco.odccccwo..", "oco.occdccwo..", "oco.odccccwo..", ".ocoocccdcwo..", "..occcccccoco.", "...ooooooooo.."],
+	["..............", ".........o..o.", "oo.......ooooo", "oco......occoo", ".oco.....occcw", "..oooooooocco.", "..occdccdccco.", "..occdccdcco..", "..occwwwwcco..", "..ocooooooco..", ".oco......oco.", ".oo........oo."],
+	["..............", ".........o..o.", "oo.......ooooo", "oco......occoo", ".oco.....occcw", "..oooooooocco.", "..occdccdccco.", "..occdccdcco..", "..occwwwwcco..", "..oocooocoo...", "...oco.oco....", "....oo..oo...."],
+	["..............", "..............", "..............", "..............", "..............", "....oooooo....", "..oocdccdcoo..", ".occdccdccoco.", ".occcccccocco.", ".occcoocccoco.", "..oowwwwwcoo..", "...oooooooo..."],
+]
 const ICON_COLORS: Dictionary = {
 	"o": INK, "w": Color("fff8e7"), "y": Color("f2b84b"), "b": Color("8ec3dd"),
-	"n": Color("a98f6a"), "m": Color("5a4560"), "r": Color("d9484f"),
+	"c": Color("e8873a"), "d": Color("a85a24"), "n": Color("a98f6a"), "m": Color("5a4560"), "r": Color("d9484f"),
 }
 
 
@@ -91,6 +107,10 @@ func _initialize() -> void:
 		var img := _new(10, 10)
 		_ascii(img, ICONS[icon_name], ICON_COLORS, Vector2i.ZERO)
 		_save(img, icon_name)
+	var cat := _new(14 * CAT.size(), 12)
+	for i in CAT.size():
+		_ascii(cat, CAT[i], ICON_COLORS, Vector2i(14 * i, 0))
+	_save(cat, "cat")
 	print("Pixel art provisoire écrit dans ", OUT)
 	quit(0)
 
@@ -267,6 +287,56 @@ func _furniture() -> void:
 	_box(stove, 8, 0, 7, 7, Color("e0a05a"))
 	_rect(stove, 1, 9, 14, 2, Color("f2b84b"))
 	_save(stove, "stove_plus")
+
+	# Objets de la boutique. L'aquarium a deux images : le poisson bouge.
+	var aquarium := _new(32, 24)
+	for i in 2:
+		var x := 16 * i
+		_box(aquarium, x, 13, 16, 11, wood)
+		_box(aquarium, x, 1, 16, 13, Color("6fa8c9"))
+		_rect(aquarium, x + 1, 2, 14, 2, Color("b8dcea"))
+		_rect(aquarium, x + 1, 11, 14, 2, Color("cdb592"))
+		_rect(aquarium, x + 12, 6, 1, 5, Color("5f9e5a"))
+		_rect(aquarium, x + 11, 8, 1, 3, Color("8cc47c"))
+		_rect(aquarium, x + 3 + 3 * i, 6, 4, 2, Color("e8873a"))
+		_rect(aquarium, x + 2 + 3 * i, 5, 1, 4, Color("e8873a"))
+		_rect(aquarium, x + 6 - 2 * i, 9, 2, 1, Color("f2b84b"))
+	_save(aquarium, "aquarium")
+
+	var radio := _new(16, 24)
+	_box(radio, 1, 12, 14, 12, wood)
+	_rect(radio, 2, 13, 12, 2, wood_light)
+	_rect(radio, 11, 0, 1, 5, INK)
+	_box(radio, 1, 4, 14, 9, Color("a8434a"))
+	_box(radio, 3, 6, 5, 5, Color("cdb592"))
+	_rect(radio, 9, 6, 4, 2, Color("f2b84b"))
+	_rect(radio, 9, 9, 4, 1, Color("fff8e7"))
+	_save(radio, "radio")
+
+	var tip_jar := _new(8, 11)
+	_box(tip_jar, 0, 2, 8, 9, Color("b8dcea"))
+	_rect(tip_jar, 1, 6, 6, 4, Color("f2b84b"))
+	_rect(tip_jar, 2, 7, 2, 1, Color("fff8e7"))
+	_rect(tip_jar, 1, 1, 6, 1, INK)
+	_save(tip_jar, "tip_jar")
+
+	var rug := _new(64, 40)
+	_box(rug, 0, 0, 64, 40, Color("a8434a"))
+	_rect(rug, 2, 2, 60, 36, Color("f2b84b"))
+	_rect(rug, 3, 3, 58, 34, Color("a8434a"))
+	_rect(rug, 8, 8, 48, 24, Color("c9714f"))
+	_rect(rug, 9, 9, 46, 22, Color("a8434a"))
+	for p: Vector2i in [Vector2i(30, 18), Vector2i(18, 18), Vector2i(42, 18)]:
+		_rect(rug, p.x, p.y, 4, 4, Color("f2b84b"))
+	_save(rug, "rug")
+
+	var painting := _new(24, 14)
+	_box(painting, 0, 0, 24, 14, Color("f2b84b"))
+	_box(painting, 2, 2, 20, 10, Color("8ec3dd"))
+	_rect(painting, 3, 8, 18, 3, Color("5f9e5a"))
+	_rect(painting, 6, 6, 6, 2, Color("7fae72"))
+	_rect(painting, 16, 4, 3, 3, Color("fff8e7"))
+	_save(painting, "painting")
 
 	var counter := _new(16, 20)
 	_box(counter, 0, 4, 16, 16, Color("9db1ba"))

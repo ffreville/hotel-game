@@ -92,6 +92,7 @@ func hire(sim: HotelSim, data: StaffData) -> String:
 	if reason != "":
 		return reason
 	offers.erase(data)
+	sim.add_record("hired")
 	var job := Job.new()
 	job.kind = Job.Kind.HIRE
 	job.person = data

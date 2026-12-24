@@ -112,6 +112,10 @@ static func _order_label(order: Dictionary) -> String:
 		Staff.Task.DRYER: return "Séc"
 		Staff.Task.BREAK: return "Caf"
 		Staff.Task.TRASH: return "Pou"
+		Staff.Task.PILLOW: return "Ore"
+		Staff.Task.WAKE: return "Rév"
+		Staff.Task.TAXI: return "Tax"
+		Staff.Task.CAT: return "Cha"
 	return "Acc"
 
 

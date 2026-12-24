@@ -12,6 +12,8 @@ var shop: ShopPanel
 var menu: ActionMenu
 var title: TitleMenu
 var guide: Guide
+var toast: AchievementToast
+var _check_in: float = 0.0
 var selected_staff: Staff
 var selected_guest: Guest
 var _hovered: Variant = null
@@ -62,10 +64,13 @@ func _ready() -> void:
 	title.rules_pressed.connect(_show_rules)
 	title.leave_pressed.connect(_leave)
 	add_child(title)
+	toast = AchievementToast.new()
+	add_child(toast)
 	Settings.apply()
 	if _seed() >= 0 or GameState.slots.is_empty():
 		# Partie jetable : on joue tout de suite, rien n'est enregistré.
 		GameState.save_path = ""
+		GameState.achievements = Achievements.new()
 		_new_game()
 		overlay.show_intro()
 	else:
@@ -138,6 +143,7 @@ func _open_pause() -> void:
 	if _panel_open():
 		return
 	menu.close()
+	GameState.save()
 	_was_paused = GameState.paused
 	GameState.paused = true
 	title.open(TitleMenu.Page.PAUSE)
@@ -201,10 +207,24 @@ func _process(delta: float) -> void:
 		else:
 			menu.update(ActionList.title(selected_staff, menu.target), ActionList.for_target(sim, selected_staff, menu.target))
 	hud.refresh(sim, selected_staff, selected_guest, _hovered, delta)
+	_check_achievements(delta)
+	toast.hold = _panel_open()
 	if _panel_open():
 		guide.visible = false
 	else:
 		guide.refresh(self, delta)
+
+
+## Deux fois par seconde. Le décor du menu de départ ne compte pas.
+func _check_achievements(delta: float) -> void:
+	_check_in -= delta
+	if _check_in > 0.0 or not GameState.playing or title.visible:
+		return
+	_check_in = 0.5
+	var fresh := GameState.achievements.check(GameState.sim)
+	if not fresh.is_empty():
+		toast.announce(fresh)
+		sounds.play(&"evening")
 
 
 ## Réservation à faire ou à changer, ou client à reloger.
@@ -338,6 +358,8 @@ func _on_action(entry: Dictionary) -> void:
 	elif entry["id"] == &"choose":
 		if _can_be_placed(target as Guest):
 			selected_guest = target
+	elif entry["id"] == &"movecat":
+		sim.move_cat()
 	elif entry["id"] == &"refuse":
 		sim.refuse(target as Guest)
 	elif target is Staff:

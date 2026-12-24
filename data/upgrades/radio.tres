@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://src/data/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"radio"
+title = "Radio du restaurant"
+description = "Chaque repas servi plaît davantage."
+icon = "icon_radio"
+price = 70
+hours = 2.0
+stars = 1
+delivery = true
+decor = true
+meal_joy = 3.0

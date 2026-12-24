@@ -96,6 +96,34 @@ arrivée tardive ou petite faim. Hors bruit, une nuit sur deux est calme (`night
   cliquer, au moment où chaque geste sert. « Passer le tutoriel » l'arrête à tout moment.
 - Son, volume et plein écran sont communs à toutes les parties (`user://settings.cfg`).
 
+## Habitués
+
+Un client parti à 5 étoiles peut entrer au carnet (`src/sim/regulars.gd`) : il revient
+2 à 5 jours plus tard, avec un nom et une habitude (sa chambre, le calme ou des repas
+servis vite), à la place d'un client ordinaire. Mal reçu, perdu ou refusé, il ne revient plus.
+Les réglages sont dans `HotelRules`, groupe « Habitués ».
+
+## Demandes et chat
+
+À partir du jour 2, des clients demandent un oreiller, un réveil à 6 h ou un taxi
+(`src/sim/requests.gd`). Il faut y répondre à temps.
+
+Le chat s'adopte à la boutique (`src/sim/hotel_cat.gd`). Nourri chaque jour, il fait
+patienter le hall et finit par attraper la souris. Des clients y sont allergiques :
+on peut l'envoyer au service.
+
+## Objets
+
+Cinq objets de décoration (`data/upgrades/`, avec `decor = true`) se voient dans l'hôtel
+et ont chacun un petit effet, réglé dans leur fichier.
+
+## Succès
+
+Vingt-quatre succès (`src/sim/achievements.gd`), communs à toutes les parties et gardés à part
+(`user://succes.cfg`) : effacer une partie ne les efface pas. Ils regardent la partie
+sans la changer. Pour savoir lesquels tombent, et à quelle fréquence :
+`godot --headless --path . --script res://tools/balance.gd -- 8 soigneux 7 succès`.
+
 ## Étoiles, semaines et sauvegarde
 
 - L'hôtel commence avec une étoile. Chaque matin, si tous les objectifs sont remplis, il

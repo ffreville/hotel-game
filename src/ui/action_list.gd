@@ -16,6 +16,9 @@ static func for_target(sim: HotelSim, who: Staff, target: Variant) -> Array[Dict
 	elif target is DiningTable:
 		if (target as DiningTable).dirty:
 			_order(out, sim, who, &"clear", "Débarrasser la table", Staff.Task.CLEAR, target as DiningTable)
+	elif target is HotelCat:
+		_order(out, sim, who, &"cat", "Nourrir le chat · %d €" % sim.rules.cat_food, Staff.Task.CAT, sim.cat)
+		_add(out, &"movecat", "Envoyer le chat au service" if sim.cat.in_hall else "Appeler le chat dans le hall", "", -1, sim.cat)
 	elif target is Staff:
 		_posts(out, sim, target as Staff)
 	elif target is StringName:
@@ -70,8 +73,10 @@ static func title(who: Staff, target: Variant) -> String:
 		return "Poste de %s" % (target as Staff).name
 	if target is Room:
 		return "%s · chambre %d" % [who.name, (target as Room).number]
+	if target is HotelCat:
+		return "%s · le chat" % who.name
 	if target is Guest:
-		return "%s · %s" % [who.name, (target as Guest).type.title]
+		return "%s · %s" % [who.name, (target as Guest).title()]
 	if target is DiningTable:
 		return "%s · table %d" % [who.name, (target as DiningTable).index + 1]
 	return who.name
@@ -81,6 +86,8 @@ static func title(who: Staff, target: Variant) -> String:
 
 static func _room(out: Array[Dictionary], sim: HotelSim, who: Staff, room: Room) -> void:
 	var g := room.guest
+	if g != null:
+		_request(out, sim, who, g)
 	if g != null and g.meal_in_room and Restaurant.can_be_fed(g):
 		_order(out, sim, who, &"feed", "Servir le room service", Staff.Task.FEED, g)
 	if room.incident != null:
@@ -91,7 +98,14 @@ static func _room(out: Array[Dictionary], sim: HotelSim, who: Staff, room: Room)
 		_order(out, sim, who, &"clean", "Faire la chambre" if room.state == Room.State.DIRTY else "Rafraîchir la chambre", Staff.Task.CLEAN, room)
 
 
+static func _request(out: Array[Dictionary], sim: HotelSim, who: Staff, g: Guest) -> void:
+	var r := sim.requests.of_guest(g)
+	if r != null:
+		_order(out, sim, who, &"request", r.action(), r.task(), r)
+
+
 static func _guest(out: Array[Dictionary], sim: HotelSim, who: Staff, g: Guest) -> void:
+	_request(out, sim, who, g)
 	if Restaurant.can_be_fed(g):
 		_order(out, sim, who, &"feed", "Servir une assiette", Staff.Task.FEED, g)
 	if g.state != Guest.State.LOBBY:
