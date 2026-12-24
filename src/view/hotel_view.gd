@@ -4,6 +4,8 @@ extends Node2D
 ## Lit la simulation à chaque image et ne la modifie jamais.
 
 const TILE: int = 16
+## Salle du restaurant.
+const DINING: Rect2i = Rect2i(1, 8, 6, 4)
 const WALK_FPS: float = 8.0
 const SOLO_OFFSETS: Array[Vector2] = [Vector2.ZERO]
 const PARTY_OFFSETS: Array[Vector2] = [Vector2(-5, 0), Vector2(6, -2), Vector2(1, 4)]
@@ -24,9 +26,9 @@ func _draw() -> void:
 	var sim := GameState.sim
 	if sim == null:
 		return
-	for lot in range(Room.PER_WING, Room.LOTS):
+	for lot in Room.LOTS:
 		if sim.room_at(lot) == null:
-			_draw_lot(lot)
+			_draw_lot(lot, sim.hotel.ruined())
 	for id: StringName in HotelMap.WINGS:
 		if not sim.shop.has(id):
 			_draw_free_ground(id)
@@ -73,6 +75,7 @@ func _draw() -> void:
 	for item in items:
 		(item["draw"] as Callable).call()
 
+	_draw_neglect(sim)
 	_draw_linen(sim)
 	_draw_plates(sim)
 	if sim.leisure.coins > 0:
@@ -321,12 +324,32 @@ func _draw_guest_bubble(g: Guest) -> void:
 # --- Chambres ---------------------------------------------------------------------
 
 ## Emplacement vide de l'aile est : chantier avec son numéro.
-func _draw_lot(lot: int) -> void:
+func _draw_lot(lot: int, ruin: bool) -> void:
 	var r := Rect2(Vector2(Room.origin_for(lot) * TILE), Vector2(64, 48))
+	if ruin:
+		draw_texture(Sprites.texture("ruin"), r.position)
+		_draw_tag(r.position + Vector2(32, 32), str(Room.number_for(lot)), Pal.PAPER_DARK)
+		return
 	draw_rect(r, Color(Pal.NIGHT, 0.75))
 	draw_rect(r.grow(-3.0), Pal.GOLD, false, 1.0)
 	_draw_pop(r.position + Vector2(32, 26), "icon_wrench")
 	_text(r.position + Vector2(25, 38), str(Room.number_for(lot)), Pal.PAPER)
+
+
+## Ce qui rappelle les grands travaux pas encore faits.
+func _draw_neglect(sim: HotelSim) -> void:
+	if not sim.serves_meals():
+		var r := Rect2(Vector2(DINING.position * TILE), Vector2(DINING.size * TILE))
+		draw_rect(r, Color(Pal.NIGHT, 0.55))
+		for at: Vector2 in [Vector2(1, 8), Vector2(5, 10), Vector2(24, 11)]:
+			draw_texture(Sprites.texture("cobweb"), at * TILE)
+		_draw_pop(r.get_center() + Vector2(0, 6), "icon_wrench")
+	if not Restoration.done(sim, &"roof"):
+		for at: Vector2 in [Vector2(15, 5), Vector2(35, 5)]:
+			draw_texture(Sprites.texture("bucket"), at * TILE)
+	if not Restoration.done(sim, &"facade"):
+		for at: Vector2 in [Vector2(1, 0), Vector2(5, 0)]:
+			draw_texture(Sprites.texture("ivy"), at * TILE)
 
 
 ## Bâche, outil et avancement sur tout ce qui est en travaux.
@@ -482,9 +505,13 @@ func pick(point: Vector2) -> Variant:
 	var cell := Vector2i((point / TILE).floor())
 	for table in sim.restaurant.tables:
 		if table.cell == cell:
-			return table
+			return table if sim.serves_meals() else &"no_kitchen"
+	if DINING.has_point(cell) and not sim.serves_meals():
+		return &"no_kitchen"
 	for zone: StringName in HotelMap.CLICK_ZONES:
 		if (HotelMap.CLICK_ZONES[zone] as Rect2i).has_point(cell):
+			if zone in [&"stove", &"pass"] and not sim.serves_meals():
+				return &"no_kitchen"
 			return zone
 	for room in sim.rooms:
 		if room.rect().has_point(cell) or cell.y == room.door().y and cell.x >= room.origin.x and cell.x < room.origin.x + 4:

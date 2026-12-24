@@ -12,6 +12,8 @@ const DECISION_STEP: float = 2.0
 
 ## « hôtelier sans pièces » : ni bar ni salle de jeux, pour mesurer leur effet.
 var no_wings: bool = false
+## Dernier argument « auberge » : joue l'hôtel à restaurer.
+var hotel: HotelData = Catalog.CLASSIC
 
 
 func _initialize() -> void:
@@ -19,6 +21,8 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty() and args[0].is_valid_int():
 		games = args[0].to_int()
+	if args.has("auberge"):
+		hotel = Catalog.INN
 	var bots: Dictionary = {
 		"passif": _bot_passive,
 		"sans lessive": _bot_no_laundry,
@@ -60,18 +64,23 @@ func _initialize() -> void:
 		var purrs := 0.0
 		# Parties passées au moins un matin sous zéro.
 		var red := 0
+		var restored_days: Array[int] = []
 		var welcomed := 0.0
 		var star_days := {2: [], 3: [], 4: [], 5: []}
 		for seed_value in games:
-			var sim := Catalog.new_sim(seed_value + 1)
+			var sim := Catalog.new_sim(seed_value + 1, hotel)
+			var restored := 0
 			var achievements := Achievements.new()
 			while sim.day <= last_day:
 				# La nuit, l'équipe dort sauf en cas de besoin.
 				if not sim.night or _woken(sim):
 					# Avant l'arrivée des renforts, on fait tout soi-même.
-					var play: Callable = _bot_alone if sim.staff.size() == 1 and bot_name != "passif" and not bot_name.contains("tout auto") else bots[bot_name]
+					var play: Callable = _bot_alone if sim.staff.size() < (3 if hotel.ruined() else 2) and bot_name != "passif" and not bot_name.contains("tout auto") else bots[bot_name]
 					play.call(sim)
 				_hire(sim, bot_name)
+				# Seul au début, il a pu garder la caisse à outils.
+				if sim.staff.size() > 2 and sim.receptionist().has_tools and sim.receptionist().queue.is_empty():
+					sim.order(sim.receptionist(), Staff.Task.TOOLS)
 				# Les bots d'avant font tout à la main.
 				for s in sim.staff:
 					s.auto = bot_name.ends_with("autonome") and (s != sim.staff[0] or bot_name.contains("tout"))
@@ -81,6 +90,9 @@ func _initialize() -> void:
 				sim.tick(DECISION_STEP)
 				for entry in achievements.check(sim):
 					won[entry["id"]] = won.get(entry["id"], 0) + 1
+				if sim.record("restored") > 0 and restored == 0:
+					restored = sim.day
+					restored_days.append(sim.day)
 				if sim.day_over:
 					sum["noise"] += sim.today["noise"]
 					sum["meals"] += sim.today["meals"]
@@ -88,6 +100,8 @@ func _initialize() -> void:
 					sum["fixed"] += sim.today["fixed"]
 					if sim.today["promoted"]:
 						star_days[sim.rating.stars].append(sim.day)
+					if args.has("jours"):
+						print("  j%d : %d €, %d chambres, %d pers., dette %d, perdus %d, ratés %d, rép. %.1f" % [sim.day, sim.money, sim.rooms.size(), sim.staff.size(), sim.debt, sim.today["lost"], sim.today["meals_missed"], sim.reputation])
 					sim.start_next_day()
 			sum["broken"] += sim.shop.spent + sim.team.spent
 			red += sim.record("in_red")
@@ -107,10 +121,13 @@ func _initialize() -> void:
 		print("%-20s %8.0f %8.2f %8.2f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f" % [
 			bot_name, sum["money"] / n, sum["stars"] / n, sum["rep"] / n,
 			sum["lost"] / n, sum["reviews"] / n, sum["noise"] / n, sum["meals"] / n, sum["missed"] / n, sum["fixed"] / n, sum["broken"] / n] + _star_text(star_days, games))
+		if hotel.ruined():
+			restored_days.sort()
+			print("  auberge restaurée : %s" % [restored_days])
 		print("  demandes réussies : %.1f, chat nourri : %.1f jours, dans le rouge : %d%%" % [asked / n, purrs / n, 100.0 * red / n])
 		print("  verres servis : %.1f, pièces relevées : %.0f €" % [drinks / n, coins / n])
 		print("  habitués : %.1f au carnet, %.1f retours réussis" % [book / n, welcomed / n])
-		if args.size() > 3:
+		if args.has("succès"):
 			print("  succès : " + ", ".join(Achievements.LIST.map(func(e: Dictionary) -> String: return "%s %d%%" % [e["id"], 100.0 * won.get(e["id"], 0) / games])))
 	quit(0)
 
@@ -141,6 +158,9 @@ func _woken(sim: HotelSim) -> bool:
 ## Lou et Noé dès l'ouverture, sauf pour ceux qui jouent seuls.
 func _hire(sim: HotelSim, bot_name: String) -> void:
 	if bot_name in ["passif", "seul"] or (bot_name == "seul puis deux" and sim.day < 3):
+		return
+	# Une auberge à trois chambres ne paie pas deux salaires.
+	if hotel.ruined() and (sim.rooms.size() < 4 or (sim.staff.size() + sim.works.hires().size() > 1 and not sim.serves_meals())):
 		return
 	for data: StaffData in sim.team.offers.duplicate():
 		if data in Catalog.candidates().slice(0, 1 if bot_name == "seul puis deux" else 2):
@@ -244,7 +264,9 @@ func _shop_owner(sim: HotelSim, hires: bool) -> void:
 		# Les formations se font la nuit, une personne à la fois.
 		if sim.night and sim.minute < 23.0 * 60.0 and not sim.staff.any(func(s: Staff) -> bool: return s.absent) and spare.call(sim.rules.training_price) and sim.day > 4 and who.queue.is_empty():
 			sim.team.train(sim, who, Staff.Skill.KITCHEN if who == sim.cook() else (Staff.Skill.DESK if who == sim.receptionist() else Staff.Skill.CLEAN))
-	for id: StringName in [&"linen", &"machines", &"stove", &"cat", &"bar", &"games", &"rug", &"radio", &"tip_jar", &"aquarium", &"painting", &"bath", &"bed", &"palace", &"walls"]:
+	# Dans une auberge, le confort attend les chambres.
+	var ready := not hotel.ruined() or sim.rooms.size() >= 8
+	for id: StringName in [] if not ready else [&"linen", &"machines", &"stove", &"cat", &"bar", &"games", &"rug", &"radio", &"tip_jar", &"aquarium", &"painting", &"bath", &"bed", &"palace", &"walls"]:
 		for upgrade in sim.shop.types:
 			if upgrade.id == id and not (upgrade.wing and no_wings):
 				for room: Room in (sim.rooms.duplicate() if upgrade.per_room else [null]):
@@ -254,8 +276,15 @@ func _shop_owner(sim: HotelSim, hires: bool) -> void:
 						continue
 					if spare.call(upgrade.price):
 						sim.shop.buy(sim, upgrade, room)
-	for lot in range(Room.PER_WING, Room.LOTS):
-		for type: RoomTypeData in [Catalog.SUITE, Catalog.DOUBLE]:
+	if hotel.ruined():
+		# D'abord ce qui rapporte, la dette avec ce qui reste.
+		for upgrade in hotel.restorations:
+			if sim.rooms.size() >= 5 and spare.call(upgrade.price):
+				sim.shop.buy(sim, upgrade)
+		if sim.rooms.size() >= 9 and spare.call(300):
+			Restoration.repay(sim, 100)
+	for lot in range(0 if hotel.ruined() else Room.PER_WING, Room.LOTS):
+		for type: RoomTypeData in hotel.rooms.slice(lot, lot + 1) if hotel.ruined() else [Catalog.SUITE, Catalog.DOUBLE]:
 			if spare.call(type.build_price):
 				sim.shop.build(sim, lot, type)
 

@@ -79,6 +79,8 @@ func _build() -> void:
 			GameState.paused = true
 		sim.tick(5.0)
 	sim.incidents.planned.clear()
+	# Une demande de taxi retarderait le départ.
+	sim.requests.planned.clear()
 
 
 func _check_in(room: Room) -> void:

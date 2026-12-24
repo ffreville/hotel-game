@@ -6,7 +6,7 @@ signal closed
 ## Un achat, une formation ou une embauche a été fait.
 signal changed
 
-enum Page { HOTEL, STAFF, WORKS, STARS, REGULARS, DECOR }
+enum Page { HOTEL, STAFF, WORKS, STARS, REGULARS, DECOR, RESTORE }
 
 ## Emplacement choisi (0 à 11) et sa chambre, null si elle reste à construire.
 var lot: int = 0
@@ -41,7 +41,9 @@ func open(sim: HotelSim, at_lot: int = -1, at_wing: StringName = &"") -> void:
 	_sim = sim
 	lot = 0
 	wing = at_wing
-	page = Page.HOTEL
+	page = Page.RESTORE if sim.hotel.ruined() and at_lot < 0 and (at_wing == &"" or at_wing == &"kitchen") else Page.HOTEL
+	if at_wing == &"kitchen":
+		wing = &""
 	# On montre d'abord une chambre où le bruit a gâché la nuit.
 	for r in sim.rooms:
 		if r.bad_night:
@@ -72,6 +74,7 @@ func _rebuild() -> void:
 		Page.STARS: GoalList.fill(_box, _sim)
 		Page.REGULARS: _add_regulars()
 		Page.DECOR: _add_decor()
+		Page.RESTORE: _add_restoration()
 	var done := PixelTheme.button("Retour au jeu", closed.emit)
 	done.name = "Done"
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -82,9 +85,12 @@ func _pages() -> Control:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 3)
-	for p: Page in [Page.HOTEL, Page.DECOR, Page.STAFF, Page.WORKS, Page.STARS, Page.REGULARS]:
-		var b := PixelTheme.button(["Hôtel", "Personnel", "Travaux %d" % _sim.works.jobs.size(), "Étoiles", "Habitués", "Objets"][p], _show_page.bind(p))
-		b.name = ["PageHotel", "PageStaff", "PageWorks", "PageStars", "PageRegulars", "PageDecor"][p]
+	var pages: Array[Page] = [Page.HOTEL, Page.DECOR, Page.STAFF, Page.WORKS, Page.STARS, Page.REGULARS]
+	if _sim.hotel.ruined():
+		pages.push_front(Page.RESTORE)
+	for p in pages:
+		var b := PixelTheme.button(["Hôtel", "Personnel", "Travaux %d" % _sim.works.jobs.size(), "Étoiles", "Habitués", "Objets", "Auberge"][p], _show_page.bind(p))
+		b.name = ["PageHotel", "PageStaff", "PageWorks", "PageStars", "PageRegulars", "PageDecor", "PageRestore"][p]
 		b.toggle_mode = true
 		b.custom_minimum_size = Vector2(50, 0)
 		b.set_pressed_no_signal(p == page)
@@ -99,7 +105,7 @@ func _show_page(p: Page) -> void:
 
 func _add_hotel() -> void:
 	for upgrade in _sim.shop.types:
-		if not upgrade.per_room and not upgrade.decor and not upgrade.wing:
+		if not upgrade.per_room and not upgrade.decor and not upgrade.wing and not upgrade.restoration:
 			_box.add_child(_row(upgrade, null))
 	_box.add_child(_tabs("Aile ouest", 0))
 	_box.add_child(_tabs("Aile est", 1))
@@ -110,6 +116,38 @@ func _add_hotel() -> void:
 		_add_building()
 	else:
 		_add_upgrades()
+
+
+# --- Auberge ----------------------------------------------------------------------
+
+func _add_restoration() -> void:
+	GoalList.restoration(_box, _sim)
+	_box.add_child(PixelTheme.label("Grands travaux", Pal.GOLD))
+	for upgrade in _sim.hotel.restorations:
+		_box.add_child(_row(upgrade, null))
+	_box.add_child(PixelTheme.label("Chambres : clique une ruine sur la carte, ou choisis-la dans l'onglet Hôtel.", Pal.PAPER_DARK))
+	if _sim.debt == 0:
+		_box.add_child(PixelTheme.label("Dette : tout est remboursé !", Pal.GREEN))
+		return
+	_box.add_child(PixelTheme.label("Dette : %d € · intérêts : %d € chaque matin, moins si tu rembourses" % [_sim.debt, Restoration.interest(_sim)], Pal.GOLD))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	for amount: int in [100, 500, _sim.debt]:
+		if amount > _sim.debt:
+			continue
+		var b := PixelTheme.button("Tout rembourser" if amount == _sim.debt else "Rembourser %d €" % amount, _repay.bind(amount))
+		b.name = "RepayAll" if amount == _sim.debt else "Repay%d" % amount
+		b.disabled = _sim.money < amount
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_warn(b, amount)
+		row.add_child(b)
+	_box.add_child(row)
+
+
+func _repay(amount: int) -> void:
+	Restoration.repay(_sim, amount)
+	changed.emit()
+	_rebuild()
 
 
 # --- Objets -----------------------------------------------------------------------
@@ -238,8 +276,8 @@ func _add_upgrades() -> void:
 
 
 func _add_building() -> void:
-	_box.add_child(PixelTheme.label("%d · à construire · charges +%d €/jour" % [Room.number_for(lot), _sim.rules.room_upkeep + _sim.rules.star_upkeep * (_sim.rating.stars - 1)], Pal.PAPER_DARK))
-	for type in _sim.shop.buildable:
+	_box.add_child(PixelTheme.label("%d · %s · charges +%d €/jour" % [Room.number_for(lot), "en ruine" if _sim.hotel.ruined() else "à construire", _sim.rules.room_upkeep + _sim.rules.star_upkeep * (_sim.rating.stars - 1)], Pal.PAPER_DARK))
+	for type in _sim.shop.choices(_sim, lot):
 		_box.add_child(_build_row(type))
 
 
@@ -320,7 +358,7 @@ func _build_row(type: RoomTypeData) -> Control:
 	var b := PixelTheme.button("%d € · %s" % [type.build_price, Job.duration_text(type.build_hours * 60.0)], _build.bind(type))
 	b.name = "Build_%s" % type.id
 	_warn(b, type.build_price)
-	var locked := not _sim.rating.unlocked(type.stars)
+	var locked := not _sim.hotel.ruined() and not _sim.rating.unlocked(type.stars)
 	if locked:
 		b.text = "%d étoiles" % type.stars
 	var reason := _sim.shop.build_refusal(_sim, lot, type)

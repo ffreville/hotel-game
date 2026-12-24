@@ -37,6 +37,8 @@ var waited: float = 0.0
 var patience: float = 90.0
 var extra_fee: int = 0
 var spot: int = -1
+## Vient à l'improviste : personne ne l'attend, il n'est pas annoncé.
+var surprise: bool = false
 ## Heures de la journée en cours (séjour) : -1 si sans objet.
 var out_minute: float = -1.0
 var back_minute: float = -1.0

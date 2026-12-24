@@ -103,6 +103,7 @@ const ICON_COLORS: Dictionary = {
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	_tiles()
+	_themes()
 	_furniture()
 	_characters()
 	for icon_name: String in ICONS:
@@ -254,6 +255,103 @@ func _tiles() -> void:
 	for y: int in [5, 9]:
 		_rect(side, 0, y, 16, 1, Color("b27a49"))
 	_save(side, "door_side")
+
+
+## Hôtels à thème : sols et murs de l'auberge, ruines, vignettes du menu.
+func _themes() -> void:
+	var beam := Color("6b4530")
+	var planks := _new(16, 16, Color("b98352"))
+	for y: int in [3, 7, 11, 15]:
+		_rect(planks, 0, y, 16, 1, Color("9c6b40"))
+	for p: Vector2i in [Vector2i(2, 0), Vector2i(10, 4), Vector2i(5, 8), Vector2i(13, 12)]:
+		_rect(planks, p.x, p.y, 1, 3, Color("9c6b40"))
+	_save(planks, "floor_lobby_inn")
+	var slabs := _new(16, 16, Color("a39a8c"))
+	for r: Rect2i in [Rect2i(0, 7, 16, 1), Rect2i(0, 15, 16, 1), Rect2i(6, 0, 1, 7), Rect2i(12, 8, 1, 7)]:
+		slabs.fill_rect(r, Color("7f766c"))
+	_rect(slabs, 1, 1, 3, 1, Color("b8b0a2"))
+	_rect(slabs, 3, 9, 4, 1, Color("b8b0a2"))
+	_save(slabs, "floor_corridor_inn")
+	var clay := _new(16, 16, Color("c2714a"))
+	for r: Rect2i in [Rect2i(0, 7, 16, 1), Rect2i(0, 15, 16, 1), Rect2i(7, 0, 1, 16), Rect2i(15, 0, 1, 16)]:
+		clay.fill_rect(r, Color("a65c3b"))
+	_save(clay, "floor_restaurant_inn")
+	var timber := _new(16, 16, Color("ead9b8"))
+	_rect(timber, 0, 0, 16, 4, Color("453347"))
+	_rect(timber, 0, 4, 16, 2, beam)
+	_rect(timber, 0, 13, 16, 3, beam)
+	_rect(timber, 0, 6, 2, 7, beam)
+	for i in 7:
+		_rect(timber, 5 + i, 12 - i, 2, 1, beam)
+	_save(timber, "wall_face_inn")
+
+	# Chambre en ruine : plancher défoncé, poutre tombée, gravats.
+	var ruin := _new(64, 48, Color("6d5442"))
+	for y in range(3, 48, 4):
+		_rect(ruin, 0, y, 64, 1, Color("594334"))
+	for r: Rect2i in [Rect2i(8, 9, 13, 8), Rect2i(40, 28, 16, 10), Rect2i(33, 5, 8, 5)]:
+		ruin.fill_rect(r, INK)
+		ruin.fill_rect(Rect2i(r.position + Vector2i(1, 1), r.size - Vector2i(3, 2)), Color("3b2b33"))
+	for i in 34:
+		_rect(ruin, 14 + i, 38 - i, 5, 3, Color("8a5a3c"))
+		_rect(ruin, 14 + i, 41 - i, 5, 1, INK)
+	for p: Vector2i in [Vector2i(4, 36), Vector2i(9, 40), Vector2i(53, 8), Vector2i(48, 12), Vector2i(57, 14), Vector2i(27, 6)]:
+		_box(ruin, p.x, p.y, 6, 5, Color("a39a8c"))
+	_save(ruin, "ruin")
+	var web := _new(16, 16)
+	for i in 14:
+		web.set_pixel(i, i, Color("d9d2c8"))
+		web.set_pixel(i, i / 3, Color("d9d2c8"))
+		web.set_pixel(i / 3, i, Color("d9d2c8"))
+	for reach: int in [5, 9]:
+		for i in reach + 1:
+			web.set_pixel(i, reach - i / 2, Color("d9d2c8"))
+			web.set_pixel(reach - i / 2, i, Color("d9d2c8"))
+	_save(web, "cobweb")
+	var bucket := _new(16, 16)
+	_box(bucket, 4, 6, 9, 8, Color("8fa9b5"))
+	_rect(bucket, 5, 7, 7, 2, Color("8ec3dd"))
+	_rect(bucket, 8, 1, 1, 3, Color("8ec3dd"))
+	_save(bucket, "bucket")
+	var ivy := _new(16, 16)
+	for p: Vector2i in [Vector2i(1, 4), Vector2i(5, 6), Vector2i(9, 4), Vector2i(12, 7), Vector2i(4, 10), Vector2i(10, 11)]:
+		_rect(ivy, p.x, p.y, 3, 3, Color("4c7350"))
+		_rect(ivy, p.x + 1, p.y, 1, 1, Color("7bab70"))
+	_save(ivy, "ivy")
+
+	_portrait("hotel_classic", Color("e3b06d"), Color("d9484f"), false)
+	_portrait("hotel_inn", Color("ead9b8"), Color("8a5a3c"), true)
+
+
+## Façade vue de face, pour l'écran de sélection. En ruine : volets
+## condamnés, trou dans le toit, lierre.
+func _portrait(sprite_name: String, wall: Color, roof: Color, old: bool) -> void:
+	var img := _new(150, 62, Color("f4c9a0") if not old else Color("9db1ba"))
+	_rect(img, 0, 50, 150, 12, Color("4c7350"))
+	_disc(img, 128, 12, 6, Color("fff8e7"))
+	_box(img, 25, 22, 100, 34, wall)
+	for i in 12:
+		_rect(img, 20 + i, 22 - i, 110 - 2 * i, 1, INK if i in [0, 11] else roof)
+	for i in 6:
+		var x := 31 + 16 * i + (4 if i > 2 else 0)
+		_box(img, x, 26, 9, 9, Color("f2b84b") if not old or i == 0 else Color("3b2b33"))
+		if old and i > 1:
+			_rect(img, x - 1, 28, 11, 2, Color("8a5a3c"))
+			_rect(img, x - 1, 32, 11, 2, Color("8a5a3c"))
+		if i not in [2, 3]:
+			_box(img, x, 41, 9, 9, Color("8ec3dd") if not old else Color("3b2b33"))
+	_box(img, 69, 40, 13, 16, Color("8a5a3c"))
+	_rect(img, 78, 48, 2, 2, Color("f2b84b"))
+	if old:
+		_box(img, 92, 13, 14, 6, Color("3b2b33"))
+		for x in [26, 60, 118]:
+			for y in range(24, 54, 4):
+				_rect(img, x + (y / 4) % 2 * 2, y, 4, 3, Color("4c7350"))
+	else:
+		_box(img, 55, 34, 41, 7, Color("d9484f"))
+		for i in 5:
+			_rect(img, 60 + 7 * i, 36, 3, 3, Color("f2b84b"))
+	_save(img, sprite_name)
 
 
 func _furniture() -> void:

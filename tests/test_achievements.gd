@@ -54,6 +54,8 @@ func test_each_condition() -> void:
 		&"friend": func(s: HotelSim) -> void: s.records["old_friend"] = 4,
 		&"care": func(s: HotelSim) -> void: s.records["requests"] = 10,
 		&"cat": func(s: HotelSim) -> void: s.records["cat_days"] = 7,
+		&"debt": func(s: HotelSim) -> void: s.hotel = Catalog.INN,
+		&"inn": func(s: HotelSim) -> void: s.records["restored"] = 1,
 		&"palace": func(s: HotelSim) -> void: s.rating.stars = 5,
 	}
 	check_eq(cases.size(), Achievements.LIST.size(), "chaque succès a son cas")

@@ -508,8 +508,12 @@ func _zone_info(zone: StringName, who: Staff) -> void:
 			_info_title.text = "Terrain libre"
 			_info_text.text = "Place pour %s. Clique pour voir la boutique." % ("un bar" if zone == &"no_bar" else "une salle de jeux")
 		&"lot":
-			_info_title.text = "Emplacement libre"
-			_info_text.text = "Clique pour y construire une chambre."
+			var ruin := GameState.sim.hotel.ruined()
+			_info_title.text = "Chambre en ruine" if ruin else "Emplacement libre"
+			_info_text.text = "Clique pour la restaurer." if ruin else "Clique pour y construire une chambre."
+		&"no_kitchen":
+			_info_title.text = "Restaurant fermé"
+			_info_text.text = "Cuisine et salle sont à restaurer. Clique pour voir les grands travaux."
 		&"stove":
 			_info_title.text = "Fourneau"
 			_info_text.text = "Clique : %s prépare %d assiettes. Une assiette nourrit un groupe." % [who.name, GameState.sim.rules.plates_per_batch]
@@ -538,7 +542,7 @@ func _table_info(table: DiningTable, who: Staff) -> void:
 func _arrivals_info(sim: HotelSim) -> void:
 	var expected := sim.expected_guests()
 	var broken: Array = sim.incidents.active.map(func(i: Incident) -> String: return i.label())
-	_info_title.text = "Arrivées : %d%s%s" % [expected.size(),
+	_info_title.text = "Réservés : %d%s%s" % [expected.size(),
 		" · À régler : %d" % broken.size() if not broken.is_empty() else "",
 		" · Critique !" if sim.critic_today else ""]
 	if expected.any(func(g: Guest) -> bool: return g.regular != null):
@@ -554,7 +558,7 @@ func _arrivals_info(sim: HotelSim) -> void:
 		if g.allergic and sim.cat != null:
 			tags.append("allergique")
 		parts.append("%s %s%s" % [HotelSim.clock(g.arrival_minute), g.title(), " (%s)" % ", ".join(tags) if not tags.is_empty() else ""])
-	_info_text.text = " · ".join(parts) if not parts.is_empty() else ("La nuit est calme. ×20 pour l'accélérer ; elle ralentit s'il se passe quelque chose." if sim.night else "Plus personne aujourd'hui.")
+	_info_text.text = " · ".join(parts) if not parts.is_empty() else ("La nuit est calme. ×20 pour l'accélérer ; elle ralentit s'il se passe quelque chose." if sim.night else ("Plus de réservation. Quelqu'un peut encore venir à l'improviste." if sim.day >= 2 else "Plus personne aujourd'hui."))
 
 
 static func skills_text(who: Staff) -> String:

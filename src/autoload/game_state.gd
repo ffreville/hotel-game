@@ -26,8 +26,23 @@ var achievements: Achievements = Achievements.new("user://succes.cfg")
 var _since_save: float = 0.0
 
 
-func new_game(seed_value: int = -1) -> void:
-	_replace(maker.call(seed_value if seed_value >= 0 else randi()))
+func new_game(seed_value: int = -1, hotel: HotelData = Catalog.CLASSIC) -> void:
+	var picked := seed_value if seed_value >= 0 else randi()
+	_replace(maker.call(picked) if hotel == Catalog.CLASSIC else Catalog.new_sim(picked, hotel))
+
+
+## Un hôtel à thème s'ouvre en allant assez loin dans un autre. Les parties et
+## succès d'avant les hôtels à thème comptent aussi.
+func hotel_open(hotel: HotelData) -> bool:
+	if hotel.needs == &"" or achievements.best(hotel.needs) >= hotel.needs_stars:
+		return true
+	if hotel.needs == Catalog.CLASSIC.id and (achievements.unlocked.has(&"palace") or hotel.needs_stars <= 3 and achievements.unlocked.has(&"trio")):
+		return true
+	for slot in slots.size():
+		var info := slot_info(slot)
+		if not info.is_empty() and info.get("hotel", Catalog.CLASSIC.id) == hotel.needs and info["stars"] >= hotel.needs_stars:
+			return true
+	return false
 
 
 func _replace(next: HotelSim) -> void:
@@ -57,7 +72,7 @@ func slot_text(slot: int) -> String:
 	var info := slot_info(slot)
 	if info.is_empty():
 		return "Sauvegarde illisible"
-	return "Jour %d · %d étoile%s · %d €" % [info["day"], info["stars"], "s" if info["stars"] > 1 else "", info["money"]]
+	return "%s · jour %d · %d étoile%s · %d €" % [Catalog.hotel(info.get("hotel", &"classic")).short, info["day"], info["stars"], "s" if info["stars"] > 1 else "", info["money"]]
 
 
 ## Première place libre, ou -1.

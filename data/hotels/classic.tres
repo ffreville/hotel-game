@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="HotelData" format=3]
+
+[ext_resource type="Script" path="res://src/data/hotel_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/rules.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"classic"
+title = "Le Classique"
+short = "Classique"
+text = "Six chambres vides, tout est à faire tourner. But : cinq étoiles."
+picture = "hotel_classic"
+rules = ExtResource("2")

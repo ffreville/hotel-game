@@ -36,6 +36,14 @@ func plan_day(day: int) -> void:
 	planned.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["minute"] < b["minute"])
 
 
+## Toit abîmé : parfois, une fuite de plus.
+func plan_rain(chance: float) -> void:
+	for t in types:
+		if t.id == &"leak" and rng.randf() < chance:
+			planned.append({"minute": rng.randf_range(9.0 * 60.0, 19.0 * 60.0), "data": t})
+	planned.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["minute"] < b["minute"])
+
+
 ## Voisins bruyants, et parfois un imprévu. Sans panne au catalogue (tests),
 ## la nuit est calme.
 func plan_night(sim: HotelSim) -> void:
@@ -69,7 +77,7 @@ func start(sim: HotelSim, data: IncidentData, room: Room = null) -> Incident:
 			return null
 		incident.room = room
 		room.incident = incident
-	elif on_target(data.target) != null:
+	elif on_target(data.target) != null or data.target == IncidentData.Target.STOVE and not sim.serves_meals():
 		return null
 	elif data.target == IncidentData.Target.LOBBY:
 		incident.teleport(Vector2i(rng.randi_range(8, 20), 6))

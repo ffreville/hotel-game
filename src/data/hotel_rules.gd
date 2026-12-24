@@ -11,8 +11,19 @@ extends Resource
 @export var daily_costs: int = 180
 ## Charges en plus, chaque jour, par chambre construite.
 @export var room_upkeep: int = 10
+## Chance qu'un client vienne sans réserver, dès le deuxième jour. Au plus la
+## moitié des arrivées.
+@export_range(0.0, 1.0) var walk_in_chance: float = 0.45
 ## Clients attendus le jour de l'ouverture.
 @export var opening_guests: int = 3
+
+@export_group("Auberge")
+## Part de la dette prise chaque matin en intérêts.
+@export_range(0.0, 0.1) var debt_interest: float = 0.0
+## Tant que le toit fuit : chance d'une fuite de plus chaque jour.
+@export_range(0.0, 1.0) var roof_leak_chance: float = 0.4
+## Tant que la façade est abîmée : part des clients qui viennent quand même.
+@export_range(0.1, 1.0) var facade_demand: float = 0.7
 
 @export_group("Étoiles")
 ## Par étoile au-dessus de la première : supplément par nuit, satisfaction en

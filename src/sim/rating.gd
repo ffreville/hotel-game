@@ -84,7 +84,7 @@ func opens(sim: HotelSim, level: int) -> Array[String]:
 		if type.stars == level:
 			out.append("Clients : %s." % type.title)
 	for type in sim.shop.buildable:
-		if type.stars == level:
+		if type.stars == level and not sim.hotel.ruined():
 			out.append("À construire : %s." % type.title)
 	for upgrade in sim.shop.types:
 		if upgrade.stars == level:

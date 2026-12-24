@@ -27,6 +27,11 @@ var guest_types: Array[GuestTypeData]
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var map: HotelMap
 
+## Hôtel à thème de cette partie, et ce qu'il doit encore à la banque.
+var hotel: HotelData = preload("res://data/hotels/classic.tres")
+var debt: int = 0
+## Vient d'être restauré : l'écran de fête reste à montrer.
+var celebrate: bool = false
 var rooms: Array[Room] = []
 var staff: Array[Staff] = []
 var guests: Array[Guest] = []
@@ -402,8 +407,9 @@ func linen_total() -> int:
 	return total
 
 
+## Clients qui ont réservé et ne sont pas encore là. Les autres surprennent.
 func expected_guests() -> Array[Guest]:
-	return guests.filter(func(g: Guest) -> bool: return g.state == Guest.State.EXPECTED)
+	return guests.filter(func(g: Guest) -> bool: return g.state == Guest.State.EXPECTED and not g.surprise)
 
 
 ## Clients arrivés qui n'ont pas encore de chambre.
@@ -457,7 +463,14 @@ func out_of_order(target: IncidentData.Target) -> String:
 	var job := works.closing(target)
 	if job != null:
 		return "en travaux, encore %s." % job.time_left()
+	if target == IncidentData.Target.STOVE and not serves_meals():
+		return "la cuisine est à restaurer (boutique, onglet Auberge)."
 	return incidents.out_of_order(target)
+
+
+## Faux tant que la cuisine et la salle d'un hôtel en ruine sont fermées.
+func serves_meals() -> bool:
+	return Restoration.done(self, &"kitchen")
 
 
 # --- Personnel ------------------------------------------------------------------
@@ -945,7 +958,7 @@ func _step_guest(g: Guest, dt: float) -> void:
 			if minute >= g.arrival_minute:
 				g.teleport(HotelMap.ENTRANCE)
 				_join_lobby(g)
-				message.emit("%s : %d nuit(s)." % [g.title(), g.nights], false)
+				message.emit(("%s, sans réservation : %d nuit(s)." if g.surprise else "%s : %d nuit(s).") % [g.title(), g.nights], g.surprise)
 				cue.emit(&"arrival")
 		Guest.State.LOBBY:
 			# Au comptoir (AT_DESK), le client ne s'impatiente plus.
@@ -1136,7 +1149,8 @@ func _plan_day(most: int = Room.LOTS) -> void:
 			g.back_minute = rng.randf_range(16.0 * 60.0, 18.0 * 60.0)
 	free.sort_custom(func(a: Room, b: Room) -> bool: return a.type.capacity < b.type.capacity)
 	# Un hôtel plus grand attire plus de monde.
-	var demand := roundi(reputation * rooms.size() / float(Room.PER_WING))
+	var appeal := 1.0 if Restoration.done(self, &"facade") else rules.facade_demand
+	var demand := roundi(appeal * reputation * rooms.size() / float(Room.PER_WING))
 	var count := mini(mini(free.size(), most), demand + rng.randi_range(1, 2))
 	var arrivals: Array[Guest] = []
 	var back := regulars.returning(self, free)
@@ -1153,6 +1167,8 @@ func _plan_day(most: int = Room.LOTS) -> void:
 		g.nights_left = g.nights
 		g.arrival_minute = rng.randf_range(11.0 * 60.0, 18.5 * 60.0)
 		arrivals.append(g)
+	if day >= 2:
+		_plan_walk_ins(arrivals)
 	arrivals.sort_custom(func(a: Guest, b: Guest) -> bool: return a.arrival_minute < b.arrival_minute)
 	guests.append_array(arrivals)
 	if cat != null:
@@ -1161,12 +1177,28 @@ func _plan_day(most: int = Room.LOTS) -> void:
 			g.allergic = cat.rng.randf() < rules.allergy_chance
 	requests.plan_day(self)
 	incidents.plan_day(day)
+	if day >= 2 and not Restoration.done(self, &"roof"):
+		incidents.plan_rain(rules.roof_leak_chance)
 	# Un critique est toujours un inconnu.
 	var strangers := arrivals.filter(func(g: Guest) -> bool: return g.regular == null)
 	critic_today = day >= 2 and not strangers.is_empty() and incidents.rng.randf() < rules.critic_chance
 	if critic_today:
 		strangers[incidents.rng.randi_range(0, strangers.size() - 1)].critic = true
 		message.emit("Un critique incognito arrive aujourd'hui...", true)
+
+
+## Certains n'ont pas réservé, et viennent parfois plus tard. Les habitués
+## préviennent toujours. Tirage à part : le reste de la journée ne change pas.
+func _plan_walk_ins(arrivals: Array[Guest]) -> void:
+	var luck := RandomNumberGenerator.new()
+	luck.seed = hash([rng.state, day, "improviste"])
+	@warning_ignore("integer_division")
+	var left := arrivals.size() / 2
+	for g in arrivals:
+		if left > 0 and g.regular == null and luck.randf() < rules.walk_in_chance:
+			left -= 1
+			g.surprise = true
+			g.arrival_minute = luck.randf_range(11.0 * 60.0, 20.0 * 60.0)
 
 
 ## Plus l'hôtel a d'étoiles, plus le client paie, et plus il est exigeant.
@@ -1334,6 +1366,8 @@ func late_arrival() -> void:
 
 ## Un client réveillé demande un repas dans sa chambre.
 func night_hunger() -> void:
+	if not serves_meals():
+		return
 	var awake := guests.filter(func(g: Guest) -> bool: return g.state == Guest.State.IN_ROOM and g.meal == Guest.Meal.NONE)
 	if awake.is_empty():
 		return
@@ -1349,7 +1383,7 @@ func night_hunger() -> void:
 
 ## Salaires, chambres construites et train de vie d'un hôtel étoilé.
 func daily_costs() -> int:
-	return rules.daily_costs + today.get("last_wages", 0) + rules.star_upkeep * (rating.stars - 1) * rooms.size()
+	return rules.daily_costs + today.get("last_wages", 0) + rules.star_upkeep * (rating.stars - 1) * rooms.size() + Restoration.interest(self)
 
 
 ## Supplément par nuit que rapportent les étoiles, pour les nouveaux clients.

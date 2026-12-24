@@ -1,13 +1,29 @@
 class_name Catalog
-## Les données du prototype, dans l'ordre des chambres 101 à 106.
+## Les données du jeu.
 
 const RULES: HotelRules = preload("res://data/rules.tres")
+const CLASSIC: HotelData = preload("res://data/hotels/classic.tres")
+const INN: HotelData = preload("res://data/hotels/inn.tres")
 const SINGLE: RoomTypeData = preload("res://data/rooms/single.tres")
 const DOUBLE: RoomTypeData = preload("res://data/rooms/double.tres")
 const FAMILY: RoomTypeData = preload("res://data/rooms/family.tres")
 const SUITE: RoomTypeData = preload("res://data/rooms/suite.tres")
 
 
+## Hôtels à thème, dans l'ordre où ils se débloquent.
+static func hotels() -> Array[HotelData]:
+	return [CLASSIC, INN]
+
+
+## Une sauvegarde d'avant les hôtels à thème est celle du classique.
+static func hotel(id: StringName) -> HotelData:
+	for data in hotels():
+		if data.id == id:
+			return data
+	return CLASSIC
+
+
+## Chambres 101 à 106 de l'hôtel classique.
 static func room_types() -> Array[RoomTypeData]:
 	return [SINGLE, DOUBLE, FAMILY, SINGLE, DOUBLE, SUITE]
 
@@ -87,11 +103,15 @@ static func star_levels() -> Array[StarData]:
 
 
 ## Hôtel complet mais vide de clients, avant le premier matin.
-static func build_sim(seed_value: int) -> HotelSim:
-	return HotelSim.new(RULES, room_types(), guest_types(), seed_value, incident_types(), upgrade_types(), crew(), candidates(), star_levels())
+static func build_sim(seed_value: int, data: HotelData = CLASSIC) -> HotelSim:
+	var rooms := data.rooms.slice(0, data.open_rooms) if data.ruined() else room_types()
+	var sim := HotelSim.new(data.rules, rooms, guest_types(), seed_value, incident_types(), upgrade_types() + data.restorations, crew(), candidates(), star_levels())
+	sim.hotel = data
+	sim.debt = data.debt
+	return sim
 
 
-static func new_sim(seed_value: int) -> HotelSim:
-	var sim := build_sim(seed_value)
+static func new_sim(seed_value: int, data: HotelData = CLASSIC) -> HotelSim:
+	var sim := build_sim(seed_value, data)
 	sim.open()
 	return sim

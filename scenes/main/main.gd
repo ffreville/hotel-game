@@ -99,8 +99,8 @@ func _seed() -> int:
 	return -1
 
 
-func _new_game() -> void:
-	GameState.new_game(_seed())
+func _new_game(hotel: HotelData = Catalog.CLASSIC) -> void:
+	GameState.new_game(_seed(), hotel)
 	_attach()
 
 
@@ -130,15 +130,18 @@ func _play_slot(slot: int) -> void:
 		_enter()
 
 
-func _new_in_slot(slot: int, guided: bool) -> void:
+func _new_in_slot(slot: int, guided: bool, hotel: HotelData) -> void:
 	GameState.save_path = GameState.slots[slot]
-	_new_game()
+	_new_game(hotel)
 	GameState.sim.guided = guided
 	if guided:
 		_enter()
 	else:
 		title.visible = false
-		overlay.show_intro()
+		if hotel == Catalog.CLASSIC:
+			overlay.show_intro()
+		else:
+			overlay.show_hotel(hotel)
 
 
 ## Entre dans la partie : à partir d'ici, elle est enregistrée.
@@ -229,6 +232,11 @@ func _process(delta: float) -> void:
 			menu.update(ActionList.title(selected_staff, menu.target), ActionList.for_target(sim, selected_staff, menu.target))
 	hud.refresh(sim, selected_staff, selected_guest, _hovered, delta)
 	_check_achievements(delta)
+	if sim.celebrate and GameState.playing and not _panel_open():
+		sim.celebrate = false
+		_was_paused = GameState.paused
+		GameState.paused = true
+		overlay.show_restored(sim)
 	toast.hold = _panel_open()
 	if _panel_open():
 		guide.visible = false
@@ -242,6 +250,8 @@ func _check_achievements(delta: float) -> void:
 	if _check_in > 0.0 or not GameState.playing or title.visible:
 		return
 	_check_in = 0.5
+	for hotel in GameState.achievements.progress_in(GameState.sim):
+		toast.announce_hotel(hotel)
 	var fresh := GameState.achievements.check(GameState.sim)
 	if not fresh.is_empty():
 		toast.announce(fresh)

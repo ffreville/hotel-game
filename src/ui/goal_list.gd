@@ -3,7 +3,14 @@ class_name GoalList
 ## des objectifs.
 
 
-static func fill(box: Container, sim: HotelSim) -> void:
+## Ce qui reste à remettre en état dans un hôtel en ruine.
+static func restoration(box: Container, sim: HotelSim) -> void:
+	box.add_child(PixelTheme.label("Restaurer l'auberge, sans date limite :" if sim.record("restored") == 0 else "Auberge restaurée !", Pal.GOLD))
+	for goal in Restoration.goals(sim):
+		box.add_child(_goal_row(goal))
+
+
+static func fill(box: Container, sim: HotelSim, with_news: bool = true) -> void:
 	box.add_child(stars_row(sim.rating.stars))
 	var goals := sim.rating.goals(sim)
 	if goals.is_empty():
@@ -14,6 +21,8 @@ static func fill(box: Container, sim: HotelSim) -> void:
 	box.add_child(PixelTheme.label("Les chiffres s'additionnent jour après jour. Vérification chaque matin.", Pal.PAPER_DARK))
 	for goal in goals:
 		box.add_child(_goal_row(goal))
+	if not with_news:
+		return
 	box.add_child(PixelTheme.label("Ce que ça ouvre :", Pal.GOLD))
 	for text in sim.rating.opens(sim, next):
 		box.add_child(PixelTheme.label(text, Pal.PAPER_DARK))

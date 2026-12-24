@@ -26,6 +26,8 @@ extends Resource
 @export var soundproof: bool = false
 
 @export_group("Hôtel")
+## Grands travaux d'un hôtel en ruine (voir HotelData.restorations).
+@export var restoration: bool = false
 ## Nouvelle pièce, qui porte cet id (voir HotelMap.WINGS).
 @export var wing: bool = false
 ## Livré sans chantier.

@@ -16,6 +16,7 @@ func _ready() -> void:
 	await _shot("m1_premiere")
 	_check(not GameState.slot_used(0), "rien n'est créé en regardant le menu")
 	await _press_named(main.title, "New")
+	await _press_named(main.title, "Hotel_classic")
 	await _shot("m2_nouvelle")
 	await _press_named(main.title, "Unguided")
 	_check(main.overlay.visible and not GameState.slot_used(0), "les règles d'abord")
@@ -70,6 +71,7 @@ func _ready() -> void:
 	print("Trois parties")
 	for i: int in [1, 2]:
 		await _press_named(main.title, "New")
+		await _press_named(main.title, "Hotel_classic")
 		await _press_named(main.title, "Guided")
 		_check(GameState.save_path == _files[i] and GameState.sim.guided, "place %d, guidée" % (i + 1))
 		GameState.sim.guided = false
@@ -106,6 +108,7 @@ func _ready() -> void:
 	await _open_game()
 	_check(not _has("Continue") and GameState.free_slot() == 0, "pas de Continuer")
 	await _press_named(main.title, "New")
+	await _press_named(main.title, "Hotel_classic")
 	await _press_named(main.title, "Unguided")
 	await _press(main.overlay)
 	_check(FileAccess.get_file_as_string(_files[2]) == "abîmé", "le fichier abîmé n'est pas écrasé")

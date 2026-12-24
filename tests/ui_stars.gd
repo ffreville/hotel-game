@@ -10,6 +10,7 @@ func _ready() -> void:
 	GameState.slots.append(_path)
 	await _open_game()
 	await _press_named(main.title, "New")
+	await _press_named(main.title, "Hotel_classic")
 	await _press_named(main.title, "Unguided")
 	sim = GameState.sim
 	_check(_title() == "Complet ce soir", "sans guide : les règles")

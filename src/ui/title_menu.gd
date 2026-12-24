@@ -4,12 +4,12 @@ extends ColorRect
 
 ## Joue la partie de cette place (numéro à partir de 0).
 signal play_pressed(slot: int)
-signal new_pressed(slot: int, guided: bool)
+signal new_pressed(slot: int, guided: bool, hotel: HotelData)
 signal resume_pressed
 signal rules_pressed
 signal leave_pressed
 
-enum Page { MAIN, SLOTS, NEW, OPTIONS, PAUSE, ACHIEVEMENTS }
+enum Page { MAIN, SLOTS, NEW, OPTIONS, PAUSE, ACHIEVEMENTS, HOTELS }
 
 var page: Page = Page.MAIN
 var sounds: SoundBox
@@ -52,6 +52,8 @@ func open(p: Page) -> void:
 func back() -> void:
 	if page == Page.PAUSE:
 		resume_pressed.emit()
+	elif page == Page.NEW:
+		open(Page.HOTELS)
 	elif page != Page.MAIN:
 		open(_home)
 
@@ -67,6 +69,7 @@ func _rebuild() -> void:
 		Page.OPTIONS: _options()
 		Page.PAUSE: _pause()
 		Page.ACHIEVEMENTS: _achievements()
+		Page.HOTELS: _hotels()
 
 
 # --- Pages ------------------------------------------------------------------------
@@ -114,14 +117,66 @@ func _slots() -> void:
 
 func _ask_new(slot: int) -> void:
 	_new_slot = slot
-	open(Page.NEW)
+	open(Page.HOTELS)
+
+
+## Choix de l'hôtel à thème. Ceux qui sont bloqués disent comment les ouvrir.
+func _hotels() -> void:
+	_title("Choisis ton hôtel")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_box.add_child(row)
+	for hotel in Catalog.hotels():
+		row.add_child(_hotel_card(hotel))
+	_back()
+
+
+func _hotel_card(hotel: HotelData) -> Control:
+	var free := GameState.hotel_open(hotel)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", PixelTheme.box(Pal.INK, Pal.GOLD if free else Pal.PAPER_DARK, 5, 5))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 3)
+	card.add_child(box)
+	var picture := TextureRect.new()
+	picture.texture = Sprites.texture(hotel.picture)
+	picture.modulate = Color.WHITE if free else Color(0.35, 0.35, 0.4)
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	box.add_child(picture)
+	box.add_child(PixelTheme.label(hotel.title, Pal.GOLD if free else Pal.PAPER_DARK))
+	var text := PixelTheme.label(hotel.text, Pal.PAPER)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size = Vector2(150, 30)
+	box.add_child(text)
+	var best := GameState.achievements.best(hotel.id)
+	var state := "Pas encore joué."
+	if not free:
+		state = "Il faut %d étoiles dans %s." % [hotel.needs_stars, Catalog.hotel(hotel.needs).title]
+	elif GameState.achievements.finished.has(hotel.id):
+		state = "Terminé ! %d étoile%s." % [best, "s" if best > 1 else ""]
+	elif best > 0:
+		state = "Ton record : %d étoile%s." % [best, "s" if best > 1 else ""]
+	box.add_child(PixelTheme.label(state, Pal.ORANGE if not free else Pal.GREEN if best > 0 else Pal.PAPER_DARK))
+	var pick := PixelTheme.button("Choisir" if free else "Bloqué", _pick_hotel.bind(hotel))
+	pick.name = "Hotel_%s" % hotel.id
+	pick.disabled = not free
+	box.add_child(pick)
+	return card
+
+
+## Le tutoriel montre l'hôtel classique : ailleurs, on connaît déjà le métier.
+func _pick_hotel(hotel: HotelData) -> void:
+	if hotel == Catalog.CLASSIC:
+		open(Page.NEW)
+	else:
+		new_pressed.emit(_new_slot, false, hotel)
 
 
 func _new() -> void:
-	_title("Nouvelle partie")
+	_title(Catalog.CLASSIC.title)
 	_note("Le tutoriel montre chaque geste au bon moment, le premier jour.")
-	_button("Guided", "Avec le tutoriel", func() -> void: new_pressed.emit(_new_slot, true))
-	_button("Unguided", "Passer le tutoriel", func() -> void: new_pressed.emit(_new_slot, false))
+	_button("Guided", "Avec le tutoriel", func() -> void: new_pressed.emit(_new_slot, true, Catalog.CLASSIC))
+	_button("Unguided", "Passer le tutoriel", func() -> void: new_pressed.emit(_new_slot, false, Catalog.CLASSIC))
 	_back()
 
 

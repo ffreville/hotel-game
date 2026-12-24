@@ -1,12 +1,20 @@
 # Complet ce soir
 
-Prototype de jeu de gestion d'hôtel en 2D vue de dessus, avec **Godot 4.7** et GDScript.
+Jeu de gestion d'hôtel en 2D vue de dessus, avec **Godot 4.7** et GDScript.
 Six chambres vides, 400 € et personne pour aider au départ : embaucher ou non, attribuer
 les chambres, faire le ménage,
 servir les repas, ne jamais manquer de draps propres, et mener l'hôtel jusqu'à cinq étoiles.
 
-Le prototype doit répondre à une question : est-ce que jongler entre chambres,
-ménage et linge est déjà prenant ?
+## Hôtels à thème
+
+« Nouvelle partie » demande quel hôtel jouer. Chacun est un fichier de `data/hotels/`.
+
+| Hôtel | S'ouvre | But |
+|---|---|---|
+| Le Classique | tout de suite | cinq étoiles |
+| L'auberge à restaurer | à 3 étoiles dans le Classique | restaurer 9 chambres, la cuisine, le toit et la façade, et rembourser 2500 € |
+
+Aucun n'a de date limite. `tools/balance.gd` accepte « auberge » en dernier argument.
 
 ## Lancer
 

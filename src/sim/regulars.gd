@@ -86,7 +86,9 @@ func _join(sim: HotelSim, g: Guest, room_number: int) -> void:
 	var used := book.map(func(o: Regular) -> String: return o.name)
 	var names := (SINGLES if g.type.party_size == 1 else GROUPS).filter(func(n: String) -> bool: return not used.has(n))
 	r.name = names[rng.randi_range(0, names.size() - 1)]
-	var wishes: Array[Regular.Wish] = [Regular.Wish.ROOM, Regular.Wish.MEALS]
+	var wishes: Array[Regular.Wish] = [Regular.Wish.ROOM]
+	if sim.serves_meals():
+		wishes.append(Regular.Wish.MEALS)
 	# Un client bruyant ne réclame pas le silence.
 	if not g.type.noisy:
 		wishes.append(Regular.Wish.QUIET)

@@ -96,12 +96,22 @@ func install(sim: HotelSim, upgrade: UpgradeData, room: Room = null) -> void:
 	sim.rules.tip_jar += upgrade.tip_jar
 
 
+## Chambres possibles à cet emplacement. Une ruine garde son type d'origine.
+func choices(sim: HotelSim, lot: int) -> Array[RoomTypeData]:
+	if sim.hotel.ruined():
+		return [sim.hotel.rooms[lot]]
+	return buildable
+
+
 func build_refusal(sim: HotelSim, lot: int, type: RoomTypeData) -> String:
-	if lot < Room.PER_WING or lot >= Room.LOTS or sim.room_at(lot) != null:
+	var ruin := sim.hotel.ruined()
+	if (lot < Room.PER_WING and not ruin) or lot < 0 or lot >= Room.LOTS or sim.room_at(lot) != null:
 		return "Emplacement occupé."
 	if sim.works.on_lot(lot) != null:
 		return "En cours"
-	if not sim.rating.unlocked(type.stars):
+	if ruin and not choices(sim, lot).has(type):
+		return "Impossible ici."
+	if not ruin and not sim.rating.unlocked(type.stars):
 		return "Il faut %d étoiles." % type.stars
 	if sim.works.sites() >= sim.rules.sites_max:
 		return "%d chantiers" % sim.rules.sites_max

@@ -4,7 +4,11 @@ extends Node2D
 
 const TILE: int = 16
 
+## Sols et murs qui changent d'un hôtel à l'autre.
+const THEMED: Array[String] = ["floor_lobby", "floor_corridor", "floor_restaurant", "wall_face"]
+
 var _open: Array[StringName] = []
+var _theme: String = ""
 
 
 func _process(_delta: float) -> void:
@@ -12,8 +16,10 @@ func _process(_delta: float) -> void:
 	for id: StringName in HotelMap.WINGS:
 		if GameState.sim != null and GameState.sim.shop.has(id):
 			now.append(id)
-	if now != _open:
+	var theme := GameState.sim.hotel.theme if GameState.sim != null else ""
+	if now != _open or theme != _theme:
 		_open = now
+		_theme = theme
 		queue_redraw()
 
 
@@ -22,7 +28,7 @@ func _draw() -> void:
 		for x in HotelMap.SIZE.x:
 			var at := Vector2(x, y) * TILE
 			for sprite_name in _sprites_for(Vector2i(x, y)):
-				draw_texture(Sprites.texture(sprite_name), at)
+				draw_texture(Sprites.texture(sprite_name + _theme if sprite_name in THEMED else sprite_name), at)
 
 
 func _sprites_for(cell: Vector2i) -> Array[String]:

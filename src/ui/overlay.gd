@@ -68,12 +68,31 @@ func show_intro(rules_only: bool = false) -> void:
 	closable = rules_only
 
 
+## Première page d'un hôtel à thème.
+func show_hotel(hotel: HotelData) -> void:
+	_open(hotel.title)
+	for text in hotel.story:
+		_line(text)
+	_line("Les règles du jeu sont dans le menu (Échap).", Pal.PAPER_DARK)
+	_confirm("Ouvrir l'auberge")
+
+
+func show_restored(sim: HotelSim) -> void:
+	_open("Auberge restaurée !")
+	_line("Les %d chambres sont en état, les grands travaux sont finis et la banque n'attend plus rien." % sim.rooms.size())
+	_line("Il t'a fallu %d jours. En caisse : %d €. Réputation : %s sur 5." % [sim.day, sim.money, Rating.note_text(sim.reputation)], Pal.GREEN)
+	_line("La partie continue : l'auberge peut encore gagner des étoiles." if sim.rating.stars < Rating.MAX else "La partie continue aussi longtemps que tu veux.")
+	_confirm("Continuer")
+
+
 func show_report(r: Dictionary) -> void:
 	_open("Bilan du jour %d" % r["day"])
 	_line("Séjours encaissés : %d €    Charges : -%d €    Lessive : -%d €    Cuisine : -%d €" % [r["income"], r["costs"], r["laundry"], r["food"]])
 	_line("Repas servis : %d    Ratés : %d" % [r["meals"], r["meals_missed"]], Pal.ORANGE if r["meals_missed"] > 0 else Pal.PAPER)
 	_line("Résultat : %+d €%s" % [r["net"], "    Achats et formations : -%d €" % r["invested"] if r["invested"] > 0 else ""], Pal.GREEN if r["net"] >= 0 else Pal.RED)
 	_line("En caisse : %d €%s" % [r["money"], ". Tu peux continuer, mais plus rien acheter en boutique." if r["money"] < 0 else ""], Pal.GREEN if r["money"] >= 0 else Pal.RED)
+	if r.get("repaid", 0) > 0:
+		_line("Remboursé à la banque : %d €" % r["repaid"], Pal.GREEN)
 	if r.get("drinks", 0) > 0 or r.get("coins", 0) > 0:
 		_line("Verres servis au bar : %d    Pièces des jeux : %d €" % [r["drinks"], r["coins"]])
 	if r["fixed"] > 0 or r["broken"] > 0:
@@ -107,6 +126,9 @@ func show_star(sim: HotelSim) -> void:
 	_box.add_child(GoalList.stars_row(sim.rating.stars))
 	if sim.rating.stars == Rating.MAX:
 		_line("Ton hôtel est un palace. Continue aussi longtemps que tu veux !", Pal.GREEN)
+	for hotel in Catalog.hotels():
+		if hotel.needs == sim.hotel.id and hotel.needs_stars == sim.rating.stars:
+			_line("Nouvel hôtel débloqué : %s. Il t'attend dans « Nouvelle partie »." % hotel.title, Pal.GREEN)
 	_line("Nouveautés :", Pal.GOLD)
 	for text in sim.rating.opens(sim, sim.rating.stars):
 		_line(text)
@@ -131,6 +153,8 @@ func show_week(sim: HotelSim) -> void:
 
 func show_goals(sim: HotelSim) -> void:
 	_open("Objectifs")
-	GoalList.fill(_box, sim)
+	if sim.hotel.ruined():
+		GoalList.restoration(_box, sim)
+	GoalList.fill(_box, sim, not sim.hotel.ruined())
 	_confirm("Retour au jeu")
 	closable = true

@@ -84,4 +84,5 @@ func _finish(sim: HotelSim, job: Job) -> void:
 		Job.Kind.HIRE:
 			sim.team.welcome(sim, job.person)
 			sim.message.emit("%s arrive dans l'équipe !" % job.person.name, true)
+	Restoration.check(sim)
 	sim.cue.emit(&"fixed")

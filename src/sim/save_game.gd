@@ -49,13 +49,14 @@ static func read(path: String) -> Dictionary:
 static func encode(sim: HotelSim) -> Dictionary:
 	var rules := {}
 	for field in _fields(sim.rules):
-		if sim.rules.get(field) != Catalog.RULES.get(field):
+		if sim.rules.get(field) != sim.hotel.rules.get(field):
 			rules[field] = sim.rules.get(field)
 	var objects: Array[Dictionary] = []
 	_encode_object(sim, {}, objects)
 	return {
 		"version": VERSION, "objects": objects, "rules": rules,
 		"day": sim.day, "minute": sim.minute, "money": sim.money, "stars": sim.rating.stars,
+		"hotel": sim.hotel.id,
 	}
 
 
@@ -105,7 +106,7 @@ static func _encode(value: Variant, ids: Dictionary, objects: Array[Dictionary])
 
 ## Reconstruit la partie, prête à reprendre.
 static func decode(data: Dictionary) -> HotelSim:
-	var sim := Catalog.build_sim(0)
+	var sim := Catalog.build_sim(0, Catalog.hotel(data.get("hotel", &"classic")))
 	if data["version"] == 1:
 		# Les salaires de l'équipe de départ étaient dans les charges de base.
 		sim.rules.daily_costs = 240

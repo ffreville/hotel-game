@@ -32,6 +32,8 @@ func plan_dinner(sim: HotelSim, g: Guest) -> void:
 
 func _plan(sim: HotelSim, g: Guest, dinner: bool, chance: float, at: float) -> void:
 	g.meal = Guest.Meal.NONE
+	if not sim.serves_meals():
+		return
 	var skips := sim.rng.randf() >= chance
 	if skips and not (g.regular != null and g.regular.wish == Regular.Wish.MEALS):
 		return

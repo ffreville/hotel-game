@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="HotelData" format=3]
+
+[ext_resource type="Script" path="res://src/data/hotel_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/hotels/inn_rules.tres" id="2"]
+[ext_resource type="Resource" path="res://data/rooms/single.tres" id="3"]
+[ext_resource type="Resource" path="res://data/rooms/double.tres" id="4"]
+[ext_resource type="Resource" path="res://data/rooms/family.tres" id="5"]
+[ext_resource type="Resource" path="res://data/rooms/suite.tres" id="6"]
+[ext_resource type="Resource" path="res://data/upgrades/kitchen.tres" id="7"]
+[ext_resource type="Resource" path="res://data/upgrades/roof.tres" id="8"]
+[ext_resource type="Resource" path="res://data/upgrades/facade.tres" id="9"]
+[ext_resource type="Script" path="res://src/data/room_type_data.gd" id="10"]
+[ext_resource type="Script" path="res://src/data/upgrade_data.gd" id="11"]
+
+[resource]
+script = ExtResource("1")
+id = &"inn"
+title = "L'auberge à restaurer"
+short = "Auberge"
+text = "En ruine, et endettée. But : tout remettre en état, à ton rythme."
+picture = "hotel_inn"
+rules = ExtResource("2")
+theme = "_inn"
+needs = &"classic"
+needs_stars = 3
+rooms = Array[ExtResource("10")]([ExtResource("3"), ExtResource("4"), ExtResource("4"), ExtResource("3"), ExtResource("5"), ExtResource("4"), ExtResource("4"), ExtResource("3"), ExtResource("5"), ExtResource("4"), ExtResource("3"), ExtResource("6")])
+open_rooms = 3
+restorations = Array[ExtResource("11")]([ExtResource("7"), ExtResource("8"), ExtResource("9")])
+debt = 2500
+story = Array[String](["Tu reprends une vieille auberge de campagne. Neuf chambres sur douze sont en ruine.", "CHAMBRES : clique une chambre en ruine pour la restaurer.", "GRANDS TRAVAUX : la cuisine est fermée, le toit fuit et la façade fait fuir les clients.", "DETTE : 2500 € à la banque. Rembourse quand tu veux ; elle prend 1 % d'intérêts chaque matin.", "Pas de date limite. Tout se suit dans la boutique, onglet Auberge."])

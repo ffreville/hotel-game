@@ -35,6 +35,10 @@ func announce(entries: Array[Dictionary]) -> void:
 		_waiting.append("Succès : %s" % entry["title"])
 
 
+func announce_hotel(hotel: HotelData) -> void:
+	_waiting.append("Nouvel hôtel : %s ! Menu, Nouvelle partie." % hotel.title)
+
+
 func _process(delta: float) -> void:
 	if hold:
 		visible = false

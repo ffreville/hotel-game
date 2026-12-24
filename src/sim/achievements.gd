@@ -27,12 +27,18 @@ const LIST: Array[Dictionary] = [
 	{"id": &"friend", "title": "Vieil ami", "text": "Reçois 4 fois le même habitué.", "goal": 4},
 	{"id": &"care", "title": "Aux petits soins", "text": "Réponds à 10 demandes de clients.", "goal": 10},
 	{"id": &"cat", "title": "Ronron", "text": "Nourris le chat 7 jours.", "goal": 7},
+	{"id": &"debt", "title": "Sans dette", "text": "Rends tout à la banque de l'auberge."},
+	{"id": &"inn", "title": "Comme neuve", "text": "Restaure toute l'auberge."},
 	{"id": &"palace", "title": "Palace", "text": "Obtiens la cinquième étoile.", "goal": 5},
 ]
 
 ## Fichier commun à toutes les parties. Vide : rien n'est enregistré.
 var path: String
 var unlocked: Array[StringName] = []
+## Meilleur nombre d'étoiles dans chaque hôtel à thème : id -> étoiles.
+var stars: Dictionary = {}
+## Hôtels menés au bout : cinq étoiles, ou restauré.
+var finished: Array[StringName] = []
 
 
 func _init(p_path: String = "") -> void:
@@ -41,6 +47,9 @@ func _init(p_path: String = "") -> void:
 	if path != "" and config.load(path) == OK:
 		for id: Variant in config.get_value("succes", "ids", []):
 			unlocked.append(StringName(id))
+		stars = config.get_value("hotels", "stars", {})
+		for id: Variant in config.get_value("hotels", "finis", []):
+			finished.append(StringName(id))
 
 
 ## Débloque ce que cette partie vient de réussir, et le renvoie.
@@ -55,11 +64,36 @@ func check(sim: HotelSim) -> Array[Dictionary]:
 	return fresh
 
 
+## Retient jusqu'où va cette partie, et renvoie les hôtels qu'elle débloque.
+func progress_in(sim: HotelSim) -> Array[HotelData]:
+	var fresh: Array[HotelData] = []
+	var id := sim.hotel.id
+	var before := best(id)
+	if sim.rating.stars > before:
+		stars[String(id)] = sim.rating.stars
+		for data in Catalog.hotels():
+			if data.needs == id and before < data.needs_stars and sim.rating.stars >= data.needs_stars:
+				fresh.append(data)
+	var over := sim.record("restored") > 0 if sim.hotel.ruined() else sim.rating.stars == Rating.MAX
+	if over and not finished.has(id):
+		finished.append(id)
+	elif sim.rating.stars <= before:
+		return fresh
+	_save()
+	return fresh
+
+
+func best(id: StringName) -> int:
+	return stars.get(String(id), 0)
+
+
 func _save() -> void:
 	if path == "":
 		return
 	var config := ConfigFile.new()
 	config.set_value("succes", "ids", unlocked.map(func(id: StringName) -> String: return String(id)))
+	config.set_value("hotels", "stars", stars)
+	config.set_value("hotels", "finis", finished.map(func(id: StringName) -> String: return String(id)))
 	config.save(path)
 
 
@@ -104,6 +138,8 @@ static func reached(sim: HotelSim, id: StringName) -> bool:
 		&"mouse": return sim.record("mice") > 0
 		&"critic": return sim.record("critic") >= 4
 		&"wing": return sim.rooms.any(func(r: Room) -> bool: return r.wing() > 0)
+		&"debt": return sim.hotel.debt > 0 and sim.debt == 0
+		&"inn": return sim.record("restored") > 0
 		&"home": return sim.record("welcomed") > 0
 		&"expert": return sim.staff.any(func(s: Staff) -> bool: return s.skills.max() >= sim.rules.training_max)
 	return false
